@@ -1,0 +1,43 @@
+---
+name: plugin-contract
+description: Use when touching anything plugins can observe — src/shared/protocol.ts, MessageRouter, InstanceRuntime messages, manifest fields or validation, setting types, CSP (plugin_protocol.rs), iframe sandbox attributes, hit regions, storage quota — or when the host behavior seems to disagree with plugin-api-spec.md.
+---
+
+# Hợp đồng plugin
+
+`docs/superpowers/specs/2026-12-18-plugin-api-spec.md` là **hợp đồng chung** giữa repo này và session viết plugin (Tuyết / mưa, SDK, host giả). Hai bên làm việc độc lập, chỉ nối với nhau qua file này. Host lệch spec thì plugin của người khác vỡ.
+
+## Quy tắc
+
+1. **Spec thắng.** Host khác spec thì sửa host. Nếu spec sai hoặc thiếu thì dùng `/spec-change`, không "tạm làm khác".
+2. **Chỉ thêm, không phá, trong cùng `apiVersion` 1.**
+   - Được: thêm `kind` tin nhắn mới, thêm trường mới vào payload, thêm loại tùy chỉnh mới (có `default`).
+   - Không được: đổi tên, xóa, hay đổi ý nghĩa của thứ đã có.
+3. **Bất biến bảo mật**, không có ngoại lệ:
+   - iframe chỉ có `sandbox="allow-scripts"`;
+   - CSP mặc định `connect-src 'none'`, chỉ mở cho domain khai báo trong `permissions.network`;
+   - không có script từ nguồn ngoài;
+   - `MessageRouter` chỉ nhận tin từ đúng `contentWindow` và đúng định dạng `{ td: 1, kind }`;
+   - plugin không nhận phím, không có Tauri IPC, không đọc ổ đĩa;
+   - đường dẫn trong gói không được thoát ra ngoài thư mục plugin.
+4. **Mọi thay đổi chạm hợp đồng** phải:
+   - (a) qua `/spec-change`;
+   - (b) cập nhật plugin debug (`plugins-dev/debug/`) để dùng được tính năng mới;
+   - (c) chạy `/review`, vì đây là task rủi ro cao.
+
+## Checklist khi sửa phía host
+
+- [ ] Tên `kind` và tên trường khớp **từng chữ** với spec (camelCase).
+- [ ] Payload có trường mới → plugin cũ bỏ qua được (không bắt buộc phải có).
+- [ ] Tin nhắn sai định dạng thì bị bỏ qua, không ném lỗi làm sập router.
+- [ ] Có test với dữ liệu xấu: thiếu trường, sai kiểu, `source` lạ, path traversal, zip bomb.
+- [ ] Mở plugin debug trên overlay thật thì thấy đúng giá trị.
+
+## Lỗi thường gặp
+
+| Sai | Đúng |
+|---|---|
+| Thêm `allow-same-origin` để plugin dùng `localStorage` | Plugin dùng `decor.storage` (spec mục 8) |
+| Đổi `init.instanceId` thành `init.id` | Giữ nguyên; spec là hợp đồng |
+| Mở `connect-src *` cho tiện debug | Khai báo domain trong manifest của plugin debug |
+| Sửa spec trực tiếp | Hook chặn → dùng `/spec-change` |

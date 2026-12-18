@@ -1,0 +1,20 @@
+#!/bin/sh
+# Cài một lần: git config core.hooksPath scripts/git-hooks
+# Chạy trong Git Bash trên Windows. Đỏ ở bước nào thì commit bị chặn ở bước đó.
+set -e
+echo "[pre-commit] kiểm kiến trúc"
+node .claude/skills/architecture-guard/scripts/check-architecture.mjs
+if [ -f src-tauri/Cargo.toml ]; then
+  echo "[pre-commit] cargo fmt"
+  cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+  echo "[pre-commit] cargo clippy"
+  cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+  echo "[pre-commit] cargo test (domain + application, nhanh)"
+  cargo test --manifest-path src-tauri/Cargo.toml --lib -- domain:: application::
+fi
+if [ -f package.json ]; then
+  echo "[pre-commit] vitest"
+  npx vitest run --silent
+  npx tsc --noEmit
+fi
+echo "[pre-commit] OK"

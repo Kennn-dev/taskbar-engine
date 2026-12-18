@@ -1,0 +1,53 @@
+---
+name: architecture-guard
+description: Use when creating, moving, or editing any file under src-tauri/src or src/, when unsure which layer or folder new code belongs in, when adding an import between modules, or when the architecture check / PostToolUse hook reports a violation (domain-pure, application-no-infra, presentation-thin, overlay-domain-pure, settings-via-client, sandbox-invariant).
+---
+
+# Architecture guard
+
+Code của repo chia 4 lớp. **Phụ thuộc chỉ đi vào trong.** Các import bị cấm đã được script và hook kiểm tự động. Skill này giúp bạn quyết định **code thuộc lớp nào**, là phần máy không kiểm được.
+
+## Code này đặt ở đâu?
+
+Hỏi theo thứ tự, gặp câu "có" đầu tiên thì dừng:
+
+| Câu hỏi | Nếu có → đặt ở |
+|---|---|
+| Có gọi Win32, đọc/ghi file, zip, cpal, WMI, mạng, hay Tauri API không? | `src-tauri/src/infrastructure/` (adapter), cài đặt một trait trong `application/ports.rs` |
+| Có phải `#[tauri::command]`, tray, hay chỉ đổi DTO ↔ lời gọi use case? | `src-tauri/src/presentation/` |
+| Có điều phối nhiều đối tượng domain, khóa state, lưu qua port, publish event không? | `src-tauri/src/application/` (use case / service) |
+| Có phải quy tắc nghiệp vụ, kiểm tra hợp lệ, hay tính toán thuần không? | `src-tauri/src/domain/<context>/` |
+
+Context trong domain: `catalog` (plugin, manifest), `scene` (cảnh, instance, settings), `signal`, `display` (hình học, ẩn/hiện, click), `shared`.
+
+Phía TS:
+
+| Code | Đặt ở |
+|---|---|
+| Vòng đời iframe, giao thức, watchdog, hit regions (logic) | `src/overlay/domain/` (class, không import Tauri) |
+| Gọi `invoke`, `listen`, hay `postMessage` thật | `src/overlay/adapters/` |
+| Màn hình cài đặt | `src/settings/features/<feature>/`, gọi Rust qua `src/settings/api/client.ts` |
+| Kiểu dữ liệu dùng chung | Sinh ra trong `src/shared/bindings.ts`. Không viết tay |
+
+## Dấu hiệu đặt sai chỗ
+
+- Một hàm domain nhận `&Path`, `AppHandle` hay `HWND` → logic đang lẫn IO. Tách phần IO ra adapter, domain chỉ nhận dữ liệu thuần (ví dụ `ManifestValidator` nhận closure `files`, không nhận đường dẫn).
+- Command có `if`/`match` nghiệp vụ → chuyển logic đó xuống use case.
+- Service gọi trực tiếp `Win32SystemProbe::new()` → phải nhận qua trait được truyền vào từ `lib.rs` (composition root).
+- Domain biết URL `tdplugin://…` → domain dùng `AssetRef`, adapter `plugin_protocol` mới đổi ra URL.
+- Cần chia sẻ code giữa overlay và settings → đặt vào `src/shared/`, không import chéo.
+
+## Khi hook báo vi phạm
+
+1. Đọc `[rule]` trong thông báo, rồi tra bảng ở trên.
+2. Sửa bằng cách **chuyển code về đúng lớp**, hoặc thêm trait vào `application/ports.rs`.
+3. **Không lách luật**: không đổi tên import, không dùng `use` theo đường vòng, không thêm code vào thư mục `gen/` hay `spikes/`.
+4. Nếu thấy luật sai thật thì dừng và hỏi Nhat. Không tự sửa script.
+
+## Kiểm cả repo
+
+```
+node .claude/skills/architecture-guard/scripts/check-architecture.mjs
+```
+
+Script này cũng chạy trong pre-commit và CI.

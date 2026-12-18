@@ -1,0 +1,64 @@
+---
+name: task-workflow
+description: Use when starting a session, picking the next plan task, finishing or handing off a task, deciding whether a task needs an independent review, deviating from the plan, or when blocked (failing tests after two fixes, needs a new dependency, needs a manual Windows check, needs a spec change).
+---
+
+# Quy trình làm task
+
+Mỗi session bắt đầu **không có trí nhớ**. Trạng thái nằm trong file, không nằm trong đầu bạn.
+
+## Bắt đầu (`/next`)
+
+1. Đọc `docs/progress.md`. Nếu mục "Cần Nhat" còn câu hỏi **chặn** task kế tiếp thì dừng và nhắc Nhat.
+2. Mở plan và đọc **đúng một task**: task đầu tiên còn checkbox chưa tick.
+3. Kiểm điều kiện trước: các task mà phần `Consumes` của task này cần đã xong chưa.
+4. Đọc skill liên quan theo bảng dưới.
+5. Làm theo đúng các step của task: **test đỏ → implement → test xanh** → `check-architecture` → `clippy`.
+
+## Rủi ro và review
+
+| Task (plan v2) | Rủi ro | Model gợi ý | Sau khi xong |
+|---|---|---|---|
+| 0, 3, 4, 6, 7, 10, 11, 14 | **Cao** (Win32, bảo mật, giao thức, đồng thời) | Opus | **Bắt buộc `/review`** trước `/handoff` |
+| Còn lại | Thấp (domain, UI, provider có test thuần) | Sonnet | `/handoff` luôn |
+
+Task chạm `plugin-contract` hoặc thêm crate mới thì tính là **Cao**, dù số task không nằm trong bảng.
+
+## Skill theo task
+
+- Mọi task code: `architecture-guard`.
+- Domain: `domain-modeling`.
+- Xuyên các lớp: `vertical-slice`.
+- Tín hiệu: `signal-provider`.
+- Protocol, CSP, manifest: `plugin-contract`.
+- Win32: `win32-adapter`.
+
+## Kết thúc (`/handoff`)
+
+1. Toàn bộ test, `clippy` và `check-architecture` xanh. Nếu chưa thì **chưa xong**.
+2. Tick checkbox các step đã làm trong plan.
+3. Thêm một mục vào **đầu** phần Nhật ký của `docs/progress.md`, và cập nhật "Trạng thái hiện tại":
+   ```
+   ### 2026-12-20 · Task 5 — Domain Scene, SceneService · ✅ xong | ⏸ dừng | ⛔ chặn
+   - Đã làm: (2–4 gạch, chỉ nêu kết quả)
+   - Quyết định: (link ADR nếu có)
+   - Review: (tóm tắt /review, hoặc "không cần — rủi ro thấp")
+   - Cần Nhat: (câu hỏi, hoặc checklist QA ở docs/qa/…; "không" nếu không có)
+   - Session sau bắt đầu từ: (một câu)
+   ```
+4. Commit theo plan (`feat: …`), kèm `docs/progress.md` và plan.
+
+## Dừng lại (⛔) khi
+
+| Tình huống | Làm |
+|---|---|
+| Sửa 2 lần mà test vẫn đỏ | Ghi giả thuyết và những gì đã thử vào progress, rồi dừng |
+| Cần crate hoặc package mới | Ghi tên, lý do, phương án thay thế vào "Cần Nhat", rồi dừng |
+| Cần đổi spec | `/spec-change` |
+| Plan sai hoặc thiếu | Viết ADR mới (`docs/decisions/NNNN-*.md`), sửa plan, ghi progress, rồi mới làm tiếp |
+| Cần kiểm thủ công trên Windows | Ghi checklist `docs/qa/`, đánh dấu ⏸ |
+| Có ý tưởng hay góp ý ngoài plan | Ghi `docs/backlog.md`. **Không làm** |
+
+## Skill tự tốt lên
+
+Khi `/review` hoặc hook bắt được **cùng một loại lỗi lần thứ hai**, thêm một dòng vào bảng "Lỗi thường gặp" của skill tương ứng, rồi ghi vào progress. Skill được sửa từ lỗi thật, không đoán trước.
