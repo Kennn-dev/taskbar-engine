@@ -1,11 +1,18 @@
 # Progress — sổ bàn giao giữa các session AI
 
 ## Trạng thái hiện tại
-- **Mốc:** M0 (đang đóng: `/review` rồi `/milestone`) · **Task kế tiếp:** Task 1 — Scaffold · **Nhánh:** `m0-spike`
+- **Mốc:** M0 ⏸ chờ Nhat QA (`docs/qa/M0.md`) và merge `m0-spike` → `main` (repo chưa có remote nên chưa có PR) · **Task kế tiếp:** Task 1 — Scaffold · **Nhánh:** `m0-spike`
 - **Cần Nhat:** bấm tay bước 8–9 trong `docs/qa/M0-webview2-isolation.md` (câu (e), `ignore_cursor` mỗi 16 ms). Không chặn Task 1–13; Task 14 cần.
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
+
+### 2026-12-19 · Mốc M0 — `/milestone` · ⏸ chờ Nhat QA
+- Đã làm: Task 0 ✅ (câu (e) ⏸). Review cả nhánh `main..m0-spike`: cùng phạm vi với hai vòng `/review` của Task 0 (vòng 2 PASS_WITH_NOTES, đã sửa hết). Khám sức khỏe: `check-architecture` sạch. App chính chưa có code (`src-tauri/`, `package.json` chưa tồn tại), nên chưa có code chết hay dependency để kiểm. Spike là code bỏ đi, không kiểm.
+- Checklist QA: `docs/qa/M0.md`.
+- Chưa push, chưa có PR: repo chưa có git remote và máy chưa cài `gh`.
+- Cần Nhat: QA `docs/qa/M0.md` (bước 5–6 là câu (e)); thêm remote GitHub nếu muốn có PR, hoặc merge thẳng `m0-spike` vào `main`.
+- Session sau bắt đầu từ: sau khi M0 được merge, `/next` → Task 1.
 
 ### 2026-12-19 · Task 0 — Spike cách ly iframe WebView2 · ✅ xong (câu (e) ⏸ chờ Nhat)
 - Đã làm: AI tự chạy QA bước 1–7 (Nhat cấp quyền) và đo bằng `Get-CimInstance`. Mở rộng spike (`SPIKE_FRAMES`, `SPIKE_RELOAD`, `SPIKE_AUTO`, lệnh Rust giết renderer qua `webview2-com`; Nhat đồng ý thêm crate cho spike). Viết kết luận `docs/spikes/2026-webview2-isolation.md`.
