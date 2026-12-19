@@ -8,6 +8,7 @@
 //   --isolate-origins=..., --enable-features=IsolateSandboxedIframes).
 //   Cờ mặc định của wry (--disable-features=msWebOOUI,...) luôn được giữ.
 // - SPIKE_AUTO=removeadd: trang tự gỡ B lúc 8 s và thêm lại lúc 14 s.
+//   SPIKE_AUTO=hidea: trang ẩn A (display:none) lúc 5 s và hiện lại lúc 11 s.
 // - SPIKE_RELOAD=1   : iframe nào im lặng > 5 s thì xin Rust navigate lại cả webview.
 //   SPIKE_RELOAD=skip: như trên, nhưng Rust nhớ iframe đó là "hỏng" và lần tải
 //                      sau trang bỏ qua nó.

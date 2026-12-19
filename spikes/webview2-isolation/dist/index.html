@@ -130,6 +130,10 @@ async function killAndRestart(id, age) {
   ids.forEach((id) => $("frames").append(makeFrame(id)));
   say("tải trang: frames=" + CFG.frames + " reload=" + CFG.reload + " auto=" + CFG.auto + " lần tải lại=" + CFG.reloads +
       " bỏ qua=[" + CFG.failed.join(",") + "] url A=" + frameUrl("A"));
+  if (CFG.auto === "hidea") {
+    setTimeout(() => $("hideA").onclick(), 5000);
+    setTimeout(() => $("hideA").onclick(), 11000);
+  }
   if (CFG.auto === "removeadd") {
     setTimeout(() => $("removeB").onclick(), 8000);
     setTimeout(() => $("addB").onclick(), 14000);
@@ -142,7 +146,7 @@ let aHidden = false;
 $("hideA").onclick = () => {
   aHidden = !aHidden;
   $("cellA").querySelector("iframe").style.display = aHidden ? "none" : "block";
-  log("A display = " + (aHidden ? "none" : "block") + " (xem rAF/s của A)");
+  say("A display = " + (aHidden ? "none" : "block") + " (xem rAF/s của A)");
 };
 let wdOn = false;
 $("wd").onclick = async () => { wdOn = !wdOn; $("wd").textContent = "Watchdog Rust: " + (wdOn ? "BẬT" : "TẮT"); if (invoke) await invoke("set_watchdog", { on: wdOn }); log("watchdog " + wdOn); };
