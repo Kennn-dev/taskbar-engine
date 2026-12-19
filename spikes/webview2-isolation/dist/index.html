@@ -69,7 +69,7 @@ function makeFrame(id) {
   f.src = frameUrl(id);
   const s = document.createElement("div"); s.className = "stat"; s.id = "stat" + id;
   cell.append(f, s);
-  stats[id] = { last: performance.now(), msg: null, prevFrames: 0, fps: "-", first: null };
+  stats[id] = { last: performance.now(), msg: null, prevFrames: 0, fps: "-", first: null, reAddedAt: hangs[id] ? Date.now() : 0 };
   return cell;
 }
 
@@ -78,7 +78,8 @@ window.addEventListener("message", (e) => {
   const st = stats[m.id]; st.last = performance.now(); st.msg = m;
   if (st.first == null) {
     st.first = Date.now();
-    if (CFG.reload_requested_ms) say(m.id + ": tin đầu tiên sau " + (st.first - CFG.reload_requested_ms) + " ms kể từ lúc xin tải lại");
+    if (st.reAddedAt) say(m.id + ": tin đầu tiên sau " + (st.first - st.reAddedAt) + " ms kể từ lúc nạp lại");
+    else if (CFG.reload_requested_ms) say(m.id + ": tin đầu tiên sau " + (st.first - CFG.reload_requested_ms) + " ms kể từ lúc xin tải lại");
   }
   if (m.hanging) say(m.id + " bắt đầu while(true)");
 });
@@ -94,7 +95,12 @@ setInterval(() => {
       (age > 1500 ? "\n⚠ im lặng" : "");
     parts.push(id + " age=" + age.toFixed(0) + (fr != null ? " fps=" + st.fps : "") + (st.msg && st.msg.thrown != null ? " thrown=" + st.msg.thrown : ""));
     // Phương án 2: iframe im lặng > 5 s (và đã từng nói) → xin Rust tải lại cả webview.
-    if (CFG.reload !== "0" && st.first != null && age > 5000 && !st.reloadAsked) {
+    // Phương án 3: im lặng > 5 s → Rust giết đúng renderer của plugin, rồi thêm lại; treo 3 lần thì bỏ.
+    if (CFG.reload === "kill" && st.first != null && age > 5000 && !st.killAsked) {
+      st.killAsked = true;
+      killAndRestart(id, age);
+    }
+    if (CFG.reload !== "0" && CFG.reload !== "kill" && st.first != null && age > 5000 && !st.reloadAsked) {
       st.reloadAsked = true;
       say("reload-on-silence: " + id + " im lặng " + age.toFixed(0) + " ms → xin tải lại");
       invoke("reload_webview", { silent: id, markFailed: CFG.reload === "skip" });
@@ -102,6 +108,21 @@ setInterval(() => {
   }
   if (invoke) invoke("report", { line: "trạng thái  " + parts.join("  |  ") });
 }, 1000);
+
+const hangs = {};
+async function killAndRestart(id, age) {
+  hangs[id] = (hangs[id] || 0) + 1;
+  say("watchdog: " + id + " im lặng " + age.toFixed(0) + " ms (lần treo " + hangs[id] + ") → xin Rust giết renderer");
+  const res = await invoke("kill_plugin_renderer", { plugin: id });
+  say(res);
+  const cell = $("cell" + id); if (cell) cell.remove(); delete stats[id];
+  if (hangs[id] >= 3) { say(id + " treo " + hangs[id] + " lần → đánh dấu hỏng, không nạp lại"); return; }
+  setTimeout(() => {
+    const before = $("cell" + ["A", "B", "C"][["A", "B", "C"].indexOf(id) + 1]);
+    $("frames").insertBefore(makeFrame(id), before || null);
+    say("đã nạp lại " + id);
+  }, 500);
+}
 
 (async () => {
   if (invoke) CFG = JSON.parse(await invoke("config"));

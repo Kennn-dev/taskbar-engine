@@ -3514,6 +3514,8 @@ version = "0.0.0"
 dependencies = [
  "tauri",
  "tauri-build",
+ "webview2-com",
+ "windows-core",
 ]
 
 [[package]]

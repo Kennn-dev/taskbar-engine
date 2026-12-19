@@ -11,6 +11,9 @@
 // - SPIKE_RELOAD=1   : iframe nào im lặng > 5 s thì xin Rust navigate lại cả webview.
 //   SPIKE_RELOAD=skip: như trên, nhưng Rust nhớ iframe đó là "hỏng" và lần tải
 //                      sau trang bỏ qua nó.
+// - SPIKE_RELOAD=kill: iframe nào im lặng > 5 s thì Rust hỏi WebView2
+//   (GetProcessExtendedInfos) renderer nào chứa frame của plugin đó, giết đúng
+//   renderer đó, rồi trang thêm lại iframe. Treo 3 lần thì đánh dấu hỏng.
 // - Trang in trạng thái mỗi giây ra stdout qua lệnh `report` (dòng `[page]`),
 //   để đo mà không cần nhìn màn hình.
 // - Host gọi `heartbeat` mỗi 250 ms; watchdog cấp host và `cursor_toggle`
@@ -121,6 +124,117 @@ fn navigate_again(app: &tauri::AppHandle) {
     }
 }
 
+/// Hỏi WebView2 tiến trình renderer nào đang chứa frame có URL thuộc host của
+/// plugin, rồi giết đúng các tiến trình đó (chỉ khi mọi frame trong tiến trình
+/// đều thuộc plugin, để không giết nhầm host hay plugin khác).
+/// Trả về một dòng mô tả để trang in ra.
+#[tauri::command]
+async fn kill_plugin_renderer(plugin: String, app: tauri::AppHandle) -> String {
+    let t0 = Instant::now();
+    let host = format!("p{}.localhost", plugin.to_lowercase());
+    let Some(win) = app.get_webview_window("main") else {
+        return "không thấy cửa sổ".into();
+    };
+    let (tx, rx) = std::sync::mpsc::channel::<Result<Vec<ProcInfo>, String>>();
+    let r = win.with_webview(move |wv| {
+        let tx2 = tx.clone();
+        if let Err(e) = list_processes(wv.environment(), tx2) {
+            let _ = tx.send(Err(e));
+        }
+    });
+    if let Err(e) = r {
+        return format!("with_webview lỗi: {e}");
+    }
+    let procs = match rx.recv_timeout(Duration::from_secs(3)) {
+        Ok(Ok(p)) => p,
+        Ok(Err(e)) => return format!("GetProcessExtendedInfos lỗi: {e}"),
+        Err(_) => return "GetProcessExtendedInfos không trả lời trong 3 s".into(),
+    };
+    let t_query = t0.elapsed().as_millis();
+    let mut desc = Vec::new();
+    let mut targets = Vec::new();
+    for p in &procs {
+        if p.kind != "renderer" {
+            continue;
+        }
+        desc.push(format!("pid {} [{}]", p.pid, p.frames.join(", ")));
+        let mine = !p.frames.is_empty() && p.frames.iter().all(|f| f.contains(&host));
+        if mine {
+            targets.push(p.pid);
+        }
+    }
+    let mut killed = Vec::new();
+    for pid in &targets {
+        let ok = std::process::Command::new("taskkill")
+            .args(["/F", "/PID", &pid.to_string()])
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+        killed.push(format!("{pid}{}", if ok { "" } else { "(lỗi)" }));
+    }
+    let line = format!(
+        "kill {plugin}: hỏi WebView2 mất {t_query} ms, giết [{}] sau tổng {} ms. Renderer: {}",
+        killed.join(","),
+        t0.elapsed().as_millis(),
+        desc.join(" ; ")
+    );
+    println!("[spike] {line}");
+    line
+}
+
+struct ProcInfo {
+    pid: i32,
+    kind: String,
+    frames: Vec<String>,
+}
+
+fn list_processes(
+    env: webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Environment,
+    tx: std::sync::mpsc::Sender<Result<Vec<ProcInfo>, String>>,
+) -> Result<(), String> {
+    use webview2_com::Microsoft::Web::WebView2::Win32::*;
+    use windows_core::Interface;
+    let env13: ICoreWebView2Environment13 = env.cast().map_err(|e| format!("cast Environment13: {e}"))?;
+    let handler = webview2_com::GetProcessExtendedInfosCompletedHandler::create(Box::new(move |hr, coll| {
+        let res = (|| -> Result<Vec<ProcInfo>, String> {
+            hr.map_err(|e| format!("hr: {e}"))?;
+            let coll = coll.ok_or("không có collection")?;
+            let mut out = Vec::new();
+            unsafe {
+                let mut n = 0u32;
+                coll.Count(&mut n).map_err(|e| e.to_string())?;
+                for i in 0..n {
+                    let ext = coll.GetValueAtIndex(i).map_err(|e| e.to_string())?;
+                    let info = ext.ProcessInfo().map_err(|e| e.to_string())?;
+                    let mut pid = 0i32;
+                    info.ProcessId(&mut pid).map_err(|e| e.to_string())?;
+                    let mut kind = COREWEBVIEW2_PROCESS_KIND::default();
+                    info.Kind(&mut kind).map_err(|e| e.to_string())?;
+                    let kind = if kind == COREWEBVIEW2_PROCESS_KIND_RENDERER { "renderer" } else { "khác" };
+                    let mut frames = Vec::new();
+                    if let Ok(fc) = ext.AssociatedFrameInfos() {
+                        let it = fc.GetIterator().map_err(|e| e.to_string())?;
+                        let mut has = windows_core::BOOL::default();
+                        it.HasCurrent(&mut has).map_err(|e| e.to_string())?;
+                        while has.as_bool() {
+                            let fi = it.GetCurrent().map_err(|e| e.to_string())?;
+                            let mut src = windows_core::PWSTR::null();
+                            let _ = fi.Source(&mut src);
+                            frames.push(webview2_com::take_pwstr(src));
+                            it.MoveNext(&mut has).map_err(|e| e.to_string())?;
+                        }
+                    }
+                    out.push(ProcInfo { pid, kind: kind.into(), frames });
+                }
+            }
+            Ok(out)
+        })();
+        let _ = tx.send(res);
+        Ok(())
+    }));
+    unsafe { env13.GetProcessExtendedInfos(&handler) }.map_err(|e| format!("GetProcessExtendedInfos: {e}"))
+}
+
 #[tauri::command]
 fn set_watchdog(on: bool, state: State<'_, Arc<Spike>>) {
     state.last_heartbeat_ms.store(now_ms(), Ordering::SeqCst);
@@ -214,6 +328,7 @@ fn main() {
             config,
             report,
             reload_webview,
+            kill_plugin_renderer,
             set_watchdog,
             cursor_toggle
         ])

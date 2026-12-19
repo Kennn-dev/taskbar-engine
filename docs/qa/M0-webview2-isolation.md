@@ -43,5 +43,28 @@ Spike có thêm biến môi trường (xem đầu `spikes/webview2-isolation/src
 3. Gỡ iframe khỏi DOM không bao giờ giải phóng renderer đang chạy `while(true)`: nó ăn ~100% một nhân mãi. Chỉ **giết tiến trình renderer** mới giải phóng được, và sau đó plugin nạp lại được vào renderer mới.
 4. Hướng khả thi: mỗi plugin một origin + watchdog theo tin nhắn từng plugin + host giết đúng renderer của plugin treo (WebView2 có `GetProcessExtendedInfos` cho biết frame nào ở tiến trình nào) + đánh dấu plugin hỏng sau N lần. Phần giết renderer cần gọi thẳng API WebView2 (crate `webview2-com`), chưa thử trong spike.
 
+## Thử thêm (2026-12-19, AI tự chạy): giết renderer của plugin treo từ trong app
+
+Nhat đồng ý thêm `webview2-com` 0.39 vào spike (cùng bản wry dùng). Kèm theo `windows-core` 0.62, vì cần trait `Interface::cast` và kiểu `BOOL`/`PWSTR`. Cả hai đã có sẵn trong Cargo.lock qua tauri, nên không tải gói mới. Chế độ `SPIKE_RELOAD=kill`:
+1. Trang thấy iframe im lặng > 5 s thì gọi lệnh Rust `kill_plugin_renderer(plugin)`.
+2. Rust gọi `ICoreWebView2Environment13::GetProcessExtendedInfos`, đọc `AssociatedFrameInfos` (URL từng frame) của mỗi renderer. Rust chỉ giết renderer mà **mọi** frame đều thuộc host của plugin đó, và giết bằng `taskkill /F /PID`.
+3. Trang gỡ iframe, chờ 500 ms rồi nạp lại. Treo lần thứ 3 thì đánh dấu hỏng, không nạp lại nữa.
+
+Chạy `perhost` 40 s:
+
+| Lần treo | Phát hiện (im lặng) | Hỏi WebView2 | Từ lúc xin giết đến lúc giết xong | B nạp lại | Tin đầu tiên của B mới |
+|---|---|---|---|---|---|
+| 1 | 5.9 s | 20 ms | 221 ms | ✅ renderer **mới** (pid khác) | 334 ms |
+| 2 | 5.2 s | 0 ms | 196 ms | ✅ renderer mới | 337 ms |
+| 3 | 5.2 s | 0 ms | 219 ms | — đánh dấu hỏng, không nạp lại | — |
+
+- **Ánh xạ frame → tiến trình chính xác**: mỗi lần đều thấy đúng 4 renderer, `tauri.localhost` (host) và `pa`/`pb`/`pc.localhost`, và chỉ giết renderer của `pb`.
+- **A, C, host không bị ảnh hưởng** trong suốt 40 s: A ~75 fps, C ném lỗi đều, tin cuối luôn < 200 ms.
+- **CPU sau khi bỏ B**: còn 3 renderer, 11% / 8% / 3% một nhân. Không còn tiến trình nào ăn 100%.
+- Không cần phương án dự phòng (khớp theo `--renderer-client-id` hay theo CPU): `GetProcessExtendedInfos` đủ dùng.
+- **Cùng origin** (`same` + `kill`): WebView2 báo cả 3 frame A, B, C nằm chung một renderer, nên luật an toàn **không giết** (giết là mất luôn A và C). Watchdog còn đổ nhầm cho C. Tức là giết renderer **chỉ dùng được khi mỗi plugin một origin**.
+
+**Kết luận:** mỗi plugin một origin + watchdog theo tin nhắn từng plugin (5 s) + giết đúng renderer qua `GetProcessExtendedInfos` + đánh dấu hỏng sau 3 lần là **khả thi**. Từ lúc phát hiện treo đến lúc plugin chạy lại mất ~1 s (giết ~0.2 s, chờ 0.5 s, nạp ~0.3 s). Thời gian chính là ngưỡng im lặng 5 s.
+
 ## Góp ý thêm (sẽ chuyển vào backlog)
 -

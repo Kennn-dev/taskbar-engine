@@ -10,6 +10,10 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
+# Nhat đồng ý 2026-12-19 (chỉ cho spike): gọi thẳng WebView2 để giết renderer của plugin treo.
+# Cùng phiên bản wry đang dùng. windows-core cần cho Interface::cast và kiểu BOOL/PWSTR.
+webview2-com = "0.39"
+windows-core = "0.62"
 
 # Tách khỏi mọi workspace ở thư mục cha.
 [workspace]
