@@ -462,7 +462,7 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 **Files:**
 - Create: `src/overlay/domain/Watchdog.ts`, `plugins-dev/{bad-loop, bad-errors, bad-fetch}/`
 - Create: `infrastructure/win32/webview_processes.rs` (adapter dùng `webview2-com`: `GetProcessExtendedInfos` → frame → PID, rồi giết tiến trình), port `PluginProcessControl` trong `application/ports.rs`
-- Modify: `RuntimeManager.ts`, `presentation/commands/overlay.rs` (`instance_failed` → `SceneService::mark_failed`; `instance_hung` → giết renderer rồi `mark_failed`), `Cargo.toml` (thêm `webview2-com`, `windows-core`: **chỉ sau khi Nhat duyệt ADR 0007**)
+- Modify: `RuntimeManager.ts`, `presentation/commands/overlay.rs` (`instance_failed` → `SceneService::mark_failed`; `instance_hung` → giết renderer rồi `mark_failed`), `Cargo.toml` (thêm `webview2-com` 0.39, `windows-core` 0.62; Nhat đã duyệt 2026-12-19, ADR 0007)
 - Test: `Watchdog.test.ts`, mod tests của service dùng port giả
 
 **Interfaces:**

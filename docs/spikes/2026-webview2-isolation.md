@@ -45,6 +45,6 @@ Không rơi đúng vào ba hướng plan đã nêu. Hướng mới nằm giữa 
 - **Giữ** mô hình iframe trong một webview overlay (host không bao giờ treo vì plugin).
 - **Đổi** cách phục vụ plugin: mỗi plugin một origin `http://<scheme riêng>.localhost` thay cho một `tdplugin.localhost` chung (Task 4).
 - **Đổi** watchdog: khi instance không pong, Rust giết đúng renderer của plugin đó qua API WebView2, rồi mới đánh dấu `failed` (Task 11). Không cần watchdog cấp host.
-- Cần thêm crate `webview2-com` và `windows-core` vào app chính: **chờ Nhat duyệt ở M0**.
+- Thêm crate `webview2-com` và `windows-core` vào app chính (Nhat đã duyệt 2026-12-19).
 
 Chi tiết và phương án bị loại: [ADR 0007](../decisions/0007-moi-plugin-mot-origin-giet-renderer.md).

@@ -1,5 +1,5 @@
 # 0007 — Mỗi plugin một origin; watchdog giết đúng renderer của plugin treo
-- **Ngày:** 2026-12-19 · **Trạng thái:** Đề xuất, chờ Nhat duyệt ở M0 (có thêm crate mới)
+- **Ngày:** 2026-12-19 · **Trạng thái:** Chấp nhận (Nhat duyệt 2026-12-19, kèm hai crate ở mục 5)
 - **Bổ sung cho:** [0002](0002-plugin-iframe-sandbox.md) (mô hình iframe giữ nguyên)
 - **Bằng chứng:** [spike Task 0](../spikes/2026-webview2-isolation.md), số liệu ở `docs/qa/M0-webview2-isolation.md`
 
@@ -24,7 +24,7 @@ Spike Task 0 trên WebView2 159 cho thấy:
    - Instance treo chuyển `failed`, đúng như spec mục 7.
    - Instance khác của **cùng plugin** (chết theo vì chung renderer) được mount lại một lần. Nếu lại treo thì cũng `failed`.
 4. **Không có watchdog cấp host** (ping overlay rồi reload webview): overlay không treo vì plugin, và reload không cứu được gì.
-5. **Crate mới cho app chính:** `webview2-com` (0.39, cùng bản wry dùng) và `windows-core` (0.62, cần cho `Interface::cast`, `BOOL`, `PWSTR`). Cả hai đã có trong cây phụ thuộc qua tauri, nhưng thêm trực tiếp vẫn **cần Nhat đồng ý**. Code gọi chúng chỉ nằm ở `infrastructure/win32/`.
+5. **Crate mới cho app chính:** `webview2-com` (0.39, cùng bản wry dùng) và `windows-core` (0.62, cần cho `Interface::cast`, `BOOL`, `PWSTR`). Cả hai đã có trong cây phụ thuộc qua tauri. Nhat đã đồng ý thêm trực tiếp (2026-12-19), dùng từ Task 11. Code gọi chúng chỉ nằm ở `infrastructure/win32/`.
 
 ## Phương án đã cân nhắc
 | Phương án | Vì sao không chọn |
