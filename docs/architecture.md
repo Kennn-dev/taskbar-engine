@@ -202,7 +202,7 @@ class InstanceRuntime {          // một iframe = một đối tượng, có m�
   setHitRegions(r: Rect[]): void;  destroy(reason?): void;
 }
 class RuntimeManager { apply(scene, overlayState): void; /* diff theo id, tạo/hủy InstanceRuntime */ }
-class Watchdog { track(rt: InstanceRuntime): void; /* chỉ ping khi state === "ready"; treo → báo instanceHung */ }
+class Watchdog { track(rt: InstanceRuntime): void; /* chỉ ping khi state === "ready"; treo → báo pluginHung một lần cho cả plugin */ }
 class MessageRouter { route(ev: MessageEvent): void; /* xác thực nguồn + định dạng */ }
 interface HostBridge { /* port tới Rust: storage, log, subscriptions, hitRegions, failed */ }
 class TauriHostBridge implements HostBridge {}   // adapter
@@ -210,7 +210,7 @@ class TauriHostBridge implements HostBridge {}   // adapter
 
 **Cách ly plugin** ([ADR 0007](decisions/0007-moi-plugin-mot-origin-giet-renderer.md), theo spike Task 0):
 - Overlay và mọi plugin nằm trong **một** webview. Chromium cho mỗi *site* một tiến trình renderer, nên mỗi plugin được phục vụ từ origin riêng `http://tdpN.localhost` (bể 32 scheme, cấp slot theo plugin). Nhờ vậy mỗi plugin một renderer, và overlay không bao giờ treo theo plugin.
-- Plugin treo (không pong sau 5 s) thì gỡ iframe **không** đủ: renderer vẫn ăn 100% CPU. Rust giết đúng renderer đó qua port `PluginProcessControl` (adapter `win32/webview_processes.rs`, dùng `GetProcessExtendedInfos` của WebView2), rồi đánh dấu instance `failed`.
+- Plugin treo (không pong sau 5 s) thì gỡ iframe **không** đủ: renderer vẫn ăn 100% CPU. Rust giết đúng renderer đó qua port `PluginProcessControl` (adapter `win32/webview_processes.rs`, dùng `GetProcessExtendedInfos` của WebView2), rồi đánh dấu **mọi** instance của plugin đó `failed` (treo là sự kiện cấp plugin, vì các instance chung renderer).
 - Luật an toàn: chỉ giết renderer mà mọi frame đều thuộc origin của plugin đó.
 
 ---

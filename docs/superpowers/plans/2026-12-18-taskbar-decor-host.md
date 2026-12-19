@@ -113,7 +113,7 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - A: vẽ animation bình thường;
   - B: sau 3 s thì chạy `while(true){}`;
   - C: ném lỗi liên tục.
-- [ ] **Step 2:** Chạy trên Windows 11 với WebView2 bản stable mới nhất. Ghi lại: _(2026-12-19: (a)–(d) xong; (e) ⏸ chờ Nhat bấm tay, xem `docs/qa/M0-webview2-isolation.md` bước 8–9)_
+- [ ] **Step 2:** Chạy trên Windows 11 với WebView2 bản stable mới nhất. Ghi lại: _(2026-12-19: (a)–(d) xong; (e) ⏸ chờ Nhat bấm tay, không chặn Task 1–13, xem `docs/qa/M0-webview2-isolation.md` bước 8–9)_
   - (a) đồng hồ của host và iframe A có còn chạy sau khi B treo không;
   - (b) Task Manager hiển thị bao nhiêu tiến trình WebView2;
   - (c) gỡ iframe B ra khỏi DOM có giải phóng được không;
@@ -198,7 +198,7 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
     - `PackageReader { stage(zip) -> Result<StagedPackage, PackageError> }`; `StagedPackage { staging_dir, raw_manifest, files: HashSet<AssetPath>, instance_preset: Option<InstancePreset> }`
     - `PackageWriter { write(dir, extra: Vec<(name, bytes)>, dest) }`
     - `SceneRepository`, `AssetStore`, `KvStore`, `SystemProbe`, `OverlaySurface`, `EventPublisher`, `Clock` (khai báo trước ở đây; Task 5, 6, 10 và 12 dùng tới)
-  - `AppError { code: AppErrorCode, detail }`. Các mã: `ZipUnsafePath`, `ZipTooLarge`, `ZipTooManyFiles`, `ManifestNotAtRoot`, `ManifestInvalid`, `PluginNeedsNewerApp`, `VersionNotHigher`, `PluginNotFound`, `LastSceneCannotBeDeleted`, `StorageQuotaExceeded`, `Io`. Có `From<ManifestError>`, `From<CatalogError>`, `From<PackageError>`.
+  - `AppError { code: AppErrorCode, detail }`. Các mã: `ZipUnsafePath`, `ZipTooLarge`, `ZipTooManyFiles`, `ManifestNotAtRoot`, `ManifestInvalid`, `PluginNeedsNewerApp`, `VersionNotHigher`, `PluginNotFound`, `LastSceneCannotBeDeleted`, `StorageQuotaExceeded`, `OriginPoolExhausted`, `RendererKillFailed`, `Io`. Có `From<ManifestError>`, `From<CatalogError>`, `From<PackageError>`, `From<AssetError>` (Task 4). Mỗi mã có bản dịch vi/en.
   - `CatalogService` (bên trong có `Mutex<CatalogState>`):
     - `preview_import(zip) -> Result<ImportPreview, AppError>`. `ImportPreview { preview_id, manifest_summary, capabilities, is_update, current_version }`
     - `confirm_import(preview_id) -> Result<Plugin, AppError>`: publish `CatalogChanged`; nếu gói có `instance.json` thì trả kèm preset cho Task 17 dùng
@@ -233,13 +233,17 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 **Interfaces:**
 - Consumes: `PluginRepository::dir_of`, `Manifest.permissions`, `AssetRef` (Task 5 định nghĩa; ở task này tạm khai báo trong `domain/scene/asset_ref.rs`)
 - Produces:
-  - `struct OriginPool` (32 slot): `fn slot_for(&mut self, id: &PluginId) -> Result<u8, AssetError>` (cấp slot trống hoặc trả slot đã cấp), `fn release(&mut self, id)`, `fn plugin_at(slot) -> Option<PluginId>`. Hết slot → lỗi `origin_pool_exhausted`.
+  - _Nếu ADR 0007 bị thay thế thì quay lại một origin `tdplugin` chung._
+  - `struct OriginPool` (32 slot): `fn slot_for(&mut self, id: &PluginId) -> Result<u8, AssetError>` (cấp slot trống hoặc trả slot đã cấp), `fn plugin_at(slot) -> Option<PluginId>`, `fn origin_of(id) -> Option<Origin>`. Hết slot → `AssetError::OriginPoolExhausted` (→ `AppErrorCode::OriginPoolExhausted`).
+  - **Vòng đời slot**: slot được cấp khi dựng `ResolvedScene` (`entry_url` gọi `slot_for`) và **không nhả trong phiên chạy**. Gỡ plugin cũng không nhả. Nhờ vậy một origin không bao giờ phục vụ hai plugin, kể cả qua cache HTTP hay renderer cũ còn sống. Khởi động lại app thì pool trống.
+  - Pool là trạng thái dùng chung giữa protocol handler và lệnh, nằm sau `Mutex`. Khóa → tra hoặc cấp slot → **nhả khóa** → đọc file. Không giữ khóa khi làm IO.
   - URL file plugin: `http://tdp<N>.localhost/p/<path>` (slot N của plugin)
-  - URL file người dùng: `http://tdp<N>.localhost/u/<instanceId>/<file>`, chỉ phục vụ khi instance thuộc plugin đang giữ slot N
-  - `fn entry_url(id, entry) -> String`, `fn asset_url(instance_id, r: &AssetRef, plugin_id) -> String`. Đây là chỗ **duy nhất** biết dạng URL (review #6).
+  - URL file người dùng: `http://tdp<N>.localhost/u/<instanceId>/<file>`, chỉ phục vụ khi instance thuộc plugin đang giữ slot N. Chỉ trả content-type ảnh, font, media, kèm `X-Content-Type-Options: nosniff`, để file người dùng chọn không bị nạp như script.
+  - Mọi response của `tdpN` có `Cache-Control: no-store`.
+  - `fn entry_url(id, entry) -> Result<String, AssetError>`, `fn asset_url(instance_id, r: &AssetRef, plugin_id) -> Result<String, AssetError>`. Đây là chỗ **duy nhất** biết dạng URL (review #6).
   - `fn csp_for(m: &Manifest) -> String`
   - `fn resolve(slot, url_path) -> Result<(PathBuf, PluginId), AssetError>`
-  - `fn origin_of(id) -> Option<String>` (cho Task 11 biết frame nào thuộc plugin nào)
+  - `struct Origin { scheme, host, port }` với `fn parse(url) -> Option<Origin>`: so khớp **đúng origin**, không so chuỗi con (`tdp1` khác `tdp10`). Task 11 dùng.
 
 - [ ] **Step 1:** Viết các test sau:
   - `resolves_plugin_file`
@@ -254,8 +258,11 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `each_plugin_gets_distinct_origin`
   - `same_plugin_reuses_slot`
   - `pool_exhausted_errors_after_32`
-  - `released_slot_is_reused`
   - `user_file_rejected_from_other_plugin_slot`
+  - `slot_not_released_on_plugin_removal`
+  - `user_file_rejects_script_content_type`
+  - `responses_are_no_store`
+  - `origin_parse_distinguishes_tdp1_and_tdp10`
 - [ ] **Step 2:** Run `cargo test plugin_protocol` → FAIL. Implement. Run lại → PASS.
 - [ ] **Step 3:** Commit `feat: per-plugin origin protocol with CSP`.
 
@@ -384,7 +391,7 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 
 **Files:**
 - Create: `plugins-dev/debug/{manifest.json, index.html, debug.js}`, `infrastructure/{tauri_event_publisher.rs, system_clock.rs}`, `presentation/commands/{overlay.rs, catalog.rs}` (bước đầu)
-- Modify: `lib.rs`: tạo adapter → service; quản lý `AppState { catalog: Arc<CatalogService>, scenes: Arc<SceneService>, … }`; khi khởi động thì đặt overlay theo `OverlayLayout` và phát `scene-changed`; ở debug build thì tự `register_dev_folder("plugins-dev/debug")`
+- Modify: `lib.rs`: tạo adapter → service; quản lý `AppState { catalog: Arc<CatalogService>, scenes: Arc<SceneService>, origins: Arc<Mutex<OriginPool>>, … }` (pool dùng chung giữa protocol handler và lệnh; Task 11 thêm `PluginProcessControl`, bản giả trong test); khi khởi động thì đặt overlay theo `OverlayLayout` và phát `scene-changed`; ở debug build thì tự `register_dev_folder("plugins-dev/debug")`
 
 **Interfaces:**
 - Produces: các command `get_resolved_scene() -> ResolvedScene` và `get_overlay_state() -> OverlayState` (overlay gọi khi khởi động, sau đó nghe event)
@@ -462,15 +469,21 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 **Files:**
 - Create: `src/overlay/domain/Watchdog.ts`, `plugins-dev/{bad-loop, bad-errors, bad-fetch}/`
 - Create: `infrastructure/win32/webview_processes.rs` (adapter dùng `webview2-com`: `GetProcessExtendedInfos` → frame → PID, rồi giết tiến trình), port `PluginProcessControl` trong `application/ports.rs`
-- Modify: `RuntimeManager.ts`, `presentation/commands/overlay.rs` (`instance_failed` → `SceneService::mark_failed`; `instance_hung` → giết renderer rồi `mark_failed`), `Cargo.toml` (thêm `webview2-com` 0.39, `windows-core` 0.62; Nhat đã duyệt 2026-12-19, ADR 0007)
-- Test: `Watchdog.test.ts`, mod tests của service dùng port giả
+- Modify: `RuntimeManager.ts`, interface `HostBridge` và `adapters/TauriHostBridge.ts` (thêm `pluginHung(pluginId)`), bản `HostBridge` giả trong test, `application/scene_service.rs` (use case `plugin_hung`), `presentation/commands/overlay.rs` (`instance_failed` → `SceneService::mark_failed`; lệnh `plugin_hung` chỉ gọi use case), `Cargo.toml` (thêm `webview2-com` 0.39, `windows-core` 0.62; Nhat đã duyệt 2026-12-19, ADR 0007). `bindings.ts` tự sinh lại.
+- Test: `Watchdog.test.ts`, `RuntimeManager.test.ts`, mod tests của `scene_service` (port giả) và của `webview_processes` (hàm thuần)
 
 **Interfaces:**
 - Produces:
   - `class Watchdog { constructor(opts: { clock, pingMs: 1000, timeoutMs: 5000, maxErrorsPerMin: 20, onFail(rt, reason) }); track(rt); untrack(rt); pong(rt); error(rt) }`. Chỉ ping runtime đang ở trạng thái `ready`.
-  - `onFail(rt, reason)` phân biệt `reason: "hung" | "errors"`. Với `"hung"`, overlay gọi `HostBridge.instanceHung(id)` thay vì `instanceFailed`.
-  - Port `trait PluginProcessControl { fn kill_renderer_of(&self, origin: &str) -> Result<KillOutcome, AppError>; }`. `KillOutcome { killed: Vec<u32>, skipped_shared: bool }`. Luật an toàn (ADR 0007): chỉ giết renderer mà **mọi** frame đều có origin của plugin; còn frame khác thì không giết, ghi log `warn`.
-  - Lệnh `instance_hung(instanceId)`: tra origin của plugin (Task 4), gọi port **ngoài khóa**, rồi `mark_failed`. Các instance khác của cùng plugin (chết theo vì chung renderer) được `RuntimeManager` mount lại một lần.
+  - `onFail(rt, reason)` phân biệt `reason: "hung" | "errors"`.
+  - **Treo là sự kiện cấp plugin** (ADR 0007): mọi instance của một plugin chung renderer, nên cùng ngừng pong và không biết instance nào là thủ phạm. `RuntimeManager` gom theo plugin: instance đầu tiên báo `"hung"` thì gọi `HostBridge.pluginHung(pluginId)` **một lần**, và chuyển **mọi** instance của plugin đó sang `failed`. Các báo `"hung"` khác của cùng plugin trong lúc đó bị bỏ qua. Không tự mount lại (spec mục 7; tự nạp lại nằm trong backlog, cần `/spec-change`). Lỗi quá nhiều (`"errors"`) vẫn là cấp instance, gọi `instanceFailed` như cũ.
+  - Port `trait PluginProcessControl { fn kill_renderer_of(&self, plugin: &PluginId) -> Result<KillOutcome, AppError>; }`, với `KillOutcome { killed: Vec<u32>, skipped_shared: bool }`. Application không biết origin hay URL: adapter tự hỏi `OriginPool` (Task 4).
+  - Adapter `webview_processes.rs`:
+    - Quyết định giết nằm trong hàm thuần `fn renderers_to_kill(procs: &[RendererInfo], origin: &Origin) -> Vec<u32>`, có unit test. Luật: renderer có danh sách frame **khác rỗng**, và **mọi** frame thuộc đúng origin của plugin. Frame `about:*`, `data:`, `blob:` hay `srcdoc` được quy về origin của frame cha (`ICoreWebView2FrameInfo2::ParentFrameInfo`). Còn frame khác thì không giết, ghi log `warn`.
+    - Gọi WebView2 qua `with_webview` (callback chạy trên main thread) và **không bao giờ chờ trên main thread**: kết quả gửi về qua channel, chờ có timeout 3 s.
+    - Giết bằng `OpenProcess` + `TerminateProcess` trên handle mở ngay sau khi tra, không dùng `taskkill` theo PID (tránh PID bị tái dùng).
+  - Use case `SceneService::plugin_hung(plugin_id)`: gọi port **ngoài khóa**, rồi khóa → `mark_failed` mọi instance của plugin → lưu → nhả khóa → publish. Lỗi kill thì vẫn `mark_failed` và log (`RendererKillFailed` chỉ vào log, không chặn).
+  - Lệnh `plugin_hung(pluginId)` là command **async**, chỉ gọi use case.
   - Không có watchdog cấp host (ping overlay): spike cho thấy overlay không treo vì plugin, và reload không cứu được plugin.
 
 - [ ] **Step 1:** Viết các test sau:
@@ -480,11 +493,13 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `old_errors_expire`
   - `paused_not_pinged`
   - `fail_marks_runtime_failed_and_reports`
-  - `hung_reports_instance_hung_not_failed`
-  - `sibling_instances_of_hung_plugin_remount_once`
-  - Rust, port giả: `hung_kills_only_plugin_renderer_then_marks_failed`, `shared_renderer_is_not_killed`, `kill_error_still_marks_failed`
+  - `hung_reports_plugin_hung_once_for_two_instances` (hai instance cùng plugin cùng timeout → `pluginHung` đúng một lần, cả hai `failed`)
+  - `hung_of_one_plugin_does_not_touch_other_plugin`
+  - `errors_stay_instance_level`
+  - Rust, `scene_service` với port giả: `plugin_hung_kills_then_marks_all_instances_failed`, `kill_error_still_marks_failed`, `no_lock_held_while_killing`
+  - Rust, `renderers_to_kill` (hàm thuần): `kills_only_renderer_with_all_frames_in_origin`, `skips_renderer_shared_with_overlay`, `tdp1_is_not_tdp10`, `about_blank_child_counts_as_parent_origin`, `empty_frame_list_not_killed`
 - [ ] **Step 2:** Run `npm test -- Watchdog` → FAIL. Implement. Run lại → PASS.
-- [ ] **Step 3:** Kiểm tra thủ công: `bad-loop` và `bad-errors` bị gỡ, plugin debug vẫn chạy **và không khựng**; tiến trình renderer của `bad-loop` biến mất (Task Manager), CPU về bình thường; `bad-fetch` bị CSP chặn và có lỗi trong log; ScenesTab hiện trạng thái `failed`.
+- [ ] **Step 3:** Kiểm tra thủ công: `bad-loop` và `bad-errors` bị gỡ, plugin debug vẫn chạy **và không khựng**; tiến trình renderer của `bad-loop` biến mất (Task Manager), CPU về bình thường; `bad-fetch` bị CSP chặn và có lỗi trong log; plugin A không `fetch` được `http://tdp<B>.localhost/p/...` của plugin B; ScenesTab hiện trạng thái `failed`. Nếu được, kiểm lại trên một máy ít RAM (Chromium có thể gom tiến trình khi thiếu bộ nhớ).
 - [ ] **Step 4:** Commit `feat: watchdog`.
 
 ### Task 12: Storage của instance
@@ -688,6 +703,7 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 - [ ] **Step 2:** Cài trên Windows Sandbox, kiểm tra app chạy, file log được tạo, và gỡ cài đặt sạch.
 - [ ] **Step 3:** Đo trong 5 phút, tính cả các tiến trình WebView2 con:
   - plugin debug chỉ nghe `time`: CPU dưới 2%, RAM dưới ~120 MB;
+  - 3 plugin khác nhau cùng chạy (mỗi plugin một renderer, ADR 0007): ghi RAM tổng và RAM mỗi renderer;
   - khi đang pause: CPU gần 0.
 
   Ghi kết quả vào `docs/perf-check.md`. Nếu vượt mục tiêu thì chỉ ghi lại nguyên nhân, không tự tối ưu ngoài phạm vi plan.
