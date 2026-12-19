@@ -1,0 +1,15 @@
+# Spike bỏ đi (Task 0). Không thuộc app chính, không theo luật lớp.
+[package]
+name = "webview2-isolation-spike"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+# Tách khỏi mọi workspace ở thư mục cha.
+[workspace]

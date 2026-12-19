@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><title>Spike: cách ly iframe</title>
+<style>
+body{margin:0;padding:10px;background:#222;color:#eee;font:13px system-ui,sans-serif}
+#clock{font:28px monospace}
+.row{display:flex;gap:10px;margin:8px 0;flex-wrap:wrap;align-items:flex-start}
+.cell{border:1px solid #555;padding:4px}
+.cell iframe{width:300px;height:120px;border:0;display:block}
+.stat{font:12px monospace;min-height:3em;white-space:pre}
+button{margin:2px}
+#target{width:160px;height:60px;background:#357;color:#fff;border:0;font-size:14px}
+#log{font:11px monospace;height:120px;overflow:auto;background:#111;padding:4px}
+</style></head><body>
+<div id="clock">--</div>
+<div class="stat" id="hostStat"></div>
+
+<div class="row" id="frames"></div>
+
+<div class="row">
+  <button id="removeB">(c) Gỡ iframe B khỏi DOM</button>
+  <button id="addB">Thêm lại B</button>
+  <button id="hideA">(d) A: display:none ↔ hiện</button>
+  <button id="wd">Watchdog Rust: TẮT</button>
+  <button id="tog">(e) Đổi ignore_cursor mỗi 16 ms: TẮT</button>
+</div>
+<div class="row">
+  <button id="target">Bấm vào đây</button>
+  <div class="stat" id="clickStat">Đã nhận 0 click</div>
+</div>
+<div id="log"></div>
+
+<script>
+// Đồng hồ host chạy bằng rAF; heartbeat gửi Rust mỗi 250 ms (setInterval).
+const invoke = window.__TAURI__ ? window.__TAURI__.core.invoke : null;
+const $ = (id) => document.getElementById(id);
+const log = (s) => { const t = new Date().toISOString().slice(11, 23); $("log").textContent = t + "  " + s + "\n" + $("log").textContent; };
+
+let hostFrames = 0, lastRaf = performance.now(), worstRafGap = 0;
+function tick(t) {
+  hostFrames++;
+  worstRafGap = Math.max(worstRafGap, t - lastRaf); lastRaf = t;
+  const d = new Date();
+  $("clock").textContent = d.toLocaleTimeString("vi-VN") + "." + String(d.getMilliseconds()).padStart(3, "0") + "  rAF=" + hostFrames;
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+let reloads = 0;
+setInterval(async () => {
+  $("hostStat").textContent = "khung rAF trễ nhất trong 1 s: " + worstRafGap.toFixed(0) + " ms   ·   số lần watchdog tải lại: " + reloads;
+  worstRafGap = 0;
+}, 1000);
+setInterval(async () => { if (invoke) reloads = await invoke("heartbeat"); }, 250);
+
+// --- iframe ---
+// Cấu hình do Rust đọc từ biến môi trường (xem main.rs).
+let CFG = { frames: "same", auto: "", reload: "0", failed: [], reload_requested_ms: 0, reloads: 0 };
+const say = (s) => { log(s); if (invoke) invoke("report", { line: s }); };
+function frameUrl(id) {
+  const f = id.toLowerCase() + ".html";
+  return CFG.frames === "perhost" ? "http://p" + id.toLowerCase() + ".localhost/" + f : "http://spike.localhost/" + f;
+}
+const stats = {};
+function makeFrame(id) {
+  const cell = document.createElement("div");
+  cell.className = "cell"; cell.id = "cell" + id;
+  const f = document.createElement("iframe");
+  f.setAttribute("sandbox", "allow-scripts");
+  f.src = frameUrl(id);
+  const s = document.createElement("div"); s.className = "stat"; s.id = "stat" + id;
+  cell.append(f, s);
+  stats[id] = { last: performance.now(), msg: null, prevFrames: 0, fps: "-", first: null };
+  return cell;
+}
+
+window.addEventListener("message", (e) => {
+  const m = e.data; if (!m || !stats[m.id]) return;
+  const st = stats[m.id]; st.last = performance.now(); st.msg = m;
+  if (st.first == null) {
+    st.first = Date.now();
+    if (CFG.reload_requested_ms) say(m.id + ": tin đầu tiên sau " + (st.first - CFG.reload_requested_ms) + " ms kể từ lúc xin tải lại");
+  }
+  if (m.hanging) say(m.id + " bắt đầu while(true)");
+});
+setInterval(() => {
+  const parts = [];
+  for (const id of Object.keys(stats)) {
+    const st = stats[id]; const age = performance.now() - st.last;
+    const fr = st.msg && st.msg.frames != null ? st.msg.frames : null;
+    if (fr != null) { st.fps = fr - st.prevFrames; st.prevFrames = fr; }
+    const el = $("stat" + id);
+    if (el) el.textContent = id + ": tin cuối cách " + age.toFixed(0) + " ms\n" +
+      (fr != null ? "rAF/s ≈ " + st.fps : "") + (st.msg && st.msg.thrown != null ? "lỗi đã ném: " + st.msg.thrown : "") +
+      (age > 1500 ? "\n⚠ im lặng" : "");
+    parts.push(id + " age=" + age.toFixed(0) + (fr != null ? " fps=" + st.fps : "") + (st.msg && st.msg.thrown != null ? " thrown=" + st.msg.thrown : ""));
+    // Phương án 2: iframe im lặng > 5 s (và đã từng nói) → xin Rust tải lại cả webview.
+    if (CFG.reload !== "0" && st.first != null && age > 5000 && !st.reloadAsked) {
+      st.reloadAsked = true;
+      say("reload-on-silence: " + id + " im lặng " + age.toFixed(0) + " ms → xin tải lại");
+      invoke("reload_webview", { silent: id, markFailed: CFG.reload === "skip" });
+    }
+  }
+  if (invoke) invoke("report", { line: "trạng thái  " + parts.join("  |  ") });
+}, 1000);
+
+(async () => {
+  if (invoke) CFG = JSON.parse(await invoke("config"));
+  const ids = ["A", "B", "C"].filter((id) => !CFG.failed.includes(id));
+  ids.forEach((id) => $("frames").append(makeFrame(id)));
+  say("tải trang: frames=" + CFG.frames + " reload=" + CFG.reload + " auto=" + CFG.auto + " lần tải lại=" + CFG.reloads +
+      " bỏ qua=[" + CFG.failed.join(",") + "] url A=" + frameUrl("A"));
+  if (CFG.auto === "removeadd") {
+    setTimeout(() => $("removeB").onclick(), 8000);
+    setTimeout(() => $("addB").onclick(), 14000);
+  }
+})();
+
+$("removeB").onclick = () => { const c = $("cellB"); if (c) { c.remove(); delete stats.B; say("đã gỡ B khỏi DOM"); } };
+$("addB").onclick = () => { if (!$("cellB")) { $("frames").insertBefore(makeFrame("B"), $("cellC")); say("đã thêm lại B"); } };
+let aHidden = false;
+$("hideA").onclick = () => {
+  aHidden = !aHidden;
+  $("cellA").querySelector("iframe").style.display = aHidden ? "none" : "block";
+  log("A display = " + (aHidden ? "none" : "block") + " (xem rAF/s của A)");
+};
+let wdOn = false;
+$("wd").onclick = async () => { wdOn = !wdOn; $("wd").textContent = "Watchdog Rust: " + (wdOn ? "BẬT" : "TẮT"); if (invoke) await invoke("set_watchdog", { on: wdOn }); log("watchdog " + wdOn); };
+let togOn = false;
+$("tog").onclick = async () => { togOn = !togOn; $("tog").textContent = "(e) Đổi ignore_cursor mỗi 16 ms: " + (togOn ? "BẬT" : "TẮT"); if (invoke) await invoke("cursor_toggle", { on: togOn }); log("cursor_toggle " + togOn); };
+
+let clicks = 0;
+$("target").addEventListener("pointerdown", (e) => {
+  clicks++;
+  const lag = performance.now() - e.timeStamp;
+  $("clickStat").textContent = "Đã nhận " + clicks + " click (độ trễ xử lý gần nhất " + lag.toFixed(1) + " ms)";
+});
+log(invoke ? "sẵn sàng" : "KHÔNG có __TAURI__ (mở ngoài Tauri?)");
+</script></body></html>
