@@ -42,9 +42,9 @@ Lưu ý quan trọng: Chromium gom iframe theo **site**. Với host `*.localhost
 ## Kết luận
 Không rơi đúng vào ba hướng plan đã nêu. Hướng mới nằm giữa "Giữ nguyên" và "Watchdog cấp host":
 
-- **Giữ** mô hình iframe trong một webview overlay (host không bao giờ treo vì plugin).
+- **Giữ** mô hình iframe trong một webview overlay (trên WebView2 159, host không treo vì plugin; Task 11 kiểm lại trên máy ít RAM).
 - **Đổi** cách phục vụ plugin: mỗi plugin một origin `http://<scheme riêng>.localhost` thay cho một `tdplugin.localhost` chung (Task 4).
-- **Đổi** watchdog: khi instance không pong, Rust giết đúng renderer của plugin đó qua API WebView2, rồi mới đánh dấu `failed` (Task 11). Không cần watchdog cấp host.
+- **Đổi** watchdog: treo là sự kiện **cấp plugin**. Khi instance đầu tiên của một plugin không pong, Rust giết đúng renderer của plugin đó qua API WebView2, rồi đánh dấu **mọi** instance của plugin đó `failed` (Task 11). Không cần watchdog cấp host.
 - Thêm crate `webview2-com` và `windows-core` vào app chính (Nhat đã duyệt 2026-12-19).
 
 Chi tiết và phương án bị loại: [ADR 0007](../decisions/0007-moi-plugin-mot-origin-giet-renderer.md).

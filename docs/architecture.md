@@ -204,7 +204,7 @@ class InstanceRuntime {          // một iframe = một đối tượng, có m�
 class RuntimeManager { apply(scene, overlayState): void; /* diff theo id, tạo/hủy InstanceRuntime */ }
 class Watchdog { track(rt: InstanceRuntime): void; /* chỉ ping khi state === "ready"; treo → báo pluginHung một lần cho cả plugin */ }
 class MessageRouter { route(ev: MessageEvent): void; /* xác thực nguồn + định dạng */ }
-interface HostBridge { /* port tới Rust: storage, log, subscriptions, hitRegions, failed */ }
+interface HostBridge { /* port tới Rust: storage, log, subscriptions, hitRegions, failed, pluginHung */ }
 class TauriHostBridge implements HostBridge {}   // adapter
 ```
 

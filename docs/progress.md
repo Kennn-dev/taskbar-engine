@@ -11,7 +11,7 @@
 - Đã làm: AI tự chạy QA bước 1–7 (Nhat cấp quyền) và đo bằng `Get-CimInstance`. Mở rộng spike (`SPIKE_FRAMES`, `SPIKE_RELOAD`, `SPIKE_AUTO`, lệnh Rust giết renderer qua `webview2-com`; Nhat đồng ý thêm crate cho spike). Viết kết luận `docs/spikes/2026-webview2-isolation.md`.
 - Kết quả chính: overlay không treo; nhưng plugin chung origin thì chung renderer, một plugin treo làm đứng mọi plugin. Gỡ iframe hay reload webview không giải phóng renderer. Origin riêng + giết renderer qua `GetProcessExtendedInfos` thì cách ly được; nạp lại mất ~0.3 s.
 - Quyết định: [ADR 0007](decisions/0007-moi-plugin-mot-origin-giet-renderer.md) (đề xuất). Đã sửa plan Task 0, 4, 7, 11, Global Constraints, File Structure, và `docs/architecture.md`. Không cần `/spec-change`: hành vi plugin nhìn thấy không đổi. Thêm 2 mục vào backlog.
-- Review: chưa chạy `/review` (Task 0 rủi ro cao). Nên chạy trước khi đóng M0 bằng `/milestone`.
+- Review: vòng 1 **FAIL** (2 cao: treo phải tính theo plugin vì các instance chung renderer; luật "mọi frame thuộc plugin" phải là hàm thuần có test). Đã sửa cả 11 phát hiện ở plan/ADR (dc5cc2b). Vòng 2 **PASS_WITH_NOTES**; đã sửa 4 ghi chú (hết slot chỉ fail instance đó, comment `HostBridge`, đồng bộ doc spike, lệnh test Task 11). Thêm bảng "Lỗi thường gặp" vào skill `task-workflow` (quên đồng bộ doc phụ khi đổi ADR).
 - Nhat duyệt (2026-12-19): ADR 0007 chuyển sang "Chấp nhận"; đồng ý thêm crate `webview2-com` 0.39 và `windows-core` 0.62 vào app chính, dùng ở Task 11.
 - Cần Nhat: bước 8–9 QA (câu (e)), không chặn.
 - Session sau bắt đầu từ: `/next` → Task 1 (sau khi M0 đóng).

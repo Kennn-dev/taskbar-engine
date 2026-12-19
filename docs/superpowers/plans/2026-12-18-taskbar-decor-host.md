@@ -235,6 +235,7 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 - Produces:
   - _Nếu ADR 0007 bị thay thế thì quay lại một origin `tdplugin` chung._
   - `struct OriginPool` (32 slot): `fn slot_for(&mut self, id: &PluginId) -> Result<u8, AssetError>` (cấp slot trống hoặc trả slot đã cấp), `fn plugin_at(slot) -> Option<PluginId>`, `fn origin_of(id) -> Option<Origin>`. Hết slot → `AssetError::OriginPoolExhausted` (→ `AppErrorCode::OriginPoolExhausted`).
+  - **Hết slot**: instance nào không cấp được slot thì bị loại khỏi `ResolvedScene` và `mark_failed` với code `OriginPoolExhausted`. Các instance khác vẫn mount bình thường; lỗi không làm hỏng cả cảnh (Task 8 nối phần này).
   - **Vòng đời slot**: slot được cấp khi dựng `ResolvedScene` (`entry_url` gọi `slot_for`) và **không nhả trong phiên chạy**. Gỡ plugin cũng không nhả. Nhờ vậy một origin không bao giờ phục vụ hai plugin, kể cả qua cache HTTP hay renderer cũ còn sống. Khởi động lại app thì pool trống.
   - Pool là trạng thái dùng chung giữa protocol handler và lệnh, nằm sau `Mutex`. Khóa → tra hoặc cấp slot → **nhả khóa** → đọc file. Không giữ khóa khi làm IO.
   - URL file plugin: `http://tdp<N>.localhost/p/<path>` (slot N của plugin)
@@ -263,6 +264,7 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `user_file_rejects_script_content_type`
   - `responses_are_no_store`
   - `origin_parse_distinguishes_tdp1_and_tdp10`
+  - `pool_exhausted_fails_only_that_instance`
 - [ ] **Step 2:** Run `cargo test plugin_protocol` → FAIL. Implement. Run lại → PASS.
 - [ ] **Step 3:** Commit `feat: per-plugin origin protocol with CSP`.
 
@@ -498,7 +500,7 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `errors_stay_instance_level`
   - Rust, `scene_service` với port giả: `plugin_hung_kills_then_marks_all_instances_failed`, `kill_error_still_marks_failed`, `no_lock_held_while_killing`
   - Rust, `renderers_to_kill` (hàm thuần): `kills_only_renderer_with_all_frames_in_origin`, `skips_renderer_shared_with_overlay`, `tdp1_is_not_tdp10`, `about_blank_child_counts_as_parent_origin`, `empty_frame_list_not_killed`
-- [ ] **Step 2:** Run `npm test -- Watchdog` → FAIL. Implement. Run lại → PASS.
+- [ ] **Step 2:** Run `npx vitest run Watchdog RuntimeManager` và `cargo test scene_service webview_processes` → FAIL. Implement. Run lại → PASS.
 - [ ] **Step 3:** Kiểm tra thủ công: `bad-loop` và `bad-errors` bị gỡ, plugin debug vẫn chạy **và không khựng**; tiến trình renderer của `bad-loop` biến mất (Task Manager), CPU về bình thường; `bad-fetch` bị CSP chặn và có lỗi trong log; plugin A không `fetch` được `http://tdp<B>.localhost/p/...` của plugin B; ScenesTab hiện trạng thái `failed`. Nếu được, kiểm lại trên một máy ít RAM (Chromium có thể gom tiến trình khi thiếu bộ nhớ).
 - [ ] **Step 4:** Commit `feat: watchdog`.
 
