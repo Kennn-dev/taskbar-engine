@@ -1,11 +1,19 @@
 # Progress — sổ bàn giao giữa các session AI
 
 ## Trạng thái hiện tại
-- **Mốc:** M1 ⏳ · **Task kế tiếp:** Task 4 — Protocol tdpN, CSP · **Nhánh:** `m1`
-- **Cần Nhat:** không
+- **Mốc:** M1 ⏳ · **Task kế tiếp:** Task 5 — Domain Scene, SceneService, lưu trữ · **Nhánh:** `m1`
+- **Cần Nhat:** plugin có được `fetch()` file trong gói của chính nó không (CSP `connect-src`)? Hai cách: (a) mở `connect-src` cho origin của plugin; (b) giữ chặn, ghi rõ vào spec qua `/spec-change`. Không chặn Task 5–9.
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
+
+### 2026-12-21 · Task 4 — Protocol `tdpN` (mỗi plugin một origin), CSP, AssetRef → URL · ✅ xong
+- Đã làm: `infrastructure/plugin_protocol.rs` (OriginPool 32 slot, Origin::parse, CSP, `/p/` và `/u/`, 413 khi file > 64 MB), đăng ký 32 scheme trong `lib.rs` (503 tới khi Task 8 `manage(Arc<PluginProtocol>)`). 22 test.
+- Quyết định: `csp_for` nhận thêm `Origin`; tra cứu qua trait `ProtocolLookup` thay cho `PluginRepository::dir_of` (đã sửa plan Task 4 và Task 8). `Access-Control-Allow-Origin: *` cho module script/canvas từ origin `null`. `Hostname` từ chối `*.localhost`.
+- Review: PASS_WITH_NOTES. Đã sửa: mutex poison không panic, handler luôn trả lời (catch_unwind → 500); chặn domain `*.localhost` trong `permissions.network`; sửa plan; giới hạn 413; test gỡ plugin không nhả slot làm lại cho thật, test CSP không chứa origin plugin khác. Còn mở, đã ghi backlog: fetch file trong gói (`connect-src` không có origin của plugin) và ảnh từ domain khai báo (cần Nhat chọn, xem "Cần Nhat"); `'unsafe-eval'`; Range cho media; mã lỗi riêng cho AssetRef xấu; plugin tự điều hướng iframe sang origin plugin khác (Task 7/12); `Origin::parse` với IPv6; gộp tra cứu hai lần trong `handle`.
+- LẶP LẠI: `lock().expect` trong adapter (lần 2) → thêm vào "Lỗi thường gặp" của `architecture-guard`; chữ ký lệch plan mà chưa sửa plan (lần 2) → thêm vào `task-workflow`.
+- Cần Nhat: có, câu hỏi về `connect-src` (không chặn Task 5–9).
+- Session sau bắt đầu từ: Task 5.
 
 ### 2026-12-20 · Task 3 — Import/cài plugin, port, adapter, CatalogService, AppError · ✅ xong
 - Đã làm: `application/{ports.rs, errors.rs, catalog_service.rs}`, `infrastructure/{zip_package_reader.rs (+ ZipPackageWriter), fs_plugin_repository.rs, test_support.rs}`, `domain/events.rs`. Thêm crate `zip` 9 (deflate). 12 test plan yêu cầu đều có, cộng thêm test cho rename-under-lock, id trùng dev/cài, `dev-folders.json` hỏng.

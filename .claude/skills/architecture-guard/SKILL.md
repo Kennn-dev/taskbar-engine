@@ -51,3 +51,9 @@ node .claude/skills/architecture-guard/scripts/check-architecture.mjs
 ```
 
 Script này cũng chạy trong pre-commit và CI.
+
+## Lỗi thường gặp
+
+| Lỗi | Cách tránh |
+|---|---|
+| `lock().expect(...)`/`lock().unwrap()` trong code chạy thật: một panic làm poison mutex, sau đó mọi lời gọi đều panic (review Task 3 và Task 4, 2026-12-20/21) | Dùng `lock().unwrap_or_else(PoisonError::into_inner)` khi dữ liệu sau khóa không thể ở trạng thái dở dang. `expect` chỉ dùng trong test |

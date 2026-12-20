@@ -68,3 +68,4 @@ Khi `/review` hoặc hook bắt được **cùng một loại lỗi lần thứ 
 | Lỗi | Cách tránh |
 |---|---|
 | Sửa ADR và plan nhưng quên đồng bộ doc phụ (doc spike, comment trong `architecture.md`) (review Task 0, 2026-12-19) | Khi đổi một ADR, grep mọi doc có link tới ADR đó và sửa cho khớp trước `/handoff` |
+| Đổi chữ ký so với phần Interfaces của plan mà không sửa plan; task sau đọc chữ ký sai (review Task 3 và Task 4, 2026-12-20/21) | Trước `/handoff`, so code với phần Interfaces; lệch thì sửa plan (cả task nào Consumes nó) trong cùng commit |

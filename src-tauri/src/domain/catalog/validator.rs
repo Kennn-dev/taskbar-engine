@@ -391,6 +391,8 @@ mod tests {
             "api.x.com/path",
             "*.x.com",
             "localhost",
+            "tdp3.localhost",
+            "a.b.localhost",
             "a..b.com",
         ] {
             let v = with(full(), "/permissions/network", json!([bad]));

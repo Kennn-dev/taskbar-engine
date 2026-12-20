@@ -36,7 +36,15 @@ pub fn run() {
             // Đọc file ngoài luồng của webview.
             tauri::async_runtime::spawn_blocking(move || {
                 let res = match protocol {
-                    Some(p) => p.handle(slot, &path),
+                    // Luôn trả lời, kể cả khi handler panic, để iframe không treo.
+                    Some(p) => std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        p.handle(slot, &path)
+                    }))
+                    .unwrap_or_else(|_| ProtocolResponse {
+                        status: 500,
+                        headers: vec![("Cache-Control".into(), "no-store".into())],
+                        body: Vec::new(),
+                    }),
                     // Task 8 mới dựng `PluginProtocol`; trước đó trả 503.
                     None => ProtocolResponse {
                         status: 503,

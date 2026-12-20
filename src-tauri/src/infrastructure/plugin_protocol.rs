@@ -11,12 +11,15 @@
 
 use std::fmt;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::application::ports::AssetError;
 use crate::domain::catalog::manifest::Manifest;
 use crate::domain::scene::asset_ref::AssetRef;
 use crate::domain::shared::ids::{AssetPath, InstanceId, PluginId};
+
+/// File lớn hơn mức này trả 413 (đọc cả file vào RAM; chưa hỗ trợ Range).
+pub const MAX_RESPONSE_BYTES: u64 = 64 * 1024 * 1024;
 
 pub const POOL_SIZE: u8 = 32;
 const SCHEME_PREFIX: &str = "tdp";
@@ -175,19 +178,24 @@ impl PluginProtocol {
         }
     }
 
-    /// Pool dùng chung (Task 11 tra origin của plugin để giết đúng renderer).
+    /// Pool dùng chung. Chỉ Task 11 (tra origin để giết đúng renderer) và test dùng;
+    /// code khác cấp slot qua `entry_url`/`asset_url`.
     pub fn pool(&self) -> &Arc<Mutex<OriginPool>> {
         &self.pool
     }
 
+    // Pool chỉ có thao tác thêm, nên mutex bị poison không phá bất biến nào: dùng tiếp.
     fn slot_for(&self, id: &PluginId) -> Result<u8, AssetError> {
-        self.pool.lock().expect("origin pool poisoned").slot_for(id)
+        self.pool
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .slot_for(id)
     }
 
     fn plugin_at(&self, slot: u8) -> Option<PluginId> {
         self.pool
             .lock()
-            .expect("origin pool poisoned")
+            .unwrap_or_else(PoisonError::into_inner)
             .plugin_at(slot)
     }
 
@@ -273,8 +281,16 @@ impl PluginProtocol {
                 headers.push(("Content-Type".into(), ty.into()));
             }
         }
-        if !path.is_file() {
-            return error_response(&AssetError::NotFound);
+        match std::fs::metadata(&path) {
+            Ok(m) if m.is_file() && m.len() > MAX_RESPONSE_BYTES => {
+                return ProtocolResponse {
+                    status: 413,
+                    headers: base_headers(),
+                    body: Vec::new(),
+                };
+            }
+            Ok(m) if m.is_file() => {}
+            _ => return error_response(&AssetError::NotFound),
         }
         match std::fs::read(&path) {
             Ok(body) => ProtocolResponse {
@@ -788,7 +804,13 @@ mod tests {
         );
         assert_eq!(pool.plugin_at(a), Some(pid("nhat.snow")));
         assert_eq!(pool.plugin_at(b), Some(pid("nhat.rain")));
-        // Một plugin không đọc được file của plugin khác qua origin của nó.
+        // CSP của plugin này không mở cho origin của plugin kia, hay cho mọi http.
+        let csp_a = csp_for(&manifest("nhat.snow", &[]), &Origin::for_slot(a));
+        assert!(!csp_a.contains(&format!("tdp{b}.")), "{csp_a}");
+        assert!(
+            !csp_a.contains(" http: ") && !csp_a.contains('*'),
+            "{csp_a}"
+        );
         drop(pool);
         assert!(env.proto.handle(a, "/p/index.html").body == b"<h1>nhat.snow</h1>");
         assert!(env.proto.handle(b, "/p/index.html").body == b"<h1>nhat.rain</h1>");
@@ -838,12 +860,38 @@ mod tests {
 
     #[test]
     fn slot_not_released_on_plugin_removal() {
-        let mut pool = OriginPool::default();
-        let a = pool.slot_for(&pid("nhat.snow")).unwrap();
-        // Không có API nhả slot. Plugin bị gỡ vẫn giữ slot của nó; plugin mới lấy slot khác.
-        let b = pool.slot_for(&pid("nhat.new")).unwrap();
+        let env = env();
+        let a = slot(&env, "nhat.snow");
+        // Gỡ `nhat.snow`: lookup không còn nó, nhưng pool vẫn giữ slot.
+        let mut lookup = Lookup::default();
+        let dir = env.tmp.path().join("nhat.rain");
+        lookup
+            .plugins
+            .insert(pid("nhat.rain"), (dir, manifest("nhat.rain", &[])));
+        let proto = PluginProtocol {
+            lookup: Arc::new(lookup),
+            pool: env.proto.pool().clone(),
+        };
+        let entry = AssetPath::parse("index.html").unwrap();
+        proto.entry_url(&pid("nhat.rain"), &entry).unwrap();
+        let b = slot(&env, "nhat.rain");
         assert_ne!(a, b);
-        assert_eq!(pool.plugin_at(a), Some(pid("nhat.snow")));
+        assert_eq!(
+            proto.pool().lock().unwrap().plugin_at(a),
+            Some(pid("nhat.snow"))
+        );
+        // Slot cũ không phục vụ plugin mới.
+        assert_eq!(proto.handle(a, "/p/index.html").status, 404);
+        assert_eq!(proto.handle(b, "/p/index.html").status, 200);
+    }
+
+    #[test]
+    fn oversized_file_is_413() {
+        let env = env();
+        let s = slot(&env, "nhat.snow");
+        let f = std::fs::File::create(env.tmp.path().join("nhat.snow/big.bin")).unwrap();
+        f.set_len(MAX_RESPONSE_BYTES + 1).unwrap();
+        assert_eq!(env.proto.handle(s, "/p/big.bin").status, 413);
     }
 
     #[test]

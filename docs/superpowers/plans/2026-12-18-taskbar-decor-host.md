@@ -227,11 +227,11 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 
 **Files:**
 - Create: `infrastructure/plugin_protocol.rs`
-- Modify: `lib.rs` (đăng ký `register_uri_scheme_protocol` cho từng scheme `tdp0` … `tdp31`, cùng một handler; ADR 0007)
+- Modify: `lib.rs` (đăng ký `register_asynchronous_uri_scheme_protocol` cho từng scheme `tdp0` … `tdp31`; handler lấy `Arc<PluginProtocol>` qua `try_state`, đọc file trong `spawn_blocking`, panic thì trả 500; chưa có state thì 503; ADR 0007)
 - Test: mod tests
 
 **Interfaces:**
-- Consumes: `PluginRepository::dir_of`, `Manifest.permissions`, `AssetRef` (Task 5 định nghĩa; ở task này tạm khai báo trong `domain/scene/asset_ref.rs`)
+- Consumes: trait `ProtocolLookup { plugin(id) -> Option<(PathBuf, Manifest)>, instance_owner(InstanceId) -> Option<PluginId>, user_files_dir(InstanceId) -> Option<PathBuf> }` (khai báo trong `plugin_protocol.rs`, composition root cài ở Task 8 từ `CatalogService` + `SceneService`), `Manifest.permissions`, `AssetRef` (Task 5 định nghĩa; ở task này tạm khai báo trong `domain/scene/asset_ref.rs`)
 - Produces:
   - _Nếu ADR 0007 bị thay thế thì quay lại một origin `tdplugin` chung._
   - `struct OriginPool` (32 slot): `fn slot_for(&mut self, id: &PluginId) -> Result<u8, AssetError>` (cấp slot trống hoặc trả slot đã cấp), `fn plugin_at(slot) -> Option<PluginId>`, `fn origin_of(id) -> Option<Origin>`. Hết slot → `AssetError::OriginPoolExhausted` (→ `AppErrorCode::OriginPoolExhausted`).
@@ -242,11 +242,12 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - URL file người dùng: `http://tdp<N>.localhost/u/<instanceId>/<file>`, chỉ phục vụ khi instance thuộc plugin đang giữ slot N. Chỉ trả content-type ảnh, font, media, kèm `X-Content-Type-Options: nosniff`, để file người dùng chọn không bị nạp như script.
   - Mọi response của `tdpN` có `Cache-Control: no-store`.
   - `fn entry_url(id, entry) -> Result<String, AssetError>`, `fn asset_url(instance_id, r: &AssetRef, plugin_id) -> Result<String, AssetError>`. Đây là chỗ **duy nhất** biết dạng URL (review #6).
-  - `fn csp_for(m: &Manifest) -> String`
+  - `fn csp_for(m: &Manifest, origin: &Origin) -> String` (origin của slot ghi cạnh `'self'`, vì iframe sandbox có origin mờ)
+  - `PluginProtocol::new(Arc<dyn ProtocolLookup>)`, `handle(slot, path) -> ProtocolResponse`, `pool()`. File lớn hơn `MAX_RESPONSE_BYTES` (64 MB) trả 413.
   - `fn resolve(slot, url_path) -> Result<(PathBuf, PluginId), AssetError>`
   - `struct Origin { scheme, host, port }` với `fn parse(url) -> Option<Origin>`: so khớp **đúng origin**, không so chuỗi con (`tdp1` khác `tdp10`). Task 11 dùng.
 
-- [ ] **Step 1:** Viết các test sau:
+- [x] **Step 1:** Viết các test sau:
   - `resolves_plugin_file`
   - `rejects_encoded_dotdot`
   - `unknown_plugin_404`
@@ -265,8 +266,8 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `responses_are_no_store`
   - `origin_parse_distinguishes_tdp1_and_tdp10`
   - `pool_exhausted_fails_only_that_instance`
-- [ ] **Step 2:** Run `cargo test plugin_protocol` → FAIL. Implement. Run lại → PASS.
-- [ ] **Step 3:** Commit `feat: per-plugin origin protocol with CSP`.
+- [x] **Step 2:** Run `cargo test plugin_protocol` → FAIL. Implement. Run lại → PASS.
+- [x] **Step 3:** Commit `feat: per-plugin origin protocol with CSP`.
 
 ### Task 5: Domain Scene, SceneService, lưu trữ có migration
 
@@ -393,7 +394,7 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 
 **Files:**
 - Create: `plugins-dev/debug/{manifest.json, index.html, debug.js}`, `infrastructure/{tauri_event_publisher.rs, system_clock.rs}`, `presentation/commands/{overlay.rs, catalog.rs}` (bước đầu)
-- Modify: `lib.rs`: tạo adapter → service; quản lý `AppState { catalog: Arc<CatalogService>, scenes: Arc<SceneService>, origins: Arc<Mutex<OriginPool>>, … }` (pool dùng chung giữa protocol handler và lệnh; Task 11 thêm `PluginProcessControl`, bản giả trong test); khi khởi động thì đặt overlay theo `OverlayLayout` và phát `scene-changed`; ở debug build thì tự `register_dev_folder("plugins-dev/debug")`
+- Modify: `lib.rs`: `app.manage(Arc<PluginProtocol>)` **đúng kiểu này** (sai kiểu thì handler `tdpN` âm thầm trả 503 mãi); cài `ProtocolLookup`; thêm test ở mức `ResolvedScene`: hết slot thì instance đó bị `mark_failed(OriginPoolExhausted)`, các instance khác vẫn chạy. Tạo adapter → service; quản lý `AppState { catalog: Arc<CatalogService>, scenes: Arc<SceneService>, origins: Arc<Mutex<OriginPool>>, … }` (pool dùng chung giữa protocol handler và lệnh; Task 11 thêm `PluginProcessControl`, bản giả trong test); khi khởi động thì đặt overlay theo `OverlayLayout` và phát `scene-changed`; ở debug build thì tự `register_dev_folder("plugins-dev/debug")`
 
 **Interfaces:**
 - Produces: các command `get_resolved_scene() -> ResolvedScene` và `get_overlay_state() -> OverlayState` (overlay gọi khi khởi động, sau đó nghe event)

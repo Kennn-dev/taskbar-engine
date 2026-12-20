@@ -32,9 +32,11 @@ impl Hostname {
         if !labels.iter().all(label_ok) {
             return Err(err());
         }
+        // `*.localhost` là origin của chính app (`tdpN.localhost`): không cho plugin
+        // xin quyền mạng tới đó.
         if !labels
             .last()
-            .is_some_and(|tld| tld.bytes().any(|c| c.is_ascii_lowercase()))
+            .is_some_and(|tld| tld.bytes().any(|c| c.is_ascii_lowercase()) && *tld != "localhost")
         {
             return Err(err());
         }
