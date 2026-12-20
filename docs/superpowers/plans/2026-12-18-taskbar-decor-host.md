@@ -131,7 +131,7 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 **Files:**
 - Create: project Tauri 2 + Vite (hai trang `overlay`, `settings`); cây thư mục `src-tauri/src/{domain,application,infrastructure,presentation}` có `mod.rs`; `src-tauri/src/infrastructure/log_sink.rs`; `src-tauri/tests/architecture_rules.rs`; `vitest.config.ts`
 - Modify: `tauri.conf.json`: identifier `app.decorhost.desktop`. Cửa sổ `overlay`: `transparent`, `decorations:false`, `alwaysOnTop`, `skipTaskbar`, `visible:false`, `shadow:false`, `focus:false`. Cửa sổ `settings`: 960×640, `visible:false`.
-- Test: `src-tauri/tests/architecture_rules.rs`, `src-tauri/src/presentation/commands/mod.rs` (test kiểm bindings)
+- Test: `src-tauri/tests/architecture_rules.rs`, `src-tauri/tests/bindings.rs` (test kiểm bindings; đặt ở `tests/` vì luật `presentation-thin` cấm `std::fs` trong presentation/)
 
 **Interfaces:**
 - Produces:
@@ -139,13 +139,13 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `presentation::commands::specta_builder() -> tauri_specta::Builder`: nơi đăng ký mọi command và event
   - Ở debug build, app tự export `src/shared/bindings.ts` khi khởi động
 
-- [ ] **Step 1:** Viết các test sau:
+- [x] **Step 1:** Viết các test sau:
   - `architecture_rules::domain_is_pure`: quét mọi file `.rs` trong `src/domain/`, fail nếu chứa `tauri::`, `windows::`, `std::fs`, `cpal::`, `wmi::`, `zip::`, `notify::`
   - `architecture_rules::application_has_no_infra`: quét `src/application/`, fail nếu chứa `crate::infrastructure` hoặc `crate::presentation`
   - `bindings_are_up_to_date`: export ra file tạm rồi so với `src/shared/bindings.ts`
-- [ ] **Step 2:** Run `cargo test` → PASS (lúc này các thư mục còn rỗng). Thêm thử `use std::fs;` vào một file domain → `domain_is_pure` FAIL. Xóa dòng đó đi.
-- [ ] **Step 3:** Run `npm run tauri dev` → app chạy, có file log trong `app_log_dir()`. Run `npm test` → PASS (smoke test).
-- [ ] **Step 4:** Repo đã có sẵn `docs/`, `CLAUDE.md`, `.claude/` (skill, hook, lệnh) và `scripts/git-hooks/pre-commit`. Đừng ghi đè lên chúng khi scaffold (`npm create tauri-app` tạo vào thư mục tạm rồi chép sang). Chạy `node .claude/skills/architecture-guard/scripts/check-architecture.mjs` → sạch. Commit `chore: scaffold layered tauri app`.
+- [x] **Step 2:** Run `cargo test` → PASS (lúc này các thư mục còn rỗng). Thêm thử `use std::fs;` vào một file domain → `domain_is_pure` FAIL. Xóa dòng đó đi.
+- [x] **Step 3:** Run `npm run tauri dev` → app chạy, có file log trong `app_log_dir()`. Run `npm test` → PASS (smoke test).
+- [x] **Step 4:** Repo đã có sẵn `docs/`, `CLAUDE.md`, `.claude/` (skill, hook, lệnh) và `scripts/git-hooks/pre-commit`. Đừng ghi đè lên chúng khi scaffold (`npm create tauri-app` tạo vào thư mục tạm rồi chép sang). Chạy `node .claude/skills/architecture-guard/scripts/check-architecture.mjs` → sạch. Commit `chore: scaffold layered tauri app`.
 
 ### Task 2: Domain Catalog — manifest, schema, plugin
 

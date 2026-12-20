@@ -1,11 +1,20 @@
 # Progress — sổ bàn giao giữa các session AI
 
 ## Trạng thái hiện tại
-- **Mốc:** M0 ✅ QA xong, chờ Nhat merge PR `m0-spike` → `main` · **Task kế tiếp:** Task 1 — Scaffold · **Nhánh:** `m0-spike`
-- **Cần Nhat:** xem kết quả QA `docs/qa/M0.md` (6/6 ✅) và merge PR M0.
+- **Mốc:** M1 ⏳ · **Task kế tiếp:** Task 2 — Domain Catalog · **Nhánh:** `m1`
+- **Cần Nhat:** không
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
+
+### 2026-12-20 · Task 1 — Scaffold, các lớp, specta, log, luật kiến trúc · ✅ xong
+- Đã làm: crate `taskbar-decor` (lib `taskbar_decor_lib`) với 4 lớp `domain/application/infrastructure/presentation`; `tauri.conf.json` có 2 cửa sổ `overlay`, `settings` đúng plan; Vite 2 trang + vitest smoke.
+- `log_sink::init` ghi `app.log` trong `app_log_dir()` (`%LOCALAPPDATA%\app.decorhost.desktop\logs`), xoay vòng 3 file × 1 MB. Tự viết writer xoay theo dung lượng vì `tracing-appender` chỉ xoay theo thời gian; vẫn dùng `tracing-appender::non_blocking`.
+- `specta_builder()` (tauri-specta `=2.0.0-rc.30`, specta `=2.0.0-rc.29`, specta-typescript `=0.0.16`, ghim bản rc). Debug build export `src/shared/bindings.ts`; test `bindings_are_up_to_date` nằm ở `src-tauri/tests/bindings.rs` (đã sửa plan) vì presentation/ không được dùng `std::fs`.
+- Đã thấy `domain_is_pure` đỏ khi thêm `use std::fs;` vào domain, rồi xóa. Không thêm `@types/node`: `vite.config.ts` dùng đường dẫn tương đối.
+- Review: không cần — rủi ro thấp.
+- Cần Nhat: không.
+- Session sau bắt đầu từ: `/next` → Task 2 (Domain Catalog).
 
 ### 2026-12-20 · Mốc M0 — QA · ✅
 - Đã làm: theo yêu cầu của Nhat, AI chạy `docs/qa/M0.md` trên máy Nhat. 6/6 ✅. Câu (e): toggle `ignore_cursor` đạt 61.1 lần/s, không thấy nhấp nháy, nhưng chỉ 8/20 click được nhận → Task 14 không bật/tắt theo nhịp. Tick Task 0 Step 2.
