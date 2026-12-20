@@ -1,11 +1,16 @@
 # Progress — sổ bàn giao giữa các session AI
 
 ## Trạng thái hiện tại
-- **Mốc:** M0 ⏸ chờ Nhat QA (`docs/qa/M0.md`) và merge `m0-spike` → `main` (repo chưa có remote nên chưa có PR) · **Task kế tiếp:** Task 1 — Scaffold · **Nhánh:** `m0-spike`
-- **Cần Nhat:** bấm tay bước 8–9 trong `docs/qa/M0-webview2-isolation.md` (câu (e), `ignore_cursor` mỗi 16 ms). Không chặn Task 1–13; Task 14 cần.
+- **Mốc:** M0 ✅ QA xong, chờ Nhat merge PR `m0-spike` → `main` · **Task kế tiếp:** Task 1 — Scaffold · **Nhánh:** `m0-spike`
+- **Cần Nhat:** xem kết quả QA `docs/qa/M0.md` (6/6 ✅) và merge PR M0.
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
+
+### 2026-12-20 · Mốc M0 — QA · ✅
+- Đã làm: theo yêu cầu của Nhat, AI chạy `docs/qa/M0.md` trên máy Nhat. 6/6 ✅. Câu (e): toggle `ignore_cursor` đạt 61.1 lần/s, không thấy nhấp nháy, nhưng chỉ 8/20 click được nhận → Task 14 không bật/tắt theo nhịp. Tick Task 0 Step 2.
+- Cần Nhat: merge PR M0.
+- Session sau bắt đầu từ: `/next` → Task 1 sau khi merge.
 
 ### 2026-12-19 · Mốc M0 — `/milestone` · ⏸ chờ Nhat QA
 - Đã làm: Task 0 ✅ (câu (e) ⏸). Review cả nhánh `main..m0-spike`: cùng phạm vi với hai vòng `/review` của Task 0 (vòng 2 PASS_WITH_NOTES, đã sửa hết). Khám sức khỏe: `check-architecture` sạch. App chính chưa có code (`src-tauri/`, `package.json` chưa tồn tại), nên chưa có code chết hay dependency để kiểm. Spike là code bỏ đi, không kiểm.

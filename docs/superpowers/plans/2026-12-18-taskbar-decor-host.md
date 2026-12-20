@@ -113,7 +113,7 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - A: vẽ animation bình thường;
   - B: sau 3 s thì chạy `while(true){}`;
   - C: ném lỗi liên tục.
-- [ ] **Step 2:** Chạy trên Windows 11 với WebView2 bản stable mới nhất. Ghi lại: _(2026-12-19: (a)–(d) xong; (e) ⏸ chờ Nhat bấm tay, không chặn Task 1–13, xem `docs/qa/M0-webview2-isolation.md` bước 8–9)_
+- [x] **Step 2:** Chạy trên Windows 11 với WebView2 bản stable mới nhất. Ghi lại: _(2026-12-19: (a)–(d); 2026-12-20: (e). Kết quả ở `docs/qa/M0-webview2-isolation.md`)_
   - (a) đồng hồ của host và iframe A có còn chạy sau khi B treo không;
   - (b) Task Manager hiển thị bao nhiêu tiến trình WebView2;
   - (c) gỡ iframe B ra khỏi DOM có giải phóng được không;

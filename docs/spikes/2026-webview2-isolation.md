@@ -1,6 +1,6 @@
 # Spike: cách ly iframe trong WebView2 (Task 0, review #1)
 
-**Trạng thái:** ✅ có kết luận (2026-12-19), chỉ còn câu (e) chờ Nhat bấm tay. **Quyết định:** [ADR 0007](../decisions/0007-moi-plugin-mot-origin-giet-renderer.md)
+**Trạng thái:** ✅ có kết luận (2026-12-19); câu (e) đo xong 2026-12-20. **Quyết định:** [ADR 0007](../decisions/0007-moi-plugin-mot-origin-giet-renderer.md)
 **Code:** `spikes/webview2-isolation/` (code bỏ đi). **Số liệu chi tiết:** `docs/qa/M0-webview2-isolation.md`
 **Máy:** Windows 11, WebView2 stable 159.0.4402.55, 16 luồng CPU.
 
@@ -25,7 +25,7 @@
 | (b) Số tiến trình WebView2 | 7 khi chung origin: browser, crashpad, gpu, 2 utility, **2 renderer** (host + một renderer chung cho mọi iframe, ăn ~105% một nhân). Mỗi plugin một origin thì **renderer = 1 + số origin plugin**. |
 | (c) Gỡ B khỏi DOM có giải phóng không? | **Không.** Renderer đang chạy `while(true)` vẫn ~100% một nhân mãi, và B thêm lại rơi vào đúng renderer đó nên không bao giờ nạp. Chỉ **giết tiến trình renderer** mới giải phóng. |
 | (d) `display:none` có dừng rAF không? | **Có.** A (origin riêng) từ ~75 fps về 0 khi ẩn; `setInterval` vẫn chạy (tin nhắn vẫn đến, cách ~320 ms). Hiện lại thì rAF chạy lại ngay. |
-| (e) Đổi ignore_cursor mỗi 16 ms: nhấp nháy hay trễ? | ⏸ **Chưa đo, chờ Nhat bấm tay** (bước 8–9 trong checklist QA). Công cụ của AI không bấm được khi cửa sổ đang xuyên click. |
+| (e) Đổi ignore_cursor mỗi 16 ms: nhấp nháy hay trễ? | Không thấy nhấp nháy, độ trễ xử lý không đổi (0.5–0.6 ms), nhưng **mất click**: chỉ 8/20 click được nhận (đối chứng khi tắt: 10/10). Toggle đạt 61.1 lần/s. → Task 14 chỉ đổi `ignore_cursor` khi con trỏ vào hoặc ra vùng nhận click, không bật/tắt theo nhịp. |
 | Watchdog navigate có cứu được host không? | Không cần: host không treo. Thử thêm: navigate lại cả webview khi iframe im lặng **không** cứu được plugin, vì renderer treo không bị giết và iframe cùng site nạp lại vào đúng renderer đó. |
 
 ### Thử thêm các hướng cách ly
