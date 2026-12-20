@@ -1,0 +1,32 @@
+{
+  "id": "nhat.snowfall",
+  "name": { "vi": "Tuyết rơi", "en": "Snowfall" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Nhat",
+  "description": { "vi": "Tuyết rơi, dạt theo chuột", "en": "Snow that drifts with your cursor" },
+  "entry": "index.html",
+  "icon": "icon.png",
+  "layout": {
+    "default": "full",
+    "allowed": ["full", "region"],
+    "defaultRegion": { "from": 0.1, "to": 0.4 },
+    "wantsOverflow": true
+  },
+  "signals": ["cursor"],
+  "optionalSignals": ["audio"],
+  "permissions": { "network": [] },
+  "settings": [
+    { "key": "title", "type": "text", "label": "Tiêu đề", "default": "Xin chào", "maxLength": 40, "placeholder": "..." },
+    { "key": "notes", "type": "textarea", "label": "Ghi chú", "default": "" },
+    { "key": "count", "type": "number", "label": "Số bông", "default": 100, "min": 0, "max": 500 },
+    { "key": "speed", "type": "range", "label": { "vi": "Tốc độ", "en": "Speed" }, "default": 4, "min": 1, "max": 10, "step": 1, "description": "Bông tuyết rơi nhanh hay chậm" },
+    { "key": "wind", "type": "boolean", "label": "Có gió", "default": true },
+    { "key": "shape", "type": "select", "label": "Hình", "default": "star",
+      "options": [ { "value": "star", "label": "Sao" }, { "value": "dot", "label": { "vi": "Chấm", "en": "Dot" } } ] },
+    { "key": "tint", "type": "color", "label": "Màu", "default": "#ffffffcc" },
+    { "key": "flake", "type": "image", "label": "Ảnh bông tuyết", "default": "img/flake.png" },
+    { "key": "bg", "type": "image", "label": "Ảnh nền" },
+    { "key": "font", "type": "font", "label": "Font", "default": "Segoe UI" }
+  ]
+}

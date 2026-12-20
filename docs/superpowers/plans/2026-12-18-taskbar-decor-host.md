@@ -163,7 +163,7 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `Plugin { manifest, source: PluginSource::{Installed, DevFolder} }` kèm `fn can_be_replaced_by(&self, incoming: &Manifest) -> Result<(), CatalogError>` và `fn capabilities(&self) -> Vec<Capability>`. `Capability` gồm `Signal(SignalName) | Network(Hostname) | Interactive`.
   - `ManifestError` có các biến thể: `InvalidField{field}`, `UnsupportedApi(u32)`, `NeedsNewerApp{missing: Vec<String>}`, `MissingFile(String)`, `DuplicateSettingKey(String)`.
 
-- [ ] **Step 1:** Viết các test sau:
+- [x] **Step 1:** Viết các test sau:
   - Manifest đầy đủ trong spec mục 3 → parse OK
   - `rejects_bad_id`
   - `rejects_api_2`
@@ -182,8 +182,8 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `replace_only_with_higher_version`
   - `capabilities_list_signals_network_interactive`
   - `localized_fallback_order`
-- [ ] **Step 2:** Run `cargo test domain::catalog` → FAIL. Implement. Run lại → PASS. Run `cargo test architecture_rules` → PASS.
-- [ ] **Step 3:** Commit `feat(domain): catalog model and manifest validation`.
+- [x] **Step 2:** Run `cargo test domain::catalog` → FAIL. Implement. Run lại → PASS. Run `cargo test architecture_rules` → PASS.
+- [x] **Step 3:** Commit `feat(domain): catalog model and manifest validation`.
 
 ### Task 3: Import/cài plugin — port, adapter, CatalogService, AppError
 

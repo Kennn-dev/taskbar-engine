@@ -1,11 +1,19 @@
 # Progress — sổ bàn giao giữa các session AI
 
 ## Trạng thái hiện tại
-- **Mốc:** M1 ⏳ · **Task kế tiếp:** Task 2 — Domain Catalog · **Nhánh:** `m1`
+- **Mốc:** M1 ⏳ · **Task kế tiếp:** Task 3 — Import/cài plugin · **Nhánh:** `m1`
 - **Cần Nhat:** không
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
+
+### 2026-12-20 · Task 2 — Domain Catalog, manifest, schema, plugin · ✅ xong
+- Đã làm: `domain/shared` (`PluginId`, `AssetPath`, `LocalizedText`+`Lang`, `Fraction`, `Ratio`, `ParseError`), `domain/signal/name.rs` (`SignalName`), `domain/catalog` (`RawManifest`, `Manifest`, `ManifestValidator`, `SettingSchema` với `defaults`/`coerce`, `Permissions`/`Hostname`, `KnownCapabilities`, `Plugin`, `Capability`). 41 test domain, có đủ 18 test plan yêu cầu; fixture `src-tauri/tests/fixtures/manifests/full.json`.
+- Thêm crate `thiserror` 1 và `semver` 1 (có sẵn trong Tech Stack). Không dùng crate `regex`: các regex của plan viết bằng tay.
+- Chi tiết khác plan: `SettingDef { key, label, description, kind: SettingKind }` (các loại nằm ở `SettingKind`); `RawManifest::from_value` chỉ kiểm đủ trường bắt buộc, validator báo lỗi theo đường dẫn trường (`settings[3].step`). Validator còn kiểm thêm: `layout.allowed` phải chứa `default`, `defaultRegion` có `from < to`, `default` của select/range/color phải hợp lệ, `icon` và ảnh mặc định phải có trong gói.
+- Review: không cần — rủi ro thấp.
+- Cần Nhat: không.
+- Session sau bắt đầu từ: `/next` → Task 3.
 
 ### 2026-12-20 · Task 1 — Scaffold, các lớp, specta, log, luật kiến trúc · ✅ xong
 - Đã làm: crate `taskbar-decor` (lib `taskbar_decor_lib`) với 4 lớp `domain/application/infrastructure/presentation`; `tauri.conf.json` có 2 cửa sổ `overlay`, `settings` đúng plan; Vite 2 trang + vitest smoke.
