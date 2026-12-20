@@ -252,7 +252,7 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `rejects_encoded_dotdot`
   - `unknown_plugin_404`
   - `resolves_user_file`
-  - `csp_blocks_network_by_default` (`connect-src 'none'`)
+  - `csp_blocks_network_by_default` (`connect-src` chỉ có origin của plugin; đổi qua `/spec-change` 2026-12-20)
   - `csp_allows_declared_domains`
   - `csp_has_no_remote_script`
   - `content_type_by_extension` (`.js`, `.wasm`, `.png`, `.json`)
@@ -404,7 +404,7 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 - Modify: `lib.rs`: `app.manage(Arc<PluginProtocol>)` **đúng kiểu này** (sai kiểu thì handler `tdpN` âm thầm trả 503 mãi); cài `ProtocolLookup`; thêm test ở mức `ResolvedScene`: hết slot thì instance đó bị `mark_failed(OriginPoolExhausted)`, các instance khác vẫn chạy. Tạo adapter → service; quản lý `AppState { catalog: Arc<CatalogService>, scenes: Arc<SceneService>, origins: Arc<Mutex<OriginPool>>, … }` (pool dùng chung giữa protocol handler và lệnh; Task 11 thêm `PluginProcessControl`, bản giả trong test); khi khởi động thì đặt overlay theo `OverlayLayout` và phát `scene-changed`; ở debug build thì tự `register_dev_folder("plugins-dev/debug")`
 
 **Interfaces:**
-- Produces: các command `get_resolved_scene() -> ResolvedScene` và `get_overlay_state() -> OverlayState` (overlay gọi khi khởi động, sau đó nghe event)
+- Produces (plugin debug thêm một `fetch("data.json")` để kiểm spec mục 7): các command `get_resolved_scene() -> ResolvedScene` và `get_overlay_state() -> OverlayState` (overlay gọi khi khởi động, sau đó nghe event)
 
 - [ ] **Step 1:** Viết plugin debug, chỉ dùng `postMessage` thô. Manifest khai báo đủ 5 tín hiệu, `interactive: true`, `allowed: ["full","region"]`, và **mỗi loại tùy chỉnh một setting** (đủ 9 loại). Plugin hiện lên màn hình: `instanceId`, geometry, `init.signals`, mọi giá trị setting (ảnh thì vẽ ra luôn), và gói gần nhất của từng tín hiệu. Nhận `ping` thì trả `pong`, nhận `pause` thì hiện "PAUSED". Plugin có thêm một ô vuông kéo được và gọi `hitRegions` (dùng ở Task 14).
 - [ ] **Step 2:** Viết test Rust `composition_builds_with_fakes`: dựng `AppState` với toàn bộ adapter giả, rồi `get_resolved_scene` trả về instance debug với `entryUrl` đúng.

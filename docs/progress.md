@@ -2,7 +2,7 @@
 
 ## Trạng thái hiện tại
 - **Mốc:** M1 ⏳ · **Task kế tiếp:** Task 6 — Domain Display, cửa sổ overlay · **Nhánh:** `m1`
-- **Cần Nhat:** plugin có được `fetch()` file trong gói của chính nó không (CSP `connect-src`)? Hai cách: (a) mở `connect-src` cho origin của plugin; (b) giữ chặn, ghi rõ vào spec qua `/spec-change`. Không chặn Task 5–9.
+- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. Task 6: cần kiểm bằng mắt overlay đỏ phủ taskbar và click xuống taskbar vẫn được (docs/qa/M1.md).
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->

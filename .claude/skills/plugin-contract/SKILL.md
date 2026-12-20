@@ -15,7 +15,7 @@ description: Use when touching anything plugins can observe — src/shared/proto
    - Không được: đổi tên, xóa, hay đổi ý nghĩa của thứ đã có.
 3. **Bất biến bảo mật**, không có ngoại lệ:
    - iframe chỉ có `sandbox="allow-scripts"`;
-   - CSP mặc định `connect-src 'none'`, chỉ mở cho domain khai báo trong `permissions.network`;
+   - CSP `connect-src` chỉ có origin riêng của plugin (đọc file trong gói, spec mục 7, đổi 2026-12-20) và domain khai báo trong `permissions.network`; không bao giờ có origin plugin khác hay `*`;
    - không có script từ nguồn ngoài;
    - `MessageRouter` chỉ nhận tin từ đúng `contentWindow` và đúng định dạng `{ td: 1, kind }`;
    - plugin không nhận phím, không có Tauri IPC, không đọc ổ đĩa;

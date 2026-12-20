@@ -317,7 +317,7 @@ impl crate::application::ports::AssetUrls for PluginProtocol {
     }
 }
 
-/// CSP của plugin. Mặc định chặn mạng; chỉ mở `connect-src` cho domain khai báo
+/// CSP của plugin. Mạng chặn, trừ origin của chính plugin (file trong gói) và domain khai báo
 /// (qua HTTPS). Script chỉ từ chính origin của plugin, không bao giờ từ ngoài.
 /// Ghi rõ origin bên cạnh `'self'`, vì iframe sandbox có origin mờ.
 pub fn csp_for(m: &Manifest, origin: &Origin) -> String {
@@ -329,11 +329,11 @@ pub fn csp_for(m: &Manifest, origin: &Origin) -> String {
         .map(|h| format!("https://{h}"))
         .collect();
     hosts.sort();
-    let connect = if hosts.is_empty() {
-        "'none'".to_owned()
-    } else {
-        hosts.join(" ")
-    };
+    // Origin riêng luôn có: plugin `fetch()` được file trong gói của mình (spec mục 7).
+    let connect = std::iter::once(own.clone())
+        .chain(hosts)
+        .collect::<Vec<_>>()
+        .join(" ");
     [
         "default-src 'none'".to_owned(),
         format!("script-src {own} 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'"),
@@ -674,7 +674,12 @@ mod tests {
     #[test]
     fn csp_blocks_network_by_default() {
         let csp = csp_for(&manifest("nhat.snow", &[]), &Origin::for_slot(3));
-        assert!(csp.contains("connect-src 'none'"), "{csp}");
+        // Chỉ đọc được file trong gói của chính mình (spec mục 7, đổi 2026-12-20).
+        assert!(
+            csp.contains("connect-src 'self' http://tdp3.localhost;"),
+            "{csp}"
+        );
+        assert!(!csp.contains("https://"), "{csp}");
         assert!(csp.contains("default-src 'none'"), "{csp}");
     }
 
@@ -691,7 +696,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             connect,
-            "connect-src https://a.example.org https://api.open-meteo.com"
+            "connect-src 'self' http://tdp3.localhost https://a.example.org https://api.open-meteo.com"
         );
     }
 
@@ -726,10 +731,11 @@ mod tests {
         let r = env.proto.handle(s, "/p/index.html");
         let csp = header(&r, "content-security-policy").unwrap();
         assert!(
-            csp.contains("connect-src https://api.open-meteo.com"),
+            csp.contains(&format!(
+                "connect-src 'self' http://tdp{s}.localhost https://api.open-meteo.com"
+            )),
             "{csp}"
         );
-        assert!(csp.contains(&format!("http://tdp{s}.localhost")), "{csp}");
     }
 
     #[test]

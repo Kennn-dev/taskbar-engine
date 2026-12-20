@@ -11,7 +11,7 @@ AI chỉ ghi vào đây, **không tự làm**. Nhat chọn mục nào để đư
 | 2026-12-19 | spike Task 0 | Tự nạp lại plugin treo (tối đa 3 lần) thay vì gỡ ngay | Spike cho thấy nạp lại vào renderer mới mất ~0.3 s. Spec hiện tại nói gỡ và đánh dấu lỗi, nên cần `/spec-change`. Xem ADR 0007 |
 | 2026-12-19 | spike Task 0 | Mỗi instance một origin (thay vì mỗi plugin) | Cách ly kỹ hơn, tốn thêm renderer. Xem ADR 0007 |
 | 2026-12-20 | review Task 3 | Mã lỗi riêng cho zip hỏng hoặc không phải zip (hiện báo `Io`) | Làm khi dựng UI import (Task 17); thêm `AppErrorCode` mới và bản dịch |
-| 2026-12-21 | review Task 4 | Plugin `fetch()` file trong gói của mình (`data.json`, `.wasm`) và `<img>` từ domain khai báo | Hiện `connect-src`/`img-src` không cho. Cần Nhat chọn: mở thêm origin của plugin, hoặc ghi rõ giới hạn vào spec (`/spec-change`) |
+| 2026-12-21 | review Task 4 | `<img>` từ domain khai báo trong `permissions.network` | `img-src` hiện chỉ có origin của plugin. Chưa quyết (phần `fetch()` file trong gói đã làm qua `/spec-change` 2026-12-20) |
 | 2026-12-21 | review Task 4 | Bỏ `'unsafe-eval'` khỏi `script-src` nếu không plugin nào cần | Bớt quyền; đổi spec mục 7 |
 | 2026-12-21 | review Task 4 | Hỗ trợ HTTP Range cho video/âm thanh người dùng chọn | Hiện đọc cả file mỗi request (`no-store`), trần 64 MB. Đo ở Task 20 |
 | 2026-12-21 | review Task 4 | Mã lỗi riêng khi AssetRef trỏ sai (hiện báo `Io`) | Làm khi UI cần hiện lỗi này |
