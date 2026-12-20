@@ -1,0 +1,229 @@
+//! Lỗi gửi lên UI: `AppError { code, detail }`. UI dịch theo `code`.
+
+use serde::Serialize;
+use thiserror::Error;
+
+use super::ports::{PackageError, StorageError};
+use crate::domain::catalog::manifest::ManifestError;
+use crate::domain::catalog::plugin::CatalogError;
+use crate::domain::shared::localized::Lang;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, specta::Type)]
+pub enum AppErrorCode {
+    ZipUnsafePath,
+    ZipTooLarge,
+    ZipTooManyFiles,
+    ManifestNotAtRoot,
+    ManifestInvalid,
+    PluginNeedsNewerApp,
+    VersionNotHigher,
+    PluginNotFound,
+    PreviewNotFound,
+    LastSceneCannotBeDeleted,
+    StorageQuotaExceeded,
+    OriginPoolExhausted,
+    RendererKillFailed,
+    Io,
+}
+
+impl AppErrorCode {
+    pub const ALL: [AppErrorCode; 14] = [
+        Self::ZipUnsafePath,
+        Self::ZipTooLarge,
+        Self::ZipTooManyFiles,
+        Self::ManifestNotAtRoot,
+        Self::ManifestInvalid,
+        Self::PluginNeedsNewerApp,
+        Self::VersionNotHigher,
+        Self::PluginNotFound,
+        Self::PreviewNotFound,
+        Self::LastSceneCannotBeDeleted,
+        Self::StorageQuotaExceeded,
+        Self::OriginPoolExhausted,
+        Self::RendererKillFailed,
+        Self::Io,
+    ];
+
+    /// Câu báo lỗi cho người dùng. UI settings có bản dịch riêng theo `code`;
+    /// bản này dùng cho log, tray và nơi không có UI.
+    pub fn message(self, lang: Lang) -> &'static str {
+        use AppErrorCode::*;
+        let (vi, en) = match self {
+            ZipUnsafePath => (
+                "Gói plugin chứa đường dẫn không an toàn.",
+                "The plugin package contains an unsafe path.",
+            ),
+            ZipTooLarge => (
+                "Gói plugin quá lớn (tối đa 50 MB sau giải nén).",
+                "The plugin package is too large (50 MB max when extracted).",
+            ),
+            ZipTooManyFiles => (
+                "Gói plugin có quá nhiều file (tối đa 5 000).",
+                "The plugin package has too many files (5,000 max).",
+            ),
+            ManifestNotAtRoot => (
+                "Không thấy manifest.json ở gốc file zip.",
+                "manifest.json is not at the root of the zip.",
+            ),
+            ManifestInvalid => ("manifest.json không hợp lệ.", "manifest.json is invalid."),
+            PluginNeedsNewerApp => (
+                "Plugin này cần bản app mới hơn.",
+                "This plugin needs a newer version of the app.",
+            ),
+            VersionNotHigher => (
+                "Bản này không mới hơn bản đã cài.",
+                "This version is not newer than the installed one.",
+            ),
+            PluginNotFound => ("Không tìm thấy plugin.", "Plugin not found."),
+            PreviewNotFound => (
+                "Phiên cài đặt đã hết hạn, hãy chọn lại file.",
+                "The import session expired, please pick the file again.",
+            ),
+            LastSceneCannotBeDeleted => (
+                "Không thể xóa cảnh cuối cùng.",
+                "The last scene cannot be deleted.",
+            ),
+            StorageQuotaExceeded => (
+                "Plugin đã dùng hết dung lượng lưu trữ.",
+                "The plugin ran out of storage space.",
+            ),
+            OriginPoolExhausted => (
+                "Đã chạy quá nhiều plugin khác nhau, hãy khởi động lại app.",
+                "Too many different plugins were loaded, please restart the app.",
+            ),
+            RendererKillFailed => (
+                "Không dừng được plugin bị treo.",
+                "Could not stop the hung plugin.",
+            ),
+            Io => ("Lỗi đọc hoặc ghi file.", "File read or write error."),
+        };
+        match lang {
+            Lang::Vi => vi,
+            Lang::En => en,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type, Error)]
+#[error("{code:?}: {detail:?}")]
+pub struct AppError {
+    pub code: AppErrorCode,
+    pub detail: Option<String>,
+}
+
+impl AppError {
+    pub fn new(code: AppErrorCode) -> Self {
+        Self { code, detail: None }
+    }
+
+    pub fn with(code: AppErrorCode, detail: impl Into<String>) -> Self {
+        Self {
+            code,
+            detail: Some(detail.into()),
+        }
+    }
+}
+
+impl From<ManifestError> for AppError {
+    fn from(e: ManifestError) -> Self {
+        match e {
+            ManifestError::InvalidField { field } => {
+                Self::with(AppErrorCode::ManifestInvalid, field)
+            }
+            ManifestError::UnsupportedApi(v) => {
+                Self::with(AppErrorCode::PluginNeedsNewerApp, format!("apiVersion {v}"))
+            }
+            ManifestError::NeedsNewerApp { missing } => {
+                Self::with(AppErrorCode::PluginNeedsNewerApp, missing.join(", "))
+            }
+            ManifestError::MissingFile(f) => {
+                Self::with(AppErrorCode::ManifestInvalid, format!("missing file: {f}"))
+            }
+            ManifestError::DuplicateSettingKey(k) => Self::with(
+                AppErrorCode::ManifestInvalid,
+                format!("duplicate setting key: {k}"),
+            ),
+        }
+    }
+}
+
+impl From<CatalogError> for AppError {
+    fn from(e: CatalogError) -> Self {
+        match e {
+            CatalogError::NotNewer {
+                installed,
+                incoming,
+            } => Self::with(
+                AppErrorCode::VersionNotHigher,
+                format!("{incoming} <= {installed}"),
+            ),
+            CatalogError::IdMismatch { incoming, .. } => {
+                Self::with(AppErrorCode::ManifestInvalid, format!("id: {incoming}"))
+            }
+        }
+    }
+}
+
+impl From<PackageError> for AppError {
+    fn from(e: PackageError) -> Self {
+        match e {
+            PackageError::UnsafePath(p) => Self::with(AppErrorCode::ZipUnsafePath, p),
+            PackageError::TooLarge { .. } => Self::new(AppErrorCode::ZipTooLarge),
+            PackageError::TooManyFiles { .. } => Self::new(AppErrorCode::ZipTooManyFiles),
+            PackageError::ManifestNotAtRoot => Self::new(AppErrorCode::ManifestNotAtRoot),
+            PackageError::Manifest(m) => m.into(),
+            PackageError::Io(d) => Self::with(AppErrorCode::Io, d),
+        }
+    }
+}
+
+impl From<StorageError> for AppError {
+    fn from(e: StorageError) -> Self {
+        Self::with(AppErrorCode::Io, e.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_code_has_vi_and_en_message() {
+        for code in AppErrorCode::ALL {
+            assert!(!code.message(Lang::Vi).is_empty(), "{code:?}");
+            assert!(!code.message(Lang::En).is_empty(), "{code:?}");
+            assert_ne!(code.message(Lang::Vi), code.message(Lang::En), "{code:?}");
+        }
+    }
+
+    #[test]
+    fn maps_domain_errors_to_codes() {
+        let e: AppError = ManifestError::NeedsNewerApp {
+            missing: vec!["gps".into()],
+        }
+        .into();
+        assert_eq!(e, AppError::with(AppErrorCode::PluginNeedsNewerApp, "gps"));
+
+        let e: AppError = PackageError::Manifest(ManifestError::field("id")).into();
+        assert_eq!(e, AppError::with(AppErrorCode::ManifestInvalid, "id"));
+
+        let e: AppError = CatalogError::NotNewer {
+            installed: "2.0.0".into(),
+            incoming: "1.0.0".into(),
+        }
+        .into();
+        assert_eq!(e.code, AppErrorCode::VersionNotHigher);
+
+        let e: AppError = PackageError::TooLarge { limit_bytes: 1 }.into();
+        assert_eq!(e.code, AppErrorCode::ZipTooLarge);
+    }
+
+    #[test]
+    fn serializes_code_as_stable_string() {
+        let e = AppError::with(AppErrorCode::ZipUnsafePath, "../x");
+        assert_eq!(
+            serde_json::to_value(&e).unwrap(),
+            serde_json::json!({ "code": "ZipUnsafePath", "detail": "../x" })
+        );
+    }
+}

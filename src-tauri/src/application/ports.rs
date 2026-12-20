@@ -1,0 +1,99 @@
+//! Port: trait mà application cần, infrastructure cài đặt, `lib.rs` cắm vào.
+//!
+//! Port của các task sau (SceneRepository, AssetStore, KvStore, SystemProbe,
+//! OverlaySurface, PluginProcessControl) được thêm vào đây ở đúng task dùng tới
+//! chúng, khi đã có kiểu domain mà chúng nhận và trả.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use thiserror::Error;
+
+use crate::domain::catalog::manifest::{ManifestError, RawManifest};
+use crate::domain::catalog::plugin::PluginSource;
+use crate::domain::events::DomainEvent;
+use crate::domain::shared::ids::{AssetPath, PluginId};
+
+/// Nội dung `instance.json` ở gốc gói (nếu có): preset cho instance đầu tiên.
+/// Task 17 mới đọc chi tiết; ở đây chỉ giữ nguyên JSON.
+#[derive(Debug, Clone, PartialEq)]
+pub struct InstancePreset(pub serde_json::Value);
+
+/// Gói đã giải nén an toàn vào thư mục staging, chưa cài.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StagedPackage {
+    pub staging_dir: PathBuf,
+    pub raw_manifest: RawManifest,
+    pub files: HashSet<AssetPath>,
+    pub instance_preset: Option<InstancePreset>,
+}
+
+/// Plugin đọc từ ổ đĩa (đã cài hoặc thư mục dev), manifest chưa kiểm tra.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StoredPackage {
+    pub dir: PathBuf,
+    pub raw_manifest: RawManifest,
+    pub files: HashSet<AssetPath>,
+    pub source: PluginSource,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum PackageError {
+    #[error("đường dẫn không an toàn trong gói: {0}")]
+    UnsafePath(String),
+    #[error("gói vượt quá {limit_bytes} byte sau giải nén")]
+    TooLarge { limit_bytes: u64 },
+    #[error("gói có quá {limit_files} file")]
+    TooManyFiles { limit_files: usize },
+    #[error("không có manifest.json ở gốc gói")]
+    ManifestNotAtRoot,
+    #[error(transparent)]
+    Manifest(#[from] ManifestError),
+    #[error("lỗi đọc/ghi: {0}")]
+    Io(String),
+}
+
+/// Lỗi IO chung của adapter lưu trữ.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[error("lỗi lưu trữ: {0}")]
+pub struct StorageError(pub String);
+
+pub trait PackageReader: Send + Sync {
+    /// Giải nén zip vào một thư mục staging mới. Lỗi thì không để lại gì.
+    fn stage(&self, zip: &Path) -> Result<StagedPackage, PackageError>;
+    /// Xóa thư mục staging của gói không dùng nữa (bỏ qua nếu đã mất).
+    fn discard(&self, staged: &StagedPackage);
+}
+
+pub trait PackageWriter: Send + Sync {
+    /// Nén thư mục `dir`, thêm các file `extra` (tên, nội dung) ở gốc, ghi ra `dest`.
+    fn write(
+        &self,
+        dir: &Path,
+        extra: &[(String, Vec<u8>)],
+        dest: &Path,
+    ) -> Result<(), StorageError>;
+}
+
+pub trait PluginRepository: Send + Sync {
+    /// Mọi plugin trên ổ đĩa: đã cài và thư mục dev đã đăng ký.
+    fn scan(&self) -> Vec<StoredPackage>;
+    /// Chuyển gói từ staging vào chỗ cài; thay bản cũ cùng id một cách nguyên tử.
+    /// Trả về thư mục của plugin sau khi cài.
+    fn install(&self, staged: &StagedPackage, id: &PluginId) -> Result<PathBuf, StorageError>;
+    /// Đọc một thư mục dev (không copy).
+    fn read_dev_folder(&self, dir: &Path) -> Result<StoredPackage, PackageError>;
+    /// Ghi nhớ thư mục dev cho `id`, để lần chạy sau `scan` thấy.
+    fn register_dev_folder(&self, id: &PluginId, dir: &Path) -> Result<(), StorageError>;
+    /// Gỡ: xóa bản đã cài, hoặc chỉ bỏ đăng ký thư mục dev (không xóa file của dev).
+    fn remove(&self, id: &PluginId, source: PluginSource) -> Result<(), StorageError>;
+}
+
+pub trait EventPublisher: Send + Sync {
+    fn publish(&self, event: DomainEvent);
+}
+
+/// Đồng hồ, để test tất định.
+pub trait Clock: Send + Sync {
+    /// Mili giây kể từ một mốc cố định (chỉ dùng để so sánh khoảng thời gian).
+    fn now_ms(&self) -> u64;
+}

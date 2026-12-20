@@ -1,3 +1,8 @@
 //! Lớp infrastructure: adapter cài đặt port (file, Win32, Tauri events, log).
 
+pub mod fs_plugin_repository;
 pub mod log_sink;
+pub mod zip_package_reader;
+
+#[cfg(test)]
+pub(crate) mod test_support;
