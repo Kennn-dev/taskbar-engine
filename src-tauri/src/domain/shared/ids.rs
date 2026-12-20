@@ -101,46 +101,56 @@ impl fmt::Display for AssetPath {
     }
 }
 
-/// Id của một instance (UUID). Domain không tự sinh: application truyền vào.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
-pub struct InstanceId(uuid::Uuid);
+/// Id dạng UUID. Domain không tự sinh: application truyền vào (`from_uuid`).
+/// Chỉ nhận dạng gạch nối chữ thường `xxxxxxxx-xxxx-…`, để một id chỉ có một cách
+/// viết (id nằm trong URL `/u/<id>/…` và trong tên thư mục).
+macro_rules! uuid_id {
+    ($name:ident) => {
+        #[derive(
+            Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
+        )]
+        #[serde(try_from = "String", into = "String")]
+        pub struct $name(uuid::Uuid);
 
-impl InstanceId {
-    pub fn from_uuid(u: uuid::Uuid) -> Self {
-        Self(u)
-    }
+        impl $name {
+            pub fn from_uuid(u: uuid::Uuid) -> Self {
+                Self(u)
+            }
 
-    /// Chỉ nhận dạng gạch nối chữ thường `xxxxxxxx-xxxx-…`, để một id chỉ có một cách viết
-    /// (id nằm trong URL `/u/<id>/…` và trong tên thư mục).
-    pub fn parse(s: &str) -> Result<Self, ParseError> {
-        let u = uuid::Uuid::try_parse(s).map_err(|_| ParseError::new("InstanceId", s))?;
-        if u.hyphenated().to_string() == s {
-            Ok(Self(u))
-        } else {
-            Err(ParseError::new("InstanceId", s))
+            pub fn parse(s: &str) -> Result<Self, ParseError> {
+                let u =
+                    uuid::Uuid::try_parse(s).map_err(|_| ParseError::new(stringify!($name), s))?;
+                if u.hyphenated().to_string() == s {
+                    Ok(Self(u))
+                } else {
+                    Err(ParseError::new(stringify!($name), s))
+                }
+            }
         }
-    }
+
+        impl TryFrom<String> for $name {
+            type Error = ParseError;
+            fn try_from(s: String) -> Result<Self, Self::Error> {
+                Self::parse(&s)
+            }
+        }
+
+        impl From<$name> for String {
+            fn from(id: $name) -> Self {
+                id.to_string()
+            }
+        }
+
+        impl fmt::Display for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                write!(f, "{}", self.0.hyphenated())
+            }
+        }
+    };
 }
 
-impl TryFrom<String> for InstanceId {
-    type Error = ParseError;
-    fn try_from(s: String) -> Result<Self, Self::Error> {
-        Self::parse(&s)
-    }
-}
-
-impl From<InstanceId> for String {
-    fn from(id: InstanceId) -> Self {
-        id.to_string()
-    }
-}
-
-impl fmt::Display for InstanceId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.0.hyphenated())
-    }
-}
+uuid_id!(InstanceId);
+uuid_id!(SceneId);
 
 #[cfg(test)]
 mod tests {

@@ -113,7 +113,9 @@ impl CatalogService {
     }
 
     fn lock(&self) -> MutexGuard<'_, CatalogState> {
-        self.state.lock().expect("catalog state poisoned")
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     pub fn known_capabilities(&self) -> KnownCapabilities {
@@ -352,6 +354,19 @@ fn install(
         .plugins
         .insert(plugin.id().clone(), Entry { plugin, dir });
     Ok(out)
+}
+
+impl super::ports::PluginLookup for CatalogService {
+    fn plugin(&self, id: &PluginId) -> Option<Plugin> {
+        self.get(id)
+    }
+    fn plugins(&self) -> Vec<Plugin> {
+        self.lock()
+            .plugins
+            .values()
+            .map(|e| e.plugin.clone())
+            .collect()
+    }
 }
 
 /// Một id chỉ là bản đã cài **hoặc** thư mục dev. Muốn đổi thì gỡ cái kia trước.

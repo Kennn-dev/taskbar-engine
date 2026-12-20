@@ -9,9 +9,12 @@ use std::path::{Path, PathBuf};
 use thiserror::Error;
 
 use crate::domain::catalog::manifest::{ManifestError, RawManifest};
+use crate::domain::catalog::plugin::Plugin;
 use crate::domain::catalog::plugin::PluginSource;
 use crate::domain::events::DomainEvent;
-use crate::domain::shared::ids::{AssetPath, PluginId};
+use crate::domain::scene::asset_ref::AssetRef;
+use crate::domain::scene::scene_book::SceneBook;
+use crate::domain::shared::ids::{AssetPath, InstanceId, PluginId};
 
 /// Nội dung `instance.json` ở gốc gói (nếu có): preset cho instance đầu tiên.
 /// Task 17 mới đọc chi tiết; ở đây chỉ giữ nguyên JSON.
@@ -110,4 +113,40 @@ pub enum AssetError {
     NotFound,
     #[error("không được phép")]
     Forbidden,
+}
+
+/// Nơi lưu `SceneBook` (`app-data.json`).
+pub trait SceneRepository: Send + Sync {
+    /// Đọc dữ liệu. Không có file, file hỏng hay schema lạ thì trả bản mặc định
+    /// (một cảnh "Mặc định"); file hỏng được giữ lại thành `.bak`.
+    fn load(&self) -> SceneBook;
+    /// Ghi nguyên tử (`.tmp` rồi đổi tên).
+    fn save(&self, book: &SceneBook) -> Result<(), StorageError>;
+}
+
+/// Thư mục dữ liệu riêng của từng instance (ảnh người dùng chọn, storage của plugin).
+pub trait AssetStore: Send + Sync {
+    /// Copy file người dùng chọn vào thư mục của instance, trả tên file mới.
+    fn import(&self, instance: &InstanceId, src: &Path) -> Result<String, StorageError>;
+    /// Xóa một file của instance. Không có thì bỏ qua.
+    fn delete(&self, instance: &InstanceId, file: &str);
+    /// Xóa cả thư mục dữ liệu của instance (ảnh và storage).
+    fn remove_instance(&self, instance: &InstanceId);
+}
+
+/// Tra plugin trong catalog (do `CatalogService` cài).
+pub trait PluginLookup: Send + Sync {
+    fn plugin(&self, id: &PluginId) -> Option<Plugin>;
+    fn plugins(&self) -> Vec<Plugin>;
+}
+
+/// Đổi plugin/AssetRef thành URL. Chỉ `plugin_protocol` biết dạng URL.
+pub trait AssetUrls {
+    fn entry_url(&self, plugin: &PluginId, entry: &AssetPath) -> Result<String, AssetError>;
+    fn asset_url(
+        &self,
+        instance: &InstanceId,
+        r: &AssetRef,
+        plugin: &PluginId,
+    ) -> Result<String, AssetError>;
 }

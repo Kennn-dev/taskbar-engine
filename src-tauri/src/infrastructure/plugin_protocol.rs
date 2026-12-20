@@ -303,6 +303,20 @@ impl PluginProtocol {
     }
 }
 
+impl crate::application::ports::AssetUrls for PluginProtocol {
+    fn entry_url(&self, plugin: &PluginId, entry: &AssetPath) -> Result<String, AssetError> {
+        PluginProtocol::entry_url(self, plugin, entry)
+    }
+    fn asset_url(
+        &self,
+        instance: &InstanceId,
+        r: &AssetRef,
+        plugin: &PluginId,
+    ) -> Result<String, AssetError> {
+        PluginProtocol::asset_url(self, instance, r, plugin)
+    }
+}
+
 /// CSP của plugin. Mặc định chặn mạng; chỉ mở `connect-src` cho domain khai báo
 /// (qua HTTPS). Script chỉ từ chính origin của plugin, không bao giờ từ ngoài.
 /// Ghi rõ origin bên cạnh `'self'`, vì iframe sandbox có origin mờ.

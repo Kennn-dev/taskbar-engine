@@ -292,7 +292,14 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `SceneResolver::resolve(book, catalog, known, lang, url: &dyn AssetUrls) -> ResolvedScene`: tính `signals = (bắt buộc ∪ tùy chọn) ∩ known` và `interactionEnabled = allow_clicks && instance.interactive && manifest.interactive`.
   - `JsonSceneRepository`: dùng file `app-data.json`, có `{ "schemaVersion": 1, ... }`, ghi nguyên tử, file hỏng thì đổi thành `.bak` rồi trả `SceneBook::default()` (một cảnh "Mặc định"). `migrations::migrate(value: Value) -> Result<Value>` áp lần lượt từng bước từ v0 lên v1.
 
-- [ ] **Step 1:** Viết các test sau:
+- _Code thật (2026-12-21), khác bản đầu:_
+  - Domain không tự sinh id: `Scene::add_instance(&Plugin, InstanceId)`; `SceneService::add_instance(plugin_id) -> InstanceId` sinh UUID. `Scene::set_image(id, key, AssetRef, &SettingSchema) -> Option<AssetRef>` (trả ảnh cũ). `SceneBook::delete_scene` trả `Scene` đã xóa (service dọn dữ liệu instance). `SceneBook` đọc từ JSON có kiểm bất biến (có cảnh, `active` tồn tại, id instance không trùng).
+  - Port mới (`application/ports.rs`): `SceneRepository { load() -> SceneBook, save(&SceneBook) }`, `AssetStore { import(instance, src) -> String, delete(instance, file), remove_instance(instance) }`, `PluginLookup { plugin(id), plugins() }` (cài cho `CatalogService`), `AssetUrls { entry_url, asset_url }` (cài cho `PluginProtocol`).
+  - `SceneResolver::resolve(...) -> Resolution { scene: ResolvedScene, failed: Vec<(InstanceId, AssetError)> }`; `SceneService::resolved(known, urls) -> ResolvedScene` tự `mark_failed` các instance trong `failed`. `ResolvedInstance.locale` là chuỗi `"vi"`/`"en"`; `LayoutDto` tag `kind`. Ảnh trong `settings` đã đổi thành URL.
+  - `AppErrorCode` thêm `SceneNotFound`, `InstanceNotFound`, `InvalidValue`. specta bật feature `serde_json1` (cho `settings`).
+  - `FsAssetStore`: `<root>/<instanceId>/files/` (ảnh, `files_dir()` cho `ProtocolLookup`) và `<root>/<instanceId>/storage/` (Task 10). Chỉ nhận đuôi ảnh/font/media.
+  - v0 của `app-data.json`: không có `schemaVersion`, dùng `activeScene` và `settings`. Bản gốc giữ ở `app-data.json.v0.bak`; file hỏng hoặc bản mới hơn thành `.bak` (không ghi đè `.bak` cũ).
+- [x] **Step 1:** Viết các test sau:
   - domain:
     - `add_instance_uses_schema_defaults`
     - `update_values_coerces`
@@ -317,8 +324,8 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
     - `resolver_intersects_signals_with_known`
     - `resolver_interaction_flag`
     - `resolver_skips_missing_failed_disabled`
-- [ ] **Step 2:** Run `cargo test scene` → FAIL. Implement. Run lại → PASS.
-- [ ] **Step 3:** Commit `feat: scene domain, service and migrating repository`.
+- [x] **Step 2:** Run `cargo test scene` → FAIL. Implement. Run lại → PASS.
+- [x] **Step 3:** Commit `feat: scene domain, service and migrating repository`.
 
 ### Task 6: Domain Display (hình học) và cửa sổ overlay
 

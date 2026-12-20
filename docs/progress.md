@@ -1,11 +1,18 @@
 # Progress — sổ bàn giao giữa các session AI
 
 ## Trạng thái hiện tại
-- **Mốc:** M1 ⏳ · **Task kế tiếp:** Task 5 — Domain Scene, SceneService, lưu trữ · **Nhánh:** `m1`
+- **Mốc:** M1 ⏳ · **Task kế tiếp:** Task 6 — Domain Display, cửa sổ overlay · **Nhánh:** `m1`
 - **Cần Nhat:** plugin có được `fetch()` file trong gói của chính nó không (CSP `connect-src`)? Hai cách: (a) mở `connect-src` cho origin của plugin; (b) giữ chặn, ghi rõ vào spec qua `/spec-change`. Không chặn Task 5–9.
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
+
+### 2026-12-21 · Task 5 — Domain Scene, SceneService, lưu trữ có migration · ✅ xong
+- Đã làm: `domain/scene/{scene, instance, layout, setting_values, scene_book, global_settings}.rs`, `application/{scene_service, scene_resolver}.rs`, `infrastructure/{json_scene_repository, migrations, fs_asset_store}.rs`, fixture `tests/fixtures/app-data/v0.json`. Đủ 20 test plan yêu cầu, thêm test lưu lỗi thì không đổi gì, xóa cảnh dọn dữ liệu, hết origin chỉ hỏng instance đó. 141 test Rust xanh.
+- Quyết định: chữ ký khác plan đã ghi vào plan Task 5. SceneService sửa trên bản sao rồi mới thay, nên lưu lỗi không làm lệch bộ nhớ với file. Copy/xóa ảnh và tra catalog làm ngoài khóa. Sửa luôn `CatalogService::lock` còn `expect` (cùng lỗi review Task 4).
+- Review: không cần — rủi ro thấp.
+- Cần Nhat: không (câu hỏi `connect-src` vẫn mở, xem đầu file).
+- Session sau bắt đầu từ: Task 6.
 
 ### 2026-12-21 · Task 4 — Protocol `tdpN` (mỗi plugin một origin), CSP, AssetRef → URL · ✅ xong
 - Đã làm: `infrastructure/plugin_protocol.rs` (OriginPool 32 slot, Origin::parse, CSP, `/p/` và `/u/`, 413 khi file > 64 MB), đăng ký 32 scheme trong `lib.rs` (503 tới khi Task 8 `manage(Arc<PluginProtocol>)`). 22 test.

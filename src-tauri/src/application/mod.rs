@@ -3,3 +3,5 @@
 pub mod catalog_service;
 pub mod errors;
 pub mod ports;
+pub mod scene_resolver;
+pub mod scene_service;

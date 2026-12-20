@@ -6,6 +6,8 @@ use thiserror::Error;
 use super::ports::{AssetError, PackageError, StorageError};
 use crate::domain::catalog::manifest::ManifestError;
 use crate::domain::catalog::plugin::CatalogError;
+use crate::domain::scene::scene::SceneError;
+use crate::domain::shared::errors::ParseError;
 use crate::domain::shared::localized::Lang;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, specta::Type)]
@@ -20,6 +22,9 @@ pub enum AppErrorCode {
     PluginNotFound,
     PluginIdConflict,
     PreviewNotFound,
+    SceneNotFound,
+    InstanceNotFound,
+    InvalidValue,
     LastSceneCannotBeDeleted,
     StorageQuotaExceeded,
     OriginPoolExhausted,
@@ -28,7 +33,7 @@ pub enum AppErrorCode {
 }
 
 impl AppErrorCode {
-    pub const ALL: [AppErrorCode; 15] = [
+    pub const ALL: [AppErrorCode; 18] = [
         Self::ZipUnsafePath,
         Self::ZipTooLarge,
         Self::ZipTooManyFiles,
@@ -39,6 +44,9 @@ impl AppErrorCode {
         Self::PluginNotFound,
         Self::PluginIdConflict,
         Self::PreviewNotFound,
+        Self::SceneNotFound,
+        Self::InstanceNotFound,
+        Self::InvalidValue,
         Self::LastSceneCannotBeDeleted,
         Self::StorageQuotaExceeded,
         Self::OriginPoolExhausted,
@@ -77,6 +85,12 @@ impl AppErrorCode {
                 "This version is not newer than the installed one.",
             ),
             PluginNotFound => ("Không tìm thấy plugin.", "Plugin not found."),
+            SceneNotFound => ("Không tìm thấy cảnh.", "Scene not found."),
+            InstanceNotFound => (
+                "Không tìm thấy plugin trên cảnh.",
+                "Plugin instance not found in the scene.",
+            ),
+            InvalidValue => ("Giá trị không hợp lệ.", "Invalid value."),
             PluginIdConflict => (
                 "Đã có plugin cùng id (bản cài hoặc thư mục dev). Hãy gỡ nó trước.",
                 "A plugin with the same id (installed or dev folder) already exists. Remove it first.",
@@ -191,6 +205,28 @@ impl From<AssetError> for AppError {
                 Self::with(AppErrorCode::Io, e.to_string())
             }
         }
+    }
+}
+
+impl From<SceneError> for AppError {
+    fn from(e: SceneError) -> Self {
+        let code = match &e {
+            SceneError::InstanceNotFound => AppErrorCode::InstanceNotFound,
+            SceneError::SceneNotFound => AppErrorCode::SceneNotFound,
+            SceneError::LastSceneCannotBeDeleted => AppErrorCode::LastSceneCannotBeDeleted,
+            SceneError::BadRegion
+            | SceneError::LayoutNotAllowed
+            | SceneError::BadOrder
+            | SceneError::Schema(_)
+            | SceneError::Invalid(_) => AppErrorCode::InvalidValue,
+        };
+        Self::with(code, e.to_string())
+    }
+}
+
+impl From<ParseError> for AppError {
+    fn from(e: ParseError) -> Self {
+        Self::with(AppErrorCode::InvalidValue, e.to_string())
     }
 }
 
