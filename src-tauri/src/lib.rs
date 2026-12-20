@@ -7,9 +7,12 @@ pub mod domain;
 pub mod infrastructure;
 pub mod presentation;
 
+use std::sync::Arc;
+
 use tauri::Manager;
 
 use crate::infrastructure::log_sink;
+use crate::infrastructure::plugin_protocol::{scheme_names, PluginProtocol, ProtocolResponse};
 use crate::presentation::commands;
 
 pub fn run() {
@@ -20,8 +23,33 @@ pub fn run() {
         .export(commands::typescript(), commands::BINDINGS_PATH)
         .expect("export src/shared/bindings.ts");
 
-    tauri::Builder::default()
-        .invoke_handler(builder.invoke_handler())
+    let mut app = tauri::Builder::default();
+    // Bể scheme `tdp0` … `tdp31` (ADR 0007): đăng ký lúc dựng app, cùng một handler.
+    for (slot, scheme) in scheme_names().into_iter().enumerate() {
+        let slot = slot as u8;
+        app = app.register_asynchronous_uri_scheme_protocol(scheme, move |ctx, req, responder| {
+            let protocol = ctx
+                .app_handle()
+                .try_state::<Arc<PluginProtocol>>()
+                .map(|s| s.inner().clone());
+            let path = req.uri().path().to_owned();
+            // Đọc file ngoài luồng của webview.
+            tauri::async_runtime::spawn_blocking(move || {
+                let res = match protocol {
+                    Some(p) => p.handle(slot, &path),
+                    // Task 8 mới dựng `PluginProtocol`; trước đó trả 503.
+                    None => ProtocolResponse {
+                        status: 503,
+                        headers: vec![("Cache-Control".into(), "no-store".into())],
+                        body: Vec::new(),
+                    },
+                };
+                responder.respond(to_http(res));
+            });
+        });
+    }
+
+    app.invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             builder.mount_events(app)?;
             let log_dir = app.path().app_log_dir()?;
@@ -37,4 +65,17 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("lỗi khi chạy Taskbar Decor");
+}
+
+fn to_http(r: ProtocolResponse) -> tauri::http::Response<Vec<u8>> {
+    let mut b = tauri::http::Response::builder().status(r.status);
+    for (k, v) in &r.headers {
+        b = b.header(k.as_str(), v.as_str());
+    }
+    b.body(r.body).unwrap_or_else(|_| {
+        tauri::http::Response::builder()
+            .status(500)
+            .body(Vec::new())
+            .expect("response 500")
+    })
 }

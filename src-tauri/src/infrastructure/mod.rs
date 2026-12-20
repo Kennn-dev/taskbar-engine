@@ -2,6 +2,7 @@
 
 pub mod fs_plugin_repository;
 pub mod log_sink;
+pub mod plugin_protocol;
 pub mod zip_package_reader;
 
 #[cfg(test)]
