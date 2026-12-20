@@ -87,6 +87,9 @@ impl CatalogService {
         let mut state = CatalogState::default();
         for stored in deps.repo.scan() {
             match validate(&known, &stored.raw_manifest, &stored) {
+                Ok(manifest) if state.plugins.contains_key(manifest.id()) => {
+                    tracing::warn!(id = %manifest.id(), dir = %stored.dir.display(), "trùng id, giữ bản đọc trước");
+                }
                 Ok(manifest) => {
                     let id = manifest.id().clone();
                     state.plugins.insert(
@@ -154,7 +157,7 @@ impl CatalogService {
             let expired = take_expired(&mut state, now);
             let current = state.plugins.get(manifest.id()).map(|e| &e.plugin);
             let check = match current {
-                Some(p) => p.can_be_replaced_by(&manifest).map_err(AppError::from),
+                Some(p) => replace_check(p, &manifest),
                 None => Ok(()),
             };
             let current_version = current.map(|p| p.manifest().version().to_string());
@@ -222,6 +225,7 @@ impl CatalogService {
             self.deps.reader.discard(s);
         }
         if result.is_ok() {
+            self.deps.repo.purge_trash();
             self.deps.events.publish(DomainEvent::CatalogChanged);
         }
         result
@@ -238,6 +242,7 @@ impl CatalogService {
             self.deps.repo.remove(id, source)?;
             state.plugins.remove(id);
         }
+        self.deps.repo.purge_trash();
         self.deps.events.publish(DomainEvent::CatalogChanged);
         Ok(())
     }
@@ -252,7 +257,8 @@ impl CatalogService {
     }
 
     /// Thêm thư mục dev: không copy, plugin chạy thẳng từ thư mục đó.
-    /// Cùng id với plugin đã có thì thay luôn (dev không cần version cao hơn).
+    /// Cùng id với một thư mục dev khác thì thay (dev không cần version cao hơn);
+    /// cùng id với bản đã cài thì lỗi `PluginIdConflict`.
     pub fn register_dev_folder(&self, dir: &Path) -> Result<PluginSummary, AppError> {
         let stored = self.deps.repo.read_dev_folder(dir)?;
         let manifest = validate(&self.known, &stored.raw_manifest, &stored)?;
@@ -260,6 +266,14 @@ impl CatalogService {
         let out = summary(&plugin);
         {
             let mut state = self.lock();
+            if let Some(e) = state.plugins.get(plugin.id()) {
+                if e.plugin.source() == PluginSource::Installed {
+                    return Err(AppError::with(
+                        AppErrorCode::PluginIdConflict,
+                        plugin.id().as_str(),
+                    ));
+                }
+            }
             self.deps
                 .repo
                 .register_dev_folder(plugin.id(), &stored.dir)?;
@@ -321,8 +335,8 @@ fn install(
         staged, manifest, ..
     } = pending;
     if let Some(current) = state.plugins.get(manifest.id()) {
-        if let Err(e) = current.plugin.can_be_replaced_by(&manifest) {
-            return Err(Box::new((e.into(), staged)));
+        if let Err(e) = replace_check(&current.plugin, &manifest) {
+            return Err(Box::new((e, staged)));
         }
     }
     let dir = match deps.repo.install(&staged, manifest.id()) {
@@ -338,6 +352,17 @@ fn install(
         .plugins
         .insert(plugin.id().clone(), Entry { plugin, dir });
     Ok(out)
+}
+
+/// Một id chỉ là bản đã cài **hoặc** thư mục dev. Muốn đổi thì gỡ cái kia trước.
+fn replace_check(current: &Plugin, incoming: &Manifest) -> Result<(), AppError> {
+    if current.source() == PluginSource::DevFolder {
+        return Err(AppError::with(
+            AppErrorCode::PluginIdConflict,
+            current.id().as_str(),
+        ));
+    }
+    Ok(current.can_be_replaced_by(incoming)?)
 }
 
 fn summary(p: &Plugin) -> PluginSummary {
@@ -422,6 +447,7 @@ mod tests {
         stored: Mutex<Vec<StoredPackage>>,
         installed: Mutex<Vec<(PluginId, PathBuf)>>,
         removed: Mutex<Vec<(PluginId, PluginSource)>>,
+        purges: AtomicU64,
     }
     impl PluginRepository for FakeRepo {
         fn scan(&self) -> Vec<StoredPackage> {
@@ -448,6 +474,9 @@ mod tests {
         fn remove(&self, id: &PluginId, source: PluginSource) -> Result<(), StorageError> {
             self.removed.lock().unwrap().push((id.clone(), source));
             Ok(())
+        }
+        fn purge_trash(&self) {
+            self.purges.fetch_add(1, Ordering::SeqCst);
         }
     }
 
@@ -707,5 +736,48 @@ mod tests {
             *f.events.events.lock().unwrap(),
             vec![DomainEvent::CatalogChanged]
         );
+    }
+
+    #[test]
+    fn dev_folder_and_installed_cannot_share_id() {
+        // Đã cài `dev.thing` → không thêm thư mục dev cùng id.
+        let f = fixture(vec![installed("dev.thing", "1.0.0")]);
+        let err = f
+            .svc
+            .register_dev_folder(Path::new("D:/dev/thing"))
+            .unwrap_err();
+        assert_eq!(err.code, AppErrorCode::PluginIdConflict);
+
+        // Có thư mục dev → không import zip cùng id.
+        let f = fixture(vec![]);
+        f.svc
+            .register_dev_folder(Path::new("D:/dev/thing"))
+            .unwrap();
+        f.reader.put("t.zip", staged("stg/t", "dev.thing", "9.0.0"));
+        let err = f.svc.preview_import(Path::new("t.zip")).unwrap_err();
+        assert_eq!(err.code, AppErrorCode::PluginIdConflict);
+        assert!(f.reader.discarded().contains(&PathBuf::from("stg/t")));
+    }
+
+    #[test]
+    fn duplicate_ids_on_disk_keep_first() {
+        let mut dev = installed("nhat.snow", "2.0.0");
+        dev.source = PluginSource::DevFolder;
+        let f = fixture(vec![installed("nhat.snow", "1.0.0"), dev]);
+        let list = f.svc.list();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].source, PluginSource::Installed);
+    }
+
+    #[test]
+    fn slow_cleanup_runs_after_confirm_and_remove() {
+        let f = fixture(vec![]);
+        f.reader.put("a.zip", staged("stg/a", "nhat.snow", "1.0.0"));
+        let p = f.svc.preview_import(Path::new("a.zip")).unwrap();
+        f.svc.confirm_import(&p.preview_id).unwrap();
+        f.svc
+            .remove(&PluginId::parse("nhat.snow").unwrap())
+            .unwrap();
+        assert_eq!(f.repo.purges.load(Ordering::SeqCst), 2);
     }
 }

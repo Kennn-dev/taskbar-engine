@@ -3,5 +3,6 @@
 
 pub mod catalog;
 pub mod events;
+pub mod scene;
 pub mod shared;
 pub mod signal;

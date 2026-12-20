@@ -86,6 +86,9 @@ pub trait PluginRepository: Send + Sync {
     fn register_dev_folder(&self, id: &PluginId, dir: &Path) -> Result<(), StorageError>;
     /// Gỡ: xóa bản đã cài, hoặc chỉ bỏ đăng ký thư mục dev (không xóa file của dev).
     fn remove(&self, id: &PluginId, source: PluginSource) -> Result<(), StorageError>;
+    /// Xóa hẳn những thư mục `install`/`remove` đã đổi tên để chờ xóa. Chậm (xóa
+    /// đệ quy), nên service gọi **sau khi nhả khóa**.
+    fn purge_trash(&self);
 }
 
 pub trait EventPublisher: Send + Sync {
@@ -96,4 +99,15 @@ pub trait EventPublisher: Send + Sync {
 pub trait Clock: Send + Sync {
     /// Mili giây kể từ một mốc cố định (chỉ dùng để so sánh khoảng thời gian).
     fn now_ms(&self) -> u64;
+}
+
+/// Lỗi khi đổi `AssetRef`/plugin thành URL hoặc phục vụ file plugin.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum AssetError {
+    #[error("hết origin cho plugin (tối đa 32 plugin khác nhau mỗi phiên)")]
+    OriginPoolExhausted,
+    #[error("không tìm thấy file")]
+    NotFound,
+    #[error("không được phép")]
+    Forbidden,
 }

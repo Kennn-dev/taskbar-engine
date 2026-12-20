@@ -101,6 +101,47 @@ impl fmt::Display for AssetPath {
     }
 }
 
+/// Id của một instance (UUID). Domain không tự sinh: application truyền vào.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct InstanceId(uuid::Uuid);
+
+impl InstanceId {
+    pub fn from_uuid(u: uuid::Uuid) -> Self {
+        Self(u)
+    }
+
+    /// Chỉ nhận dạng gạch nối chữ thường `xxxxxxxx-xxxx-…`, để một id chỉ có một cách viết
+    /// (id nằm trong URL `/u/<id>/…` và trong tên thư mục).
+    pub fn parse(s: &str) -> Result<Self, ParseError> {
+        let u = uuid::Uuid::try_parse(s).map_err(|_| ParseError::new("InstanceId", s))?;
+        if u.hyphenated().to_string() == s {
+            Ok(Self(u))
+        } else {
+            Err(ParseError::new("InstanceId", s))
+        }
+    }
+}
+
+impl TryFrom<String> for InstanceId {
+    type Error = ParseError;
+    fn try_from(s: String) -> Result<Self, Self::Error> {
+        Self::parse(&s)
+    }
+}
+
+impl From<InstanceId> for String {
+    fn from(id: InstanceId) -> Self {
+        id.to_string()
+    }
+}
+
+impl fmt::Display for InstanceId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.0.hyphenated())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -151,6 +192,20 @@ mod tests {
             "index.html"
         );
         assert!(AssetPath::parse("a..b/c.png").is_ok());
+    }
+
+    #[test]
+    fn instance_id_has_one_canonical_form() {
+        let s = "67e55044-10b1-426f-9247-bb680e5fe0c8";
+        assert_eq!(InstanceId::parse(s).unwrap().to_string(), s);
+        for bad in [
+            "67E55044-10B1-426F-9247-BB680E5FE0C8",
+            "67e5504410b1426f9247bb680e5fe0c8",
+            "{67e55044-10b1-426f-9247-bb680e5fe0c8}",
+            "../x",
+        ] {
+            assert!(InstanceId::parse(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

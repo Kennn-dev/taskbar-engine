@@ -60,6 +60,11 @@ impl RawManifest {
         Self::from_value(v)
     }
 
+    /// `id` như ghi trong file, chưa kiểm tra (để adapter so với tên thư mục).
+    pub fn id_str(&self) -> Option<&str> {
+        self.get("id").as_str()
+    }
+
     pub(super) fn get(&self, key: &str) -> &Value {
         self.fields.get(key).unwrap_or(&Value::Null)
     }

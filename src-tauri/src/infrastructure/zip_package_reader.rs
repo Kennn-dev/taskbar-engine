@@ -34,6 +34,8 @@ pub struct ZipPackageReader {
 }
 
 impl ZipPackageReader {
+    /// `staging_root` phải cùng ổ đĩa với thư mục cài của `FsPluginRepository`, vì
+    /// cài là một lần `rename`. `lib.rs` đặt cả hai dưới `app_data_dir()/plugins`.
     pub fn new(staging_root: PathBuf, limit_bytes: u64, limit_files: usize) -> Self {
         Self {
             staging_root,
@@ -99,8 +101,19 @@ impl PackageReader for ZipPackageReader {
         let file = File::open(zip).map_err(io_err)?;
         let mut archive = ZipArchive::new(BufReader::new(file)).map_err(zip_err)?;
 
+        // Thư mục cũng tốn tài nguyên khi tạo: tổng số entry (file + thư mục) tối đa
+        // gấp đôi giới hạn file. Kiểm trước cả khi đọc header từng entry.
+        let max_entries = self.limit_files.saturating_mul(2);
+        if archive.len() > max_entries {
+            return Err(PackageError::TooManyFiles {
+                limit_files: self.limit_files,
+            });
+        }
+
         // Lượt 1: chỉ đọc header. Kiểm tên, số file, tổng kích thước khai báo.
         let mut entries = Vec::new();
+        // NTFS không phân biệt hoa thường: `Index.html` và `index.html` là một file.
+        let mut seen_lower = HashSet::new();
         let mut declared: u64 = 0;
         let mut count = 0usize;
         for i in 0..archive.len() {
@@ -123,6 +136,9 @@ impl PackageReader for ZipPackageReader {
             // `enclosed_name` âm thầm sửa tên (`/abs` → `abs`, `a/../b` → `b`). Gói đúng
             // không bao giờ cần sửa, nên tên đã chuẩn hóa phải khớp đúng tên gốc.
             if rel.as_str() != name.replace('\\', "/").trim_end_matches('/') {
+                return Err(unsafe_path());
+            }
+            if !entry.is_dir() && !seen_lower.insert(rel.as_str().to_lowercase()) {
                 return Err(unsafe_path());
             }
             if !entry.is_dir() {
@@ -378,6 +394,8 @@ mod tests {
         std::fs::write(path, b).unwrap();
     }
 
+    /// Zip khai kích thước nhỏ hơn thật. Thực tế thư viện zip tự phát hiện (lỗi `Io`);
+    /// bộ đếm byte thật của mình được kiểm riêng ở `extract_counts_real_bytes`.
     #[test]
     fn stops_when_actual_bytes_exceed_limit() {
         let env = Env::new();
@@ -435,6 +453,35 @@ mod tests {
             .unwrap_err();
         assert_eq!(err, PackageError::TooManyFiles { limit_files: 5_000 });
         assert!(tree(&env.staging()).is_empty());
+    }
+
+    #[test]
+    fn rejects_too_many_dir_entries() {
+        let env = Env::new();
+        let mut entries: Vec<(String, Vec<u8>)> = vec![("manifest.json".into(), MANIFEST.into())];
+        for i in 0..20 {
+            entries.push((format!("d{i}/"), Vec::new()));
+        }
+        let refs: Vec<(&str, &[u8])> = entries
+            .iter()
+            .map(|(n, d)| (n.as_str(), d.as_slice()))
+            .collect();
+        let zip = env.zip(&refs);
+        let err = env.reader(1_000_000, 5).stage(&zip).unwrap_err();
+        assert_eq!(err, PackageError::TooManyFiles { limit_files: 5 });
+        assert!(tree(&env.staging()).is_empty());
+    }
+
+    #[test]
+    fn rejects_names_differing_only_in_case() {
+        let env = Env::new();
+        let zip = env.zip(&[
+            ("manifest.json", MANIFEST.as_bytes()),
+            ("index.html", b"a"),
+            ("Index.html", b"b"),
+        ]);
+        let err = env.reader(1_000_000, 100).stage(&zip).unwrap_err();
+        assert!(matches!(err, PackageError::UnsafePath(_)), "{err:?}");
     }
 
     #[test]

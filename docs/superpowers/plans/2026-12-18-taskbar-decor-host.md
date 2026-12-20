@@ -189,23 +189,23 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 
 **Files:**
 - Create: `application/ports.rs` (khai báo mọi port, xem Interfaces), `application/errors.rs`, `application/catalog_service.rs`, `infrastructure/zip_package_reader.rs`, `infrastructure/fs_plugin_repository.rs`
-- Test: `catalog_service.rs` (dùng port giả in-memory), `zip_package_reader.rs` và `fs_plugin_repository.rs` (dùng `tempfile`)
+- Test: `catalog_service.rs` (dùng port giả in-memory), `zip_package_reader.rs` và `fs_plugin_repository.rs` (thư mục tạm qua `infrastructure/test_support.rs`, không thêm crate `tempfile`)
 
 **Interfaces:**
 - Produces:
-  - `ports.rs`:
-    - `PluginRepository { list, get, install(StagedPackage) -> Plugin, remove(id), dir_of(id) -> PathBuf }`
-    - `PackageReader { stage(zip) -> Result<StagedPackage, PackageError> }`; `StagedPackage { staging_dir, raw_manifest, files: HashSet<AssetPath>, instance_preset: Option<InstancePreset> }`
-    - `PackageWriter { write(dir, extra: Vec<(name, bytes)>, dest) }`
-    - `SceneRepository`, `AssetStore`, `KvStore`, `SystemProbe`, `OverlaySurface`, `EventPublisher`, `Clock` (khai báo trước ở đây; Task 5, 6, 10 và 12 dùng tới)
-  - `AppError { code: AppErrorCode, detail }`. Các mã: `ZipUnsafePath`, `ZipTooLarge`, `ZipTooManyFiles`, `ManifestNotAtRoot`, `ManifestInvalid`, `PluginNeedsNewerApp`, `VersionNotHigher`, `PluginNotFound`, `LastSceneCannotBeDeleted`, `StorageQuotaExceeded`, `OriginPoolExhausted`, `RendererKillFailed`, `Io`. Có `From<ManifestError>`, `From<CatalogError>`, `From<PackageError>`, `From<AssetError>` (Task 4). Mỗi mã có bản dịch vi/en.
+  - `ports.rs` _(đã làm khác plan bản đầu; ghi theo code thật)_:
+    - `PluginRepository { scan() -> Vec<StoredPackage>, install(&StagedPackage, &PluginId) -> PathBuf, read_dev_folder(dir), register_dev_folder(id, dir), remove(id, source), purge_trash() }`. Dưới khóa chỉ đổi tên thư mục; `purge_trash` (xóa đệ quy) gọi sau khi nhả khóa. `dir_of(id)` nằm ở `CatalogService`.
+    - `PackageReader { stage(zip) -> Result<StagedPackage, PackageError>, discard(&StagedPackage) }`; `StagedPackage { staging_dir, raw_manifest, files: HashSet<AssetPath>, instance_preset: Option<InstancePreset> }`
+    - `PackageWriter { write(dir, extra: &[(name, bytes)], dest) }`, `EventPublisher { publish(DomainEvent) }`, `Clock { now_ms() }`
+    - Port của task sau (`SceneRepository`, `AssetStore`, `KvStore`, `SystemProbe`, `OverlaySurface`, `PluginProcessControl`) do **task dùng tới tự khai báo** (Task 5, 6, 10, 11, 12), khi đã có kiểu domain của chúng.
+  - `AppError { code: AppErrorCode, detail }`. Các mã: `ZipUnsafePath`, `ZipTooLarge`, `ZipTooManyFiles`, `ManifestNotAtRoot`, `ManifestInvalid`, `PluginNeedsNewerApp`, `VersionNotHigher`, `PluginNotFound`, `PluginIdConflict`, `PreviewNotFound`, `LastSceneCannotBeDeleted`, `StorageQuotaExceeded`, `OriginPoolExhausted`, `RendererKillFailed`, `Io`. Có `From<ManifestError>`, `From<CatalogError>`, `From<PackageError>`, `From<AssetError>` (Task 4). Mỗi mã có bản dịch vi/en.
   - `CatalogService` (bên trong có `Mutex<CatalogState>`):
     - `preview_import(zip) -> Result<ImportPreview, AppError>`. `ImportPreview { preview_id, manifest_summary, capabilities, is_update, current_version }`
-    - `confirm_import(preview_id) -> Result<Plugin, AppError>`: publish `CatalogChanged`; nếu gói có `instance.json` thì trả kèm preset cho Task 17 dùng
-    - `remove(id)`, `export(id, dest)`, `register_dev_folder(path)`, `list() -> Vec<PluginSummary>`, `known_capabilities()`
+    - `confirm_import(preview_id) -> Result<ConfirmedImport { plugin, preset }, AppError>`: publish `CatalogChanged`; nếu gói có `instance.json` thì trả kèm preset cho Task 17 dùng
+    - `cancel_import(preview_id)`, `remove(id)`, `export(id, dest)`, `dir_of(id)`, `get(id)`, `register_dev_folder(path)`, `list() -> Vec<PluginSummary>`, `known_capabilities()`
   - `ZipPackageReader::new(limit_bytes, limit_files)`: kiểm tổng `size()` khai báo **trước** khi giải nén, đồng thời đếm byte thật lúc ghi và dừng ngay khi vượt (review #11). Dùng `enclosed_name()`, bỏ qua `__MACOSX/`.
 
-- [ ] **Step 1:** Viết các test sau:
+- [x] **Step 1:** Viết các test sau:
   - adapter:
     - `rejects_traversal_entry`: không có file nào bị ghi ra ngoài thư mục staging
     - `rejects_declared_size_over_limit_before_extract`
@@ -220,8 +220,8 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
     - `confirm_publishes_catalog_changed_after_unlock`: publisher giả thử khóa service trong lúc nhận event và không được deadlock
     - `remove_publishes`
     - `staging_cleaned_after_confirm_or_expiry`
-- [ ] **Step 2:** Run `cargo test catalog` → FAIL. Implement. Run lại → PASS.
-- [ ] **Step 3:** Commit `feat: plugin import with safe zip reader`.
+- [x] **Step 2:** Run `cargo test catalog` → FAIL. Implement. Run lại → PASS.
+- [x] **Step 3:** Commit `feat: plugin import with safe zip reader`.
 
 ### Task 4: Custom protocol theo bể `tdpN` (mỗi plugin một origin), CSP, AssetRef → URL
 

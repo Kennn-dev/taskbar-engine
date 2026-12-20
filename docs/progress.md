@@ -1,11 +1,18 @@
 # Progress — sổ bàn giao giữa các session AI
 
 ## Trạng thái hiện tại
-- **Mốc:** M1 ⏳ · **Task kế tiếp:** Task 3 — Import/cài plugin · **Nhánh:** `m1`
+- **Mốc:** M1 ⏳ · **Task kế tiếp:** Task 4 — Protocol tdpN, CSP · **Nhánh:** `m1`
 - **Cần Nhat:** không
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
+
+### 2026-12-20 · Task 3 — Import/cài plugin, port, adapter, CatalogService, AppError · ✅ xong
+- Đã làm: `application/{ports.rs, errors.rs, catalog_service.rs}`, `infrastructure/{zip_package_reader.rs (+ ZipPackageWriter), fs_plugin_repository.rs, test_support.rs}`, `domain/events.rs`. Thêm crate `zip` 9 (deflate). 12 test plan yêu cầu đều có, cộng thêm test cho rename-under-lock, id trùng dev/cài, `dev-folders.json` hỏng.
+- Quyết định: chữ ký `PluginRepository` khác plan bản đầu (đã sửa plan). Một id chỉ là bản cài **hoặc** thư mục dev (`PluginIdConflict`). Thêm mã `PluginIdConflict`, `PreviewNotFound`. Không dùng `tempfile`. `dev-folders.json` có `schema_version` và `.bak` khi hỏng.
+- Review: PASS_WITH_NOTES. Đã sửa: (1) khôi phục `.<id>.old` khi app tắt giữa lúc cài; (2) xóa đệ quy ra ngoài khóa (`purge_trash`); (3) luật id dev/cài, bỏ gói có id khác tên thư mục; (4) đếm cả entry thư mục, kiểm `archive.len()` sớm; (5) `dev-folders.json` có schema + `.bak`; (6) không panic khi mutex poisoned; (8) chặn tên trùng khác hoa thường; (7, 9, 11) ghi chú test, doc ràng buộc cùng ổ đĩa, sửa plan. Còn mở: (10) zip hỏng hiện báo `Io` — cân nhắc mã `ZipCorrupt` khi làm UI import (Task 17), đã ghi backlog. LẶP LẠI: lần đầu gặp, chưa thêm vào skill.
+- Cần Nhat: không.
+- Session sau bắt đầu từ: Task 4.
 
 ### 2026-12-20 · Task 2 — Domain Catalog, manifest, schema, plugin · ✅ xong
 - Đã làm: `domain/shared` (`PluginId`, `AssetPath`, `LocalizedText`+`Lang`, `Fraction`, `Ratio`, `ParseError`), `domain/signal/name.rs` (`SignalName`), `domain/catalog` (`RawManifest`, `Manifest`, `ManifestValidator`, `SettingSchema` với `defaults`/`coerce`, `Permissions`/`Hostname`, `KnownCapabilities`, `Plugin`, `Capability`). 41 test domain, có đủ 18 test plan yêu cầu; fixture `src-tauri/tests/fixtures/manifests/full.json`.

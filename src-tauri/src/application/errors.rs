@@ -3,7 +3,7 @@
 use serde::Serialize;
 use thiserror::Error;
 
-use super::ports::{PackageError, StorageError};
+use super::ports::{AssetError, PackageError, StorageError};
 use crate::domain::catalog::manifest::ManifestError;
 use crate::domain::catalog::plugin::CatalogError;
 use crate::domain::shared::localized::Lang;
@@ -18,6 +18,7 @@ pub enum AppErrorCode {
     PluginNeedsNewerApp,
     VersionNotHigher,
     PluginNotFound,
+    PluginIdConflict,
     PreviewNotFound,
     LastSceneCannotBeDeleted,
     StorageQuotaExceeded,
@@ -27,7 +28,7 @@ pub enum AppErrorCode {
 }
 
 impl AppErrorCode {
-    pub const ALL: [AppErrorCode; 14] = [
+    pub const ALL: [AppErrorCode; 15] = [
         Self::ZipUnsafePath,
         Self::ZipTooLarge,
         Self::ZipTooManyFiles,
@@ -36,6 +37,7 @@ impl AppErrorCode {
         Self::PluginNeedsNewerApp,
         Self::VersionNotHigher,
         Self::PluginNotFound,
+        Self::PluginIdConflict,
         Self::PreviewNotFound,
         Self::LastSceneCannotBeDeleted,
         Self::StorageQuotaExceeded,
@@ -75,6 +77,10 @@ impl AppErrorCode {
                 "This version is not newer than the installed one.",
             ),
             PluginNotFound => ("Không tìm thấy plugin.", "Plugin not found."),
+            PluginIdConflict => (
+                "Đã có plugin cùng id (bản cài hoặc thư mục dev). Hãy gỡ nó trước.",
+                "A plugin with the same id (installed or dev folder) already exists. Remove it first.",
+            ),
             PreviewNotFound => (
                 "Phiên cài đặt đã hết hạn, hãy chọn lại file.",
                 "The import session expired, please pick the file again.",
@@ -173,6 +179,17 @@ impl From<PackageError> for AppError {
             PackageError::ManifestNotAtRoot => Self::new(AppErrorCode::ManifestNotAtRoot),
             PackageError::Manifest(m) => m.into(),
             PackageError::Io(d) => Self::with(AppErrorCode::Io, d),
+        }
+    }
+}
+
+impl From<AssetError> for AppError {
+    fn from(e: AssetError) -> Self {
+        match e {
+            AssetError::OriginPoolExhausted => Self::new(AppErrorCode::OriginPoolExhausted),
+            AssetError::NotFound | AssetError::Forbidden => {
+                Self::with(AppErrorCode::Io, e.to_string())
+            }
         }
     }
 }

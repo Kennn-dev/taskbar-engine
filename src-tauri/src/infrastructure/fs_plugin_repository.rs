@@ -1,17 +1,26 @@
 //! Plugin trên ổ đĩa.
 //!
 //! ```text
-//! <root>/installed/<id>/...     bản đã cài từ zip
-//! <root>/dev-folders.json       { "<id>": "<đường dẫn thư mục dev>" }
+//! <root>/installed/<id>/...        bản đã cài từ zip
+//! <root>/installed/.<id>.old       bản cũ trong lúc cài đè (chỉ tồn tại giây lát)
+//! <root>/installed/.trash-*        thư mục chờ xóa (xóa ngoài khóa, qua `purge_trash`)
+//! <root>/dev-folders.json          { "schema_version": 1, "folders": { "<id>": "<thư mục>" } }
 //! ```
-//! Cài đè: đổi tên bản cũ thành `.<id>.old`, đổi tên staging thành `<id>`, rồi xóa
-//! bản cũ. Hỏng giữa chừng thì đổi tên bản cũ về chỗ cũ.
+//! Dưới khóa của service chỉ **đổi tên** thư mục (nhanh). Xóa đệ quy làm sau, trong
+//! `purge_trash`, khi service đã nhả khóa.
+//!
+//! Cài đè: `<id>` → `.<id>.old`, staging → `<id>`, `.<id>.old` → `.trash-…`.
+//! App tắt giữa chừng: lần chạy sau thấy `.<id>.old` mà không có `<id>` thì đổi tên
+//! về `<id>` (khôi phục bản cũ); có `<id>` rồi thì `.<id>.old` là rác.
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Mutex, PoisonError};
+
+use serde::{Deserialize, Serialize};
 
 use crate::application::ports::{
     PackageError, PluginRepository, StagedPackage, StorageError, StoredPackage,
@@ -22,6 +31,14 @@ use crate::domain::shared::ids::{AssetPath, PluginId};
 use crate::infrastructure::zip_package_reader::{walk_files, MAX_PACKAGE_FILES};
 
 const DEV_FOLDERS: &str = "dev-folders.json";
+const DEV_SCHEMA_VERSION: u32 = 1;
+const TRASH_PREFIX: &str = ".trash-";
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct DevFolders {
+    schema_version: u32,
+    folders: BTreeMap<String, PathBuf>,
+}
 
 pub struct FsPluginRepository {
     installed: PathBuf,
@@ -31,32 +48,79 @@ pub struct FsPluginRepository {
 }
 
 impl FsPluginRepository {
+    /// `root` phải cùng ổ đĩa với thư mục staging của `ZipPackageReader` (cài bằng
+    /// `rename`). `lib.rs` đặt cả hai dưới `app_data_dir()/plugins`.
     pub fn new(root: PathBuf) -> io::Result<Self> {
         let installed = root.join("installed");
         fs::create_dir_all(&installed)?;
-        // Dọn thư mục tạm còn sót khi app tắt giữa lúc cài.
-        for e in fs::read_dir(&installed)?.flatten() {
-            if e.file_name().to_string_lossy().starts_with('.') {
-                let _ = fs::remove_dir_all(e.path());
-            }
-        }
-        Ok(Self {
+        recover_interrupted_installs(&installed);
+        let repo = Self {
             installed,
             dev_file: root.join(DEV_FOLDERS),
             dev_lock: Mutex::new(()),
-        })
+        };
+        repo.purge_trash();
+        Ok(repo)
     }
 
+    /// Đọc `dev-folders.json`. File hỏng hoặc thuộc schema lạ thì đổi thành `.bak`,
+    /// ghi cảnh báo, và dùng danh sách rỗng.
     fn dev_folders(&self) -> BTreeMap<String, PathBuf> {
-        fs::read(&self.dev_file)
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        let Ok(bytes) = fs::read(&self.dev_file) else {
+            return BTreeMap::new();
+        };
+        match serde_json::from_slice::<DevFolders>(&bytes) {
+            Ok(d) if d.schema_version == DEV_SCHEMA_VERSION => d.folders,
+            other => {
+                let bak = self.dev_file.with_extension("json.bak");
+                tracing::warn!(
+                    file = %self.dev_file.display(),
+                    parsed = other.is_ok(),
+                    "dev-folders.json hỏng hoặc khác schema, lưu thành .bak"
+                );
+                let _ = fs::rename(&self.dev_file, bak);
+                BTreeMap::new()
+            }
+        }
     }
 
-    fn save_dev_folders(&self, map: &BTreeMap<String, PathBuf>) -> Result<(), StorageError> {
-        let bytes = serde_json::to_vec_pretty(map).map_err(|e| StorageError(e.to_string()))?;
+    fn save_dev_folders(&self, folders: BTreeMap<String, PathBuf>) -> Result<(), StorageError> {
+        let data = DevFolders {
+            schema_version: DEV_SCHEMA_VERSION,
+            folders,
+        };
+        let bytes = serde_json::to_vec_pretty(&data).map_err(|e| StorageError(e.to_string()))?;
         write_atomic(&self.dev_file, &bytes).map_err(storage)
+    }
+
+    fn trash_path(&self, id: &PluginId) -> PathBuf {
+        static N: AtomicU32 = AtomicU32::new(0);
+        self.installed.join(format!(
+            "{TRASH_PREFIX}{}-{}-{}",
+            id.as_str(),
+            std::process::id(),
+            N.fetch_add(1, Ordering::SeqCst)
+        ))
+    }
+}
+
+/// Sau khi app tắt giữa lúc cài: khôi phục `.<id>.old` nếu `<id>` không còn,
+/// ngược lại đánh dấu `.<id>.old` là rác.
+fn recover_interrupted_installs(installed: &Path) {
+    let Ok(rd) = fs::read_dir(installed) else {
+        return;
+    };
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let Some(id) = name.strip_prefix('.').and_then(|n| n.strip_suffix(".old")) else {
+            continue;
+        };
+        let target = installed.join(id);
+        if target.exists() {
+            let _ = fs::rename(e.path(), installed.join(format!("{TRASH_PREFIX}{id}-old")));
+        } else if fs::rename(e.path(), &target).is_ok() {
+            tracing::warn!(%id, "khôi phục bản cũ sau lần cài bị ngắt");
+        }
     }
 }
 
@@ -65,24 +129,38 @@ impl PluginRepository for FsPluginRepository {
         let mut out = Vec::new();
         if let Ok(rd) = fs::read_dir(&self.installed) {
             for e in rd.flatten() {
-                let hidden = e.file_name().to_string_lossy().starts_with('.');
-                if hidden || !e.path().is_dir() {
+                let name = e.file_name().to_string_lossy().into_owned();
+                if name.starts_with('.') || !e.path().is_dir() {
                     continue;
                 }
                 match read_package(&e.path(), PluginSource::Installed) {
-                    Ok(p) => out.push(p),
-                    Err(err) => {
-                        tracing::warn!(dir = %e.path().display(), error = %err, "bỏ qua plugin đã cài")
-                    }
+                    Ok(p) if p.raw_manifest.id_str() == Some(name.as_str()) => out.push(p),
+                    Ok(_) => tracing::warn!(
+                        dir = %e.path().display(),
+                        "id trong manifest khác tên thư mục, bỏ qua"
+                    ),
+                    Err(err) => tracing::warn!(
+                        dir = %e.path().display(),
+                        error = %err,
+                        "bỏ qua plugin đã cài"
+                    ),
                 }
             }
         }
         for (id, dir) in self.dev_folders() {
             match read_package(&dir, PluginSource::DevFolder) {
-                Ok(p) => out.push(p),
-                Err(err) => {
-                    tracing::warn!(%id, dir = %dir.display(), error = %err, "bỏ qua thư mục dev")
-                }
+                Ok(p) if p.raw_manifest.id_str() == Some(id.as_str()) => out.push(p),
+                Ok(_) => tracing::warn!(
+                    %id,
+                    dir = %dir.display(),
+                    "id trong manifest của thư mục dev đã đổi, bỏ qua"
+                ),
+                Err(err) => tracing::warn!(
+                    %id,
+                    dir = %dir.display(),
+                    error = %err,
+                    "bỏ qua thư mục dev"
+                ),
             }
         }
         out
@@ -97,7 +175,9 @@ impl PluginRepository for FsPluginRepository {
                 staged.staging_dir.display()
             )));
         }
-        let _ = fs::remove_dir_all(&old);
+        if old.exists() {
+            fs::rename(&old, self.trash_path(id)).map_err(storage)?;
+        }
         let had_old = target.exists();
         if had_old {
             fs::rename(&target, &old).map_err(storage)?;
@@ -109,7 +189,8 @@ impl PluginRepository for FsPluginRepository {
             return Err(storage(e));
         }
         if had_old {
-            let _ = fs::remove_dir_all(&old);
+            // Chỉ đổi tên; xóa thật trong `purge_trash`, ngoài khóa.
+            let _ = fs::rename(&old, self.trash_path(id));
         }
         Ok(target)
     }
@@ -119,27 +200,38 @@ impl PluginRepository for FsPluginRepository {
     }
 
     fn register_dev_folder(&self, id: &PluginId, dir: &Path) -> Result<(), StorageError> {
-        let _g = self.dev_lock.lock().expect("dev lock poisoned");
+        let _g = self.dev_lock.lock().unwrap_or_else(PoisonError::into_inner);
         let mut map = self.dev_folders();
         map.insert(id.as_str().to_owned(), dir.to_path_buf());
-        self.save_dev_folders(&map)
+        self.save_dev_folders(map)
     }
 
     fn remove(&self, id: &PluginId, source: PluginSource) -> Result<(), StorageError> {
         match source {
             PluginSource::Installed => {
                 let target = self.installed.join(id.as_str());
-                match fs::remove_dir_all(&target) {
+                match fs::rename(&target, self.trash_path(id)) {
                     Ok(()) => Ok(()),
                     Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
                     Err(e) => Err(storage(e)),
                 }
             }
             PluginSource::DevFolder => {
-                let _g = self.dev_lock.lock().expect("dev lock poisoned");
+                let _g = self.dev_lock.lock().unwrap_or_else(PoisonError::into_inner);
                 let mut map = self.dev_folders();
                 map.remove(id.as_str());
-                self.save_dev_folders(&map)
+                self.save_dev_folders(map)
+            }
+        }
+    }
+
+    fn purge_trash(&self) {
+        let Ok(rd) = fs::read_dir(&self.installed) else {
+            return;
+        };
+        for e in rd.flatten() {
+            if e.file_name().to_string_lossy().starts_with(TRASH_PREFIX) {
+                let _ = fs::remove_dir_all(e.path());
             }
         }
     }
@@ -227,6 +319,7 @@ mod tests {
         );
         let dir2 = repo.install(&v2, &id()).unwrap();
         assert_eq!(dir, dir2);
+        repo.purge_trash();
         // Chỉ còn bản mới, không còn thư mục tạm nào.
         assert_eq!(
             tree(&tmp.path().join("plugins/installed")),
@@ -312,6 +405,7 @@ mod tests {
         let v1 = staged(tmp.path(), "a", &[("manifest.json", MANIFEST)]);
         repo.install(&v1, &id()).unwrap();
         repo.remove(&id(), PluginSource::Installed).unwrap();
+        repo.purge_trash();
         assert!(repo.scan().is_empty());
         assert!(tree(&tmp.path().join("plugins/installed")).is_empty());
     }
@@ -320,8 +414,62 @@ mod tests {
     fn startup_cleans_leftovers() {
         let tmp = TempDir::new("repo-clean");
         let installed = tmp.path().join("plugins/installed");
+        std::fs::create_dir_all(installed.join("nhat.snow")).unwrap();
         std::fs::create_dir_all(installed.join(".nhat.snow.old")).unwrap();
+        std::fs::create_dir_all(installed.join(".trash-x-1-2/a")).unwrap();
         FsPluginRepository::new(tmp.path().join("plugins")).unwrap();
-        assert!(tree(&installed).is_empty());
+        assert_eq!(tree(&installed), vec!["nhat.snow"]);
+    }
+
+    #[test]
+    fn startup_restores_old_when_target_missing() {
+        let tmp = TempDir::new("repo-restore");
+        let installed = tmp.path().join("plugins/installed");
+        std::fs::create_dir_all(installed.join(".nhat.snow.old")).unwrap();
+        std::fs::write(installed.join(".nhat.snow.old/manifest.json"), MANIFEST).unwrap();
+        let repo = FsPluginRepository::new(tmp.path().join("plugins")).unwrap();
+        assert_eq!(
+            tree(&installed),
+            vec!["nhat.snow", "nhat.snow/manifest.json"]
+        );
+        assert_eq!(repo.scan().len(), 1);
+    }
+
+    #[test]
+    fn remove_only_renames_until_purge() {
+        let tmp = TempDir::new("repo-trash");
+        let repo = FsPluginRepository::new(tmp.path().join("plugins")).unwrap();
+        let v1 = staged(tmp.path(), "a", &[("manifest.json", MANIFEST)]);
+        repo.install(&v1, &id()).unwrap();
+        repo.remove(&id(), PluginSource::Installed).unwrap();
+        let left = tree(&tmp.path().join("plugins/installed"));
+        assert!(left.iter().any(|n| n.starts_with(".trash-")), "{left:?}");
+        assert!(repo.scan().is_empty());
+        repo.purge_trash();
+        assert!(tree(&tmp.path().join("plugins/installed")).is_empty());
+    }
+
+    #[test]
+    fn scan_skips_id_mismatch() {
+        let tmp = TempDir::new("repo-mismatch");
+        let dir = tmp.path().join("plugins/installed/nhat.other");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("manifest.json"), MANIFEST).unwrap();
+        let repo = FsPluginRepository::new(tmp.path().join("plugins")).unwrap();
+        assert!(repo.scan().is_empty());
+    }
+
+    #[test]
+    fn corrupt_dev_folders_backed_up() {
+        let tmp = TempDir::new("repo-devbad");
+        std::fs::create_dir_all(tmp.path().join("plugins")).unwrap();
+        std::fs::write(tmp.path().join("plugins/dev-folders.json"), "{ nope").unwrap();
+        let repo = FsPluginRepository::new(tmp.path().join("plugins")).unwrap();
+        assert!(repo.scan().is_empty());
+        assert!(tmp.path().join("plugins/dev-folders.json.bak").exists());
+        repo.register_dev_folder(&id(), tmp.path()).unwrap();
+        let bytes = std::fs::read(tmp.path().join("plugins/dev-folders.json")).unwrap();
+        let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(v["schema_version"], 1);
     }
 }
