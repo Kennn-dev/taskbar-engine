@@ -41,3 +41,5 @@ description: Use when touching anything plugins can observe — src/shared/proto
 | Đổi `init.instanceId` thành `init.id` | Giữ nguyên; spec là hợp đồng |
 | Mở `connect-src *` cho tiện debug | Khai báo domain trong manifest của plugin debug |
 | Sửa spec trực tiếp | Hook chặn → dùng `/spec-change` |
+| Gửi `destroy` rồi gỡ iframe ngay cùng tick; plugin không kịp nhận (review Task 7) | Gửi `destroy`, ẩn và cắt kênh, gỡ iframe sau một khoảng ân hạn |
+| Bỏ qua `load` lần hai của iframe (plugin tự điều hướng), vẫn coi `contentWindow` là của instance (review Task 4 và Task 7) | `load` lần hai → `fail("navigated")` |

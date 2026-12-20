@@ -15,5 +15,6 @@ AI chỉ ghi vào đây, **không tự làm**. Nhat chọn mục nào để đư
 | 2026-12-21 | review Task 4 | Bỏ `'unsafe-eval'` khỏi `script-src` nếu không plugin nào cần | Bớt quyền; đổi spec mục 7 |
 | 2026-12-21 | review Task 4 | Hỗ trợ HTTP Range cho video/âm thanh người dùng chọn | Hiện đọc cả file mỗi request (`no-store`), trần 64 MB. Đo ở Task 20 |
 | 2026-12-21 | review Task 4 | Mã lỗi riêng khi AssetRef trỏ sai (hiện báo `Io`) | Làm khi UI cần hiện lỗi này |
-| 2026-12-21 | review Task 4 | Iframe plugin A tự điều hướng sang `tdpB.localhost` sẽ nhận init/settings của A | Xử lý ở Task 7/12: token trong `entryUrl` hoặc kiểm handshake `init` theo origin |
+| 2026-12-21 | review Task 4 | Iframe plugin A tự điều hướng sang `tdpB.localhost` sẽ nhận init/settings của A | Task 7 đã xử lý phần sau lần `load` đầu (`load` lần hai → `fail("navigated")`). Còn điều hướng trước lần `load` đầu: Task 12, token trong `entryUrl` hoặc kiểm handshake `init` theo origin |
 | 2026-12-21 | review Task 4 | `Origin::parse`: IPv6 `[::1]` và port rỗng `h:` | Chưa ảnh hưởng (chỉ so `tdpN`) |
+| 2026-12-21 | review Task 7 | Kiểm 0 px hở giữa instance ratio 1 và taskbar trên màn DPR lẻ (1,25) | Kiểm khi QA M1 |

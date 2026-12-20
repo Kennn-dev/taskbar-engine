@@ -23,11 +23,15 @@ use crate::domain::shared::localized::Lang;
 )]
 pub enum LayoutDto {
     Full {
+        #[specta(type = specta_typescript::Number)]
         height_ratio: f64,
     },
     Region {
+        #[specta(type = specta_typescript::Number)]
         from: f64,
+        #[specta(type = specta_typescript::Number)]
         to: f64,
+        #[specta(type = specta_typescript::Number)]
         height_ratio: f64,
     },
 }
@@ -61,7 +65,10 @@ pub struct ResolvedInstance {
     /// `"vi"` hoặc `"en"`.
     pub locale: String,
     pub layout: LayoutDto,
+    #[specta(type = specta_typescript::Number)]
     pub opacity: f32,
+    /// Giá trị JSON tùy ý theo schema của plugin (ảnh đã đổi thành URL).
+    #[specta(type = std::collections::HashMap<String, specta_typescript::Unknown>)]
     pub settings: Map<String, Value>,
     pub interaction_enabled: bool,
 }

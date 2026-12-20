@@ -353,7 +353,8 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 ### Task 7: Overlay runtime (TS, theo class)
 
 **Files:**
-- Create: `src/shared/protocol.ts`, `src/overlay/domain/{InstanceRuntime.ts, RuntimeManager.ts, geometry.ts}`, `src/overlay/adapters/{TauriHostBridge.ts, IframeChannel.ts}`, `src/overlay/MessageRouter.ts`, `src/overlay/main.ts`
+- Create: `src/shared/protocol.ts`, `src/overlay/domain/{InstanceRuntime.ts, RuntimeManager.ts, geometry.ts, ports.ts, testkit.ts}`, `src/overlay/adapters/{TauriHostBridge.ts, IframeChannel.ts}`, `src/overlay/MessageRouter.ts`, `src/overlay/main.ts`, `src-tauri/src/application/overlay_state.rs` (`OverlayState`, `OverlaySize`; `OverlayState::new(&OverlayGeometry, visible, paused, overflow_allowed)` dùng ở Task 10)
+- Modify: `presentation/commands/mod.rs` (đăng ký kiểu `ResolvedScene`, `OverlayState` cho bindings). Trường `f64` đánh `#[specta(type = specta_typescript::Number)]`, `settings` là `Record<string, unknown>`; bỏ feature `serde_json1` của specta.
 - Test: `src/overlay/domain/*.test.ts`, `src/overlay/MessageRouter.test.ts`
 
 **Interfaces:**
@@ -362,11 +363,11 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `protocol.ts`: `TdMessage { td: 1; kind; id?; data? }`, `isTdMessage`, `msg()`
   - `geometry.ts`: `instanceGeometry(layout, state) -> { left, width, height, top, plugin: PluginGeometry }` (PluginGeometry theo spec mục 6)
   - `interface PluginChannel { post(m: TdMessage): void; source(): MessageEventSource | null }`, cài đặt bởi `IframeChannel`
-  - `interface HostBridge { storageGet; storageSet; storageRemove; log; instanceFailed; reportSubscriptions; reportHitRegions }`, cài đặt bởi `TauriHostBridge`; bản giả dùng cho test
-  - `class InstanceRuntime`: trạng thái `loading | ready | paused | failed | destroyed`. Các method: `mount(container)`, `onReady()`, `pause()`, `resume()`, `updateSettings(v)`, `resize(g)`, `deliver(name, payload)`, `fail(reason)`, `destroy()`. **Chuyển trạng thái không hợp lệ thì ném lỗi** (review #10). Ở trạng thái `paused`, `deliver` không gửi gì.
-  - `class RuntimeManager`: `apply(scene, state)` (diff theo `id`; settings đổi thì gọi `updateSettings`, layout hoặc state đổi thì gọi `resize`), `setPaused(bool)`, `get(id)`, `byWindow(source)`, `broadcastSignal(name, payload)` (dịch toạ độ `cursor` theo từng instance và tính `inside`), `subscriptions(): string[]`
+  - `interface HostBridge { storageGet; storageSet; storageRemove; log; instanceFailed; reportSubscriptions; reportHitRegions }`, cài đặt bởi `TauriHostBridge`; bản giả dùng cho test (`domain/testkit.ts`). Ở Task 7, `TauriHostBridge` chưa có lệnh Rust: storage trả lỗi (plugin nhận `storageResult { ok: false }`), các hàm còn lại chỉ ghi console; Task 11–14 thay bằng lệnh thật. Bridge còn có `onScene`, `onOverlayState` (nghe event `scene-changed`, `overlay-state`).
+  - `class InstanceRuntime(inst, overlayState, bridge, createChannel, later?)`: trạng thái `loading | ready | paused | failed | destroyed`. Các method: `mount(container)`, `onReady()`, `pause()` (đang `loading` thì dừng ngay khi `ready`), `resume()`, `updateSettings(v)`, `resize(overlayState, inst?)` (luôn áp CSS; chỉ gửi `resize` khi geometry của plugin đổi), `setInteraction(enabled)` (gửi `interactionChanged`), `deliver(name, payload)`, `reply(kind, data, id)`, `setZIndex(z)`, `fail(reason)`, `destroy()` (gửi `destroy`, ẩn và cắt kênh, gỡ iframe sau `DESTROY_GRACE_MS` = 250 ms). `load` lần hai (iframe tự điều hướng) → `fail("navigated")`. **Chuyển trạng thái không hợp lệ thì ném lỗi** (review #10). Ở trạng thái `paused`, `deliver` không gửi gì.
+  - `class RuntimeManager(container, bridge, createChannel, later?)`: `apply(scene, state)` (diff theo `id`; `entryUrl`, `signals` hay `locale` đổi thì dựng lại iframe; settings đổi thì gọi `updateSettings`, layout, opacity hoặc state đổi thì gọi `resize`; instance `failed` giữ nguyên, không tự mount lại, trừ khi `entryUrl` đổi; thứ tự lớp bằng `z-index`, không di chuyển iframe trong DOM), `setPaused(bool)`, `get(id)`, `byWindow(source)`, `broadcastSignal(name, payload)` (dịch toạ độ `cursor` theo từng instance và tính `inside`), `subscriptions(): string[]`
 
-- [ ] **Step 1:** Viết các test sau:
+- [x] **Step 1:** Viết các test sau:
   - geometry:
     - `full_spans_overlay`
     - `region_fraction`: `{.1,.4}` trên overlay rộng 1000 → left 100, width 300
@@ -395,8 +396,8 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
     - `ready_transitions_runtime`
     - `storage_roundtrip_same_id`
     - `log_error_forwarded`
-- [ ] **Step 2:** Run `npm test -- overlay` → FAIL. Implement. Run lại → PASS.
-- [ ] **Step 3:** Commit `feat(overlay): instance runtime and manager`.
+- [x] **Step 2:** Run `npm test -- overlay` → FAIL. Implement. Run lại → PASS.
+- [x] **Step 3:** Commit `feat(overlay): instance runtime and manager`.
 
 ### Task 8: Composition root, plugin debug, nối toàn bộ đường đi
 

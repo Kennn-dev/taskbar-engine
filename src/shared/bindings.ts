@@ -40,6 +40,45 @@ export const tauriEvents = {
 	dragLeave: makeEvent<null>("tauri://drag-leave"),
 };
 
+/* Types */
+export type LayoutDto = { kind: "full"; heightRatio: number } | { kind: "region"; from: number; to: number; heightRatio: number };
+
+export type OverlaySize = {
+	width: number,
+	height: number,
+};
+
+export type OverlayState = {
+	visible: boolean,
+	paused: boolean,
+	overflowAllowed: boolean,
+	overlay: OverlaySize,
+	/**  Khoảng từ mép trên overlay tới mép trên taskbar. */
+	taskbarTop: number,
+	taskbarHeight: number,
+	dpr: number,
+};
+
+export type ResolvedInstance = {
+	id: string,
+	pluginId: string,
+	entryUrl: string,
+	signals: string[],
+	/**  `"vi"` hoặc `"en"`. */
+	locale: string,
+	layout: LayoutDto,
+	opacity: number,
+	/**  Giá trị JSON tùy ý theo schema của plugin (ảnh đã đổi thành URL). */
+	settings: { [key in string]: unknown },
+	interactionEnabled: boolean,
+};
+
+/**  Thứ tự mảng là thứ tự lớp: phần tử cuối nằm trên cùng. */
+export type ResolvedScene = {
+	id: string,
+	instances: ResolvedInstance[],
+};
+
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;
 

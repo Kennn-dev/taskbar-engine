@@ -1,0 +1,76 @@
+// Dữ liệu và bản giả dùng chung cho test overlay (không dùng ở code chạy thật).
+import type { OverlayState, ResolvedInstance } from "../../shared/bindings";
+import type { TdMessage } from "../../shared/protocol";
+import type { HostBridge, PluginChannel } from "./ports";
+
+export function state(over: Partial<OverlayState> = {}): OverlayState {
+  return {
+    visible: true,
+    paused: false,
+    overflowAllowed: true,
+    overlay: { width: 1000, height: 80 },
+    taskbarTop: 40,
+    taskbarHeight: 40,
+    dpr: 1,
+    ...over,
+  };
+}
+
+export function instance(id: string, over: Partial<ResolvedInstance> = {}): ResolvedInstance {
+  return {
+    id,
+    pluginId: "nhat.snow",
+    entryUrl: `http://tdp0.localhost/p/index.html?${id}`,
+    signals: ["cursor"],
+    locale: "vi",
+    layout: { kind: "full", heightRatio: 2 },
+    opacity: 1,
+    settings: { speed: 4 },
+    interactionEnabled: false,
+    ...over,
+  };
+}
+
+/** Kênh giả: ghi lại tin đã gửi; `win` đóng vai `contentWindow`. */
+export class FakeChannel implements PluginChannel {
+  sent: TdMessage[] = [];
+  readonly win = {} as MessageEventSource;
+  post(m: TdMessage): void {
+    this.sent.push(m);
+  }
+  source(): MessageEventSource | null {
+    return this.win;
+  }
+  kinds(): string[] {
+    return this.sent.map((m) => m.kind);
+  }
+}
+
+export class FakeBridge implements HostBridge {
+  store = new Map<string, unknown>();
+  logs: Array<[string, string, unknown[]]> = [];
+  failed: Array<[string, string]> = [];
+  subs: string[][] = [];
+  regions: Array<[string, unknown]> = [];
+  async storageGet(id: string, key: string) {
+    return this.store.get(`${id}/${key}`);
+  }
+  async storageSet(id: string, key: string, value: unknown) {
+    this.store.set(`${id}/${key}`, value);
+  }
+  async storageRemove(id: string, key: string) {
+    this.store.delete(`${id}/${key}`);
+  }
+  log(id: string, level: "info" | "error", args: unknown[]) {
+    this.logs.push([id, level, args]);
+  }
+  instanceFailed(id: string, reason: string) {
+    this.failed.push([id, reason]);
+  }
+  reportSubscriptions(names: string[]) {
+    this.subs.push(names);
+  }
+  reportHitRegions(id: string, rects: unknown) {
+    this.regions.push([id, rects]);
+  }
+}

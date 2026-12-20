@@ -1,11 +1,19 @@
 # Progress — sổ bàn giao giữa các session AI
 
 ## Trạng thái hiện tại
-- **Mốc:** M1 ⏳ · **Task kế tiếp:** Task 7 — Overlay runtime (TS) · Task 6 chờ kiểm bằng mắt · **Nhánh:** `m1`
+- **Mốc:** M1 ⏳ · **Task kế tiếp:** Task 8 — Composition root, plugin debug · Task 6 chờ kiểm bằng mắt · **Nhánh:** `m1`
 - **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. Task 6: cần kiểm bằng mắt overlay đỏ phủ taskbar và click xuống taskbar vẫn được (docs/qa/M1.md).
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
+
+### 2026-12-21 · Task 7 — Overlay runtime (TS, theo class) · ✅ xong
+- Đã làm: `shared/protocol.ts`, `overlay/domain/{ports, geometry, InstanceRuntime, RuntimeManager, testkit}.ts`, `overlay/MessageRouter.ts`, `overlay/adapters/{IframeChannel, TauriHostBridge}.ts`, `overlay/main.ts` nghe `scene-changed`/`overlay-state`. Rust: `application/overlay_state.rs`; `ResolvedScene`, `OverlayState` đã có trong `bindings.ts`. 36 test TS, 146 test Rust xanh.
+- Quyết định: số thực trong DTO xuất ra TS là `number` (không `| null`), `settings` là `Record<string, unknown>`, bỏ feature `serde_json1`. Thêm `jsdom` ^28 (có trong Tech Stack; bản 29+ cần Node ≥ 22.13, máy đang 22.12). Storage, subscriptions, hit regions, instance_failed chưa có lệnh Rust: bridge trả lỗi hoặc chỉ ghi console tới Task 11–14 (đã ghi vào plan).
+- Review: PASS_WITH_NOTES. Đã sửa cả 11 phát hiện: instance `failed` không tự mount lại; `load` lần hai → `fail("navigated")`; `destroy` có 250 ms ân hạn để plugin dọn dẹp; chỉ gửi `resize` khi geometry đổi; đổi locale thì nạp lại; bỏ làm tròn chiều cao (DPR lẻ); test cursor dịch theo `y`, z-order không nạp lại iframe; plan cập nhật; test `OverlayState::new`; router và `main.ts` không để lọt lỗi. Điều hướng trước lần `load` đầu: dời Task 12 (backlog).
+- LẶP LẠI: chữ ký lệch plan (lần 3) → siết dòng trong `task-workflow`; mục backlog gán cho task mà không xử lý → thêm dòng `task-workflow`; hai lỗi mới về `destroy`/điều hướng → thêm vào `plugin-contract`.
+- Cần Nhat: không (Task 6 vẫn chờ kiểm bằng mắt).
+- Session sau bắt đầu từ: Task 8.
 
 ### 2026-12-21 · Task 6 — Domain Display và cửa sổ overlay · ⏸ chờ kiểm bằng mắt
 - Đã làm: `domain/display/geometry.rs` (ScreenRect, Dpi, TaskbarGeometry, OverlayLayout, 4 test), `infrastructure/win32/{system_probe, overlay_surface}.rs`, thêm crate `windows` 0.62 (có trong Tech Stack, cùng bản Tauri dùng). `lib.rs` đặt overlay lúc khởi động.

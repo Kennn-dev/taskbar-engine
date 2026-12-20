@@ -12,6 +12,9 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
         .commands(collect_commands![])
         .events(collect_events![])
+        // Kiểu dùng chung với overlay (Task 7); Task 8 thêm command trả về chúng.
+        .typ::<crate::application::scene_resolver::ResolvedScene>()
+        .typ::<crate::application::overlay_state::OverlayState>()
 }
 
 /// Cấu hình xuất TypeScript dùng chung cho app và test.
