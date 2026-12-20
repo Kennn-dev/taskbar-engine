@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+html,body{margin:0;background:#113;color:#cfe;font:12px monospace;overflow:hidden}
+canvas{display:block}
+</style></head><body>
+<canvas id="c" width="300" height="120"></canvas>
+<script>
+// A: animation bình thường. Đếm khung rAF; báo về host bằng setInterval
+// (không bằng rAF) để thấy được rAF có dừng khi display:none hay không.
+const ID = "A";
+const ctx = document.getElementById("c").getContext("2d");
+let frames = 0, t0 = performance.now();
+function draw(t) {
+  frames++;
+  ctx.fillStyle = "#113"; ctx.fillRect(0, 0, 300, 120);
+  const x = 150 + Math.sin(t / 300) * 120;
+  ctx.fillStyle = "#4df"; ctx.beginPath(); ctx.arc(x, 60, 18, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#cfe"; ctx.fillText(ID + " rAF=" + frames, 6, 14);
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+setInterval(() => {
+  parent.postMessage({ id: ID, frames, alive: performance.now() - t0 }, "*");
+}, 250);
+</script></body></html>

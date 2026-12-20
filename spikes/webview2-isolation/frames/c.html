@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+html,body{margin:0;background:#131;color:#dfd;font:12px monospace;overflow:hidden}
+</style></head><body>
+<div id="o">C</div>
+<script>
+// C: ném lỗi liên tục (mỗi 10 ms, lỗi không bắt), vẫn báo về host.
+const ID = "C";
+let thrown = 0;
+setInterval(() => { thrown++; throw new Error("C lỗi #" + thrown); }, 10);
+setInterval(() => {
+  document.getElementById("o").textContent = ID + " đã ném " + thrown + " lỗi";
+  parent.postMessage({ id: ID, thrown }, "*");
+}, 250);
+</script></body></html>

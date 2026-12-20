@@ -5,3 +5,5 @@ dist/
 src-tauri/target/
 src-tauri/gen/
 taskbar-engine-pack.tgz
+spikes/*/src-tauri/target/
+spikes/*/src-tauri/gen/

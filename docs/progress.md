@@ -1,11 +1,41 @@
 # Progress — sổ bàn giao giữa các session AI
 
 ## Trạng thái hiện tại
-- **Mốc:** M0 · **Task kế tiếp:** Task 0 — Spike cách ly iframe trong WebView2 · **Nhánh:** `m0-spike`
-- **Cần Nhat:** không
+- **Mốc:** M0 ✅ QA xong, chờ Nhat merge PR `m0-spike` → `main` · **Task kế tiếp:** Task 1 — Scaffold · **Nhánh:** `m0-spike`
+- **Cần Nhat:** xem kết quả QA `docs/qa/M0.md` (6/6 ✅) và merge PR M0.
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
+
+### 2026-12-20 · Mốc M0 — QA · ✅
+- Đã làm: theo yêu cầu của Nhat, AI chạy `docs/qa/M0.md` trên máy Nhat. 6/6 ✅. Câu (e): toggle `ignore_cursor` đạt 61.1 lần/s, không thấy nhấp nháy, nhưng chỉ 8/20 click được nhận → Task 14 không bật/tắt theo nhịp. Tick Task 0 Step 2.
+- Cần Nhat: merge PR M0.
+- Session sau bắt đầu từ: `/next` → Task 1 sau khi merge.
+
+### 2026-12-19 · Mốc M0 — `/milestone` · ⏸ chờ Nhat QA
+- Đã làm: Task 0 ✅ (câu (e) ⏸). Review cả nhánh `main..m0-spike`: cùng phạm vi với hai vòng `/review` của Task 0 (vòng 2 PASS_WITH_NOTES, đã sửa hết). Khám sức khỏe: `check-architecture` sạch. App chính chưa có code (`src-tauri/`, `package.json` chưa tồn tại), nên chưa có code chết hay dependency để kiểm. Spike là code bỏ đi, không kiểm.
+- Checklist QA: `docs/qa/M0.md`.
+- Chưa push, chưa có PR: repo chưa có git remote và máy chưa cài `gh`.
+- Cần Nhat: QA `docs/qa/M0.md` (bước 5–6 là câu (e)); thêm remote GitHub nếu muốn có PR, hoặc merge thẳng `m0-spike` vào `main`.
+- Session sau bắt đầu từ: sau khi M0 được merge, `/next` → Task 1.
+
+### 2026-12-19 · Task 0 — Spike cách ly iframe WebView2 · ✅ xong (câu (e) ⏸ chờ Nhat)
+- Đã làm: AI tự chạy QA bước 1–7 (Nhat cấp quyền) và đo bằng `Get-CimInstance`. Mở rộng spike (`SPIKE_FRAMES`, `SPIKE_RELOAD`, `SPIKE_AUTO`, lệnh Rust giết renderer qua `webview2-com`; Nhat đồng ý thêm crate cho spike). Viết kết luận `docs/spikes/2026-webview2-isolation.md`.
+- Kết quả chính: overlay không treo; nhưng plugin chung origin thì chung renderer, một plugin treo làm đứng mọi plugin. Gỡ iframe hay reload webview không giải phóng renderer. Origin riêng + giết renderer qua `GetProcessExtendedInfos` thì cách ly được; nạp lại mất ~0.3 s.
+- Quyết định: [ADR 0007](decisions/0007-moi-plugin-mot-origin-giet-renderer.md) (đề xuất). Đã sửa plan Task 0, 4, 7, 11, Global Constraints, File Structure, và `docs/architecture.md`. Không cần `/spec-change`: hành vi plugin nhìn thấy không đổi. Thêm 2 mục vào backlog.
+- Review: vòng 1 **FAIL** (2 cao: treo phải tính theo plugin vì các instance chung renderer; luật "mọi frame thuộc plugin" phải là hàm thuần có test). Đã sửa cả 11 phát hiện ở plan/ADR (dc5cc2b). Vòng 2 **PASS_WITH_NOTES**; đã sửa 4 ghi chú (hết slot chỉ fail instance đó, comment `HostBridge`, đồng bộ doc spike, lệnh test Task 11). Thêm bảng "Lỗi thường gặp" vào skill `task-workflow` (quên đồng bộ doc phụ khi đổi ADR).
+- Nhat duyệt (2026-12-19): ADR 0007 chuyển sang "Chấp nhận"; đồng ý thêm crate `webview2-com` 0.39 và `windows-core` 0.62 vào app chính, dùng ở Task 11.
+- Cần Nhat: bước 8–9 QA (câu (e)), không chặn.
+- Session sau bắt đầu từ: `/next` → Task 1 (sau khi M0 đóng).
+
+### 2026-12-18 · Task 0 — Spike cách ly iframe WebView2 · ⏸ dừng
+- Đã làm: Step 1. App Tauri tối giản ở `spikes/webview2-isolation/` (host có đồng hồ rAF, 3 iframe sandbox A/B/C qua protocol `spike`, heartbeat và watchdog phía Rust, nút đổi `ignore_cursor` mỗi 16 ms). Đã soạn sẵn khung kết quả `docs/spikes/2026-webview2-isolation.md`.
+- Chưa build được: máy chưa có Rust/cargo và VS Build Tools, nên code spike **chưa được biên dịch lần nào**.
+- 2026-12-19: đã biên dịch thử trên Linux (cloud): `cargo build` sạch, không có warning; script trong 4 trang HTML qua `node --check`; iframe có `sandbox="allow-scripts"`. Riêng icon: Linux cần `icons/icon.png`, Windows dùng `icon.ico` có sẵn, nên không phải sửa. Vẫn cần chạy thật trên Windows để có số liệu.
+- 2026-12-19: máy đã có Rust 1.100.1 (`~/.cargo/bin`, Git Bash chưa có trong PATH) và VS 2022 Build Tools. `cargo build` trong `spikes/webview2-isolation/src-tauri` xong sau 3 phút, không lỗi. Chỉ còn chạy checklist QA thủ công.
+- Review: chưa (sẽ chạy `/review` sau khi có kết luận, vì Task 0 thuộc nhóm rủi ro cao).
+- Cần Nhat: cài toolchain theo `docs/SETUP-AI.md` bước 1, chạy `cargo run` trong `spikes/webview2-isolation/src-tauri`, điền `docs/qa/M0-webview2-isolation.md`. Nếu build lỗi thì dán log cho AI sửa.
+- Session sau bắt đầu từ: đọc kết quả QA → viết kết quả và kết luận vào doc spike (Step 3) → commit (Step 4).
 
 ### 2026-12-18 · Khởi tạo bộ khung quản lý AI · ✅
 - Đã làm: thêm docs (spec, plan v2, kiến trúc, review), CLAUDE.md, 7 skill nội bộ, agent reviewer, 5 lệnh, hook, pre-commit.

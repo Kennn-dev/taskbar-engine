@@ -202,11 +202,16 @@ class InstanceRuntime {          // một iframe = một đối tượng, có m�
   setHitRegions(r: Rect[]): void;  destroy(reason?): void;
 }
 class RuntimeManager { apply(scene, overlayState): void; /* diff theo id, tạo/hủy InstanceRuntime */ }
-class Watchdog { track(rt: InstanceRuntime): void; /* chỉ ping khi state === "ready" */ }
+class Watchdog { track(rt: InstanceRuntime): void; /* chỉ ping khi state === "ready"; treo → báo pluginHung một lần cho cả plugin */ }
 class MessageRouter { route(ev: MessageEvent): void; /* xác thực nguồn + định dạng */ }
-interface HostBridge { /* port tới Rust: storage, log, subscriptions, hitRegions, failed */ }
+interface HostBridge { /* port tới Rust: storage, log, subscriptions, hitRegions, failed, pluginHung */ }
 class TauriHostBridge implements HostBridge {}   // adapter
 ```
+
+**Cách ly plugin** ([ADR 0007](decisions/0007-moi-plugin-mot-origin-giet-renderer.md), theo spike Task 0):
+- Overlay và mọi plugin nằm trong **một** webview. Chromium cho mỗi *site* một tiến trình renderer, nên mỗi plugin được phục vụ từ origin riêng `http://tdpN.localhost` (bể 32 scheme, cấp slot theo plugin). Nhờ vậy mỗi plugin một renderer, và overlay không bao giờ treo theo plugin.
+- Plugin treo (không pong sau 5 s) thì gỡ iframe **không** đủ: renderer vẫn ăn 100% CPU. Rust giết đúng renderer đó qua port `PluginProcessControl` (adapter `win32/webview_processes.rs`, dùng `GetProcessExtendedInfos` của WebView2), rồi đánh dấu **mọi** instance của plugin đó `failed` (treo là sự kiện cấp plugin, vì các instance chung renderer).
+- Luật an toàn: chỉ giết renderer mà mọi frame đều thuộc origin của plugin đó.
 
 ---
 
@@ -245,7 +250,7 @@ src-tauri/src/
     events.rs
   application/
     ports.rs                  # PluginRepository, PackageReader, SceneRepository, AssetStore, KvStore,
-                              # SystemProbe, OverlaySurface, EventPublisher, Clock
+                              # SystemProbe, OverlaySurface, EventPublisher, Clock, PluginProcessControl
     catalog_service.rs        # PreviewImport, ConfirmImport, RemovePlugin, Export…
     scene_service.rs          # mọi use case về cảnh/instance/global
     overlay_coordinator.rs
@@ -255,9 +260,9 @@ src-tauri/src/
     errors.rs                 # AppError { code, message_vi, message_en } gửi lên UI
   infrastructure/
     fs_plugin_repository.rs, zip_package_reader.rs, json_scene_repository.rs (+ migrations),
-    fs_asset_store.rs, json_kv_store.rs, plugin_protocol.rs (tdplugin + CSP), dev_folder_watcher.rs,
+    fs_asset_store.rs, json_kv_store.rs, plugin_protocol.rs (bể origin tdpN + CSP), dev_folder_watcher.rs,
     tauri_event_publisher.rs, log_sink.rs
-    win32/   {system_probe.rs, overlay_surface.rs, win_events.rs, fonts.rs}
+    win32/   {system_probe.rs, overlay_surface.rs, win_events.rs, fonts.rs, webview_processes.rs}
     signals/ {cursor.rs, time.rs, system.rs, audio.rs, brightness.rs}
   presentation/
     commands/ {catalog.rs, scenes.rs, global.rs, overlay.rs, dev.rs}

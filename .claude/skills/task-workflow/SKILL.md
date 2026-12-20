@@ -62,3 +62,9 @@ Task chạm `plugin-contract` hoặc thêm crate mới thì tính là **Cao**, d
 ## Skill tự tốt lên
 
 Khi `/review` hoặc hook bắt được **cùng một loại lỗi lần thứ hai**, thêm một dòng vào bảng "Lỗi thường gặp" của skill tương ứng, rồi ghi vào progress. Skill được sửa từ lỗi thật, không đoán trước.
+
+## Lỗi thường gặp
+
+| Lỗi | Cách tránh |
+|---|---|
+| Sửa ADR và plan nhưng quên đồng bộ doc phụ (doc spike, comment trong `architecture.md`) (review Task 0, 2026-12-19) | Khi đổi một ADR, grep mọi doc có link tới ADR đó và sửa cho khớp trước `/handoff` |
