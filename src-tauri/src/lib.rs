@@ -64,6 +64,8 @@ pub fn run() {
             let guard = log_sink::init(&log_dir)?;
             // Giữ guard sống tới khi app thoát, để log trong hàng đợi được ghi nốt.
             app.manage(guard);
+            #[cfg(windows)]
+            place_overlay(app);
             tracing::info!(
                 version = env!("CARGO_PKG_VERSION"),
                 log_dir = %log_dir.display(),
@@ -86,4 +88,36 @@ fn to_http(r: ProtocolResponse) -> tauri::http::Response<Vec<u8>> {
             .body(Vec::new())
             .expect("response 500")
     })
+}
+
+/// Đặt overlay phủ taskbar lúc khởi động (Task 6). Task 8/10 chuyển việc này cho
+/// coordinator (đặt lại khi taskbar, DPI hay cài đặt đổi).
+#[cfg(windows)]
+fn place_overlay(app: &tauri::App) {
+    use crate::application::ports::{OverlaySurface, SystemProbe};
+    use crate::domain::display::geometry::OverlayLayout;
+    use crate::domain::scene::global_settings::GlobalSettings;
+    use crate::infrastructure::win32::overlay_surface::Win32OverlaySurface;
+    use crate::infrastructure::win32::system_probe::Win32SystemProbe;
+
+    let Some(window) = app.get_webview_window("overlay") else {
+        tracing::warn!("không có cửa sổ overlay");
+        return;
+    };
+    let hwnd = match window.hwnd() {
+        Ok(h) => h.0 as isize,
+        Err(e) => {
+            tracing::warn!(error = %e, "không lấy được HWND overlay");
+            return;
+        }
+    };
+    let Some(taskbar) = Win32SystemProbe.taskbar() else {
+        return;
+    };
+    let geometry = OverlayLayout::compute(&taskbar, &GlobalSettings::default());
+    let surface = Win32OverlaySurface::new(hwnd);
+    surface.set_click_through(true);
+    surface.place(&geometry);
+    surface.show(true);
+    tracing::info!(?taskbar, ?geometry, "đã đặt overlay");
 }

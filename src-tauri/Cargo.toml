@@ -26,3 +26,6 @@ thiserror = "2"
 semver = "1"
 zip = { version = "9.10.0", default-features = false, features = ["deflate"] }
 uuid = { version = "1", features = ["v4", "serde"] }
+
+[target."cfg(windows)".dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_Graphics_Gdi"] }

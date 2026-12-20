@@ -1,11 +1,18 @@
 # Progress — sổ bàn giao giữa các session AI
 
 ## Trạng thái hiện tại
-- **Mốc:** M1 ⏳ · **Task kế tiếp:** Task 6 — Domain Display, cửa sổ overlay · **Nhánh:** `m1`
+- **Mốc:** M1 ⏳ · **Task kế tiếp:** Task 7 — Overlay runtime (TS) · Task 6 chờ kiểm bằng mắt · **Nhánh:** `m1`
 - **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. Task 6: cần kiểm bằng mắt overlay đỏ phủ taskbar và click xuống taskbar vẫn được (docs/qa/M1.md).
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
+
+### 2026-12-21 · Task 6 — Domain Display và cửa sổ overlay · ⏸ chờ kiểm bằng mắt
+- Đã làm: `domain/display/geometry.rs` (ScreenRect, Dpi, TaskbarGeometry, OverlayLayout, 4 test), `infrastructure/win32/{system_probe, overlay_surface}.rs`, thêm crate `windows` 0.62 (có trong Tech Stack, cùng bản Tauri dùng). `lib.rs` đặt overlay lúc khởi động.
+- Đã đo tự động trên máy Nhat: overlay `(0,1000)–(1920,1080)` (taskbar 32 px + tràn 48 px), topmost, click tại taskbar đi xuyên xuống `Shell_TrayWnd`. Sửa: bỏ `WS_EX_APPWINDOW`.
+- Review: chưa chạy (task rủi ro cao). Chạy sau khi kiểm bằng mắt xong.
+- Cần Nhat: nhìn dải đỏ và bấm thử taskbar, checklist `docs/qa/M1.md` mục 6.1–6.4 (hoặc cho Claude quyền xem màn hình để tự kiểm).
+- Session sau bắt đầu từ: kiểm 6.1–6.4 → `/review` Task 6; song song làm Task 7.
 
 ### 2026-12-21 · Task 5 — Domain Scene, SceneService, lưu trữ có migration · ✅ xong
 - Đã làm: `domain/scene/{scene, instance, layout, setting_values, scene_book, global_settings}.rs`, `application/{scene_service, scene_resolver}.rs`, `infrastructure/{json_scene_repository, migrations, fs_asset_store}.rs`, fixture `tests/fixtures/app-data/v0.json`. Đủ 20 test plan yêu cầu, thêm test lưu lỗi thì không đổi gì, xóa cảnh dọn dữ liệu, hết origin chỉ hỏng instance đó. 141 test Rust xanh.

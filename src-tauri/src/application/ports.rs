@@ -11,6 +11,7 @@ use thiserror::Error;
 use crate::domain::catalog::manifest::{ManifestError, RawManifest};
 use crate::domain::catalog::plugin::Plugin;
 use crate::domain::catalog::plugin::PluginSource;
+use crate::domain::display::geometry::{OverlayGeometry, TaskbarGeometry};
 use crate::domain::events::DomainEvent;
 use crate::domain::scene::asset_ref::AssetRef;
 use crate::domain::scene::scene_book::SceneBook;
@@ -149,4 +150,19 @@ pub trait AssetUrls {
         r: &AssetRef,
         plugin: &PluginId,
     ) -> Result<String, AssetError>;
+}
+
+/// Đọc trạng thái hệ thống (Win32). Task 10 mở rộng thành `snapshot()`.
+pub trait SystemProbe: Send + Sync {
+    /// Taskbar của màn hình chính. `None` khi Explorer chưa sẵn sàng.
+    fn taskbar(&self) -> Option<TaskbarGeometry>;
+}
+
+/// Cửa sổ overlay. Chỉ nhận lệnh; mọi quyết định nằm ở domain.
+pub trait OverlaySurface: Send + Sync {
+    fn place(&self, g: &OverlayGeometry);
+    /// `true`: click đi xuyên xuống taskbar.
+    fn set_click_through(&self, on: bool);
+    fn reassert_topmost(&self);
+    fn show(&self, visible: bool);
 }

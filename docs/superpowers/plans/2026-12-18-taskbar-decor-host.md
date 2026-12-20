@@ -340,14 +340,15 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - Adapter `Win32SystemProbe::taskbar() -> Option<TaskbarGeometry>`, dùng `SHAppBarMessage(ABM_GETTASKBARPOS / ABM_GETSTATE)` và `GetDpiForWindow(Shell_TrayWnd)`. Task 10 mở rộng thành `snapshot()`.
   - `Win32OverlaySurface` cài port `OverlaySurface { place(&OverlayGeometry), set_click_through(bool), reassert_topmost(), show(bool) }`. Ex-style: `WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`. Đặt vị trí bằng `SetWindowPos(HWND_TOPMOST, …, SWP_NOACTIVATE)`.
 
-- [ ] **Step 1:** Viết các test sau:
+- _Code thật (2026-12-21):_ `TaskbarGeometry` có thêm `monitor: ScreenRect` (để kẹp mép trên). Port `SystemProbe { taskbar() }` và `OverlaySurface` khai báo trong `application/ports.rs`. Overlay bỏ `WS_EX_APPWINDOW` mà Tauri tự đặt. `lib.rs::place_overlay` đặt overlay một lần lúc khởi động; Task 8/10 thay bằng coordinator.
+- [x] **Step 1:** Viết các test sau:
   - `overlay_extends_upwards`: `{0,1035,1920,45}` với ratio 1.5 → `{0,967,1920,113}`
   - `overlay_clamped_to_screen_top`
   - `css_values_at_144_dpi`
   - `dpi_change_changes_css_geometry`
-- [ ] **Step 2:** Run `cargo test geometry` → FAIL. Implement. Run lại → PASS.
+- [x] **Step 2:** Run `cargo test geometry` → FAIL. Implement. Run lại → PASS.
 - [ ] **Step 3:** Kiểm tra thủ công: overlay có nền đỏ bán trong suốt (tạm thời) phủ đúng taskbar cộng phần tràn, và click xuống taskbar vẫn được.
-- [ ] **Step 4:** Commit `feat: display geometry and win32 overlay surface`.
+- [x] **Step 4:** Commit `feat: display geometry and win32 overlay surface`.
 
 ### Task 7: Overlay runtime (TS, theo class)
 
