@@ -347,7 +347,7 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `css_values_at_144_dpi`
   - `dpi_change_changes_css_geometry`
 - [x] **Step 2:** Run `cargo test geometry` → FAIL. Implement. Run lại → PASS.
-- [ ] **Step 3:** Kiểm tra thủ công: overlay có nền đỏ bán trong suốt (tạm thời) phủ đúng taskbar cộng phần tràn, và click xuống taskbar vẫn được.
+- [x] **Step 3:** Kiểm tra thủ công: overlay có nền đỏ bán trong suốt (tạm thời) phủ đúng taskbar cộng phần tràn, và click xuống taskbar vẫn được.
 - [x] **Step 4:** Commit `feat: display geometry and win32 overlay surface`.
 
 ### Task 7: Overlay runtime (TS, theo class)
@@ -448,6 +448,7 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 - Create: `domain/display/visibility_policy.rs`, `application/overlay_coordinator.rs`, `infrastructure/win32/win_events.rs`
 - Modify: `infrastructure/win32/system_probe.rs` (thêm `snapshot()`)
 - Test: mod tests trong domain; `overlay_coordinator.rs` (probe giả, surface giả, publisher giả)
+- Ghi chú từ review Task 6: (1) chuyển hẳn việc đặt và hiện overlay từ `lib.rs::place_overlay` sang coordinator; lần đầu `probe.taskbar()` trả `None` (Explorer chưa sẵn sàng khi autostart) thì phải thử lại, có test `places_overlay_on_first_refresh`; (2) gọi `OverlaySurface` ngoài mọi khóa: `SetWindowPos`/`ShowWindow` từ thread khác gửi message đồng bộ sang thread UI, giữ khóa thì có thể deadlock; cân nhắc `SWP_ASYNCWINDOWPOS` hoặc `run_on_main_thread`; (3) đặt lại vị trí sau `WM_DPICHANGED` khi overlay đổi sang màn có DPI khác, thêm mục QA.
 
 **Interfaces:**
 - Produces:

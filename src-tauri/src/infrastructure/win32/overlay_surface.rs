@@ -1,10 +1,11 @@
 //! Cửa sổ overlay: kiểu cửa sổ, vị trí, topmost, hiện/ẩn. Chỉ làm theo lệnh.
 
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{GetLastError, SetLastError, HWND, WIN32_ERROR};
 use windows::Win32::UI::WindowsAndMessaging::{
     GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE, HWND_TOPMOST,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE, SW_SHOWNOACTIVATE, WS_EX_APPWINDOW,
-    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE,
+    SW_SHOWNOACTIVATE, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WS_EX_TRANSPARENT,
 };
 
 use crate::application::ports::OverlaySurface;
@@ -17,6 +18,10 @@ pub struct Win32OverlaySurface {
 
 impl Win32OverlaySurface {
     /// `hwnd` lấy từ cửa sổ `overlay` của Tauri. Đặt luôn các ex-style cố định.
+    ///
+    /// Không gọi `SetLayeredWindowAttributes`: Tauri/WebView2 vẽ cửa sổ trong suốt qua
+    /// DirectComposition, và đã kiểm trên máy thật (QA M1 6.1) là overlay hiện đúng.
+    /// Đặt alpha cho cả cửa sổ có thể làm mất phần trong suốt từng điểm ảnh.
     pub fn new(hwnd: isize) -> Self {
         let s = Self { hwnd };
         s.update_ex_style(
@@ -32,13 +37,38 @@ impl Win32OverlaySurface {
     }
 
     fn update_ex_style(&self, add: isize, remove: isize) {
-        // SAFETY: `hwnd` là cửa sổ overlay của app, sống tới khi app thoát. Hai API chỉ
-        // đọc/ghi một trường style của cửa sổ.
+        // SAFETY: `hwnd` là cửa sổ overlay của app, sống tới khi app thoát. Các API chỉ
+        // đọc/ghi một trường style của cửa sổ rồi báo hệ thống đọc lại style đó.
         unsafe {
+            // 0 vừa là lỗi vừa là giá trị hợp lệ: xóa last error trước để phân biệt.
+            SetLastError(WIN32_ERROR(0));
             let cur = GetWindowLongPtrW(self.hwnd(), GWL_EXSTYLE);
+            if cur == 0 && GetLastError() != WIN32_ERROR(0) {
+                tracing::warn!(error = ?GetLastError(), "GetWindowLongPtrW overlay thất bại");
+                return;
+            }
             let next = (cur | add) & !remove;
-            if next != cur {
-                SetWindowLongPtrW(self.hwnd(), GWL_EXSTYLE, next);
+            if next == cur {
+                return;
+            }
+            SetLastError(WIN32_ERROR(0));
+            if SetWindowLongPtrW(self.hwnd(), GWL_EXSTYLE, next) == 0
+                && GetLastError() != WIN32_ERROR(0)
+            {
+                tracing::warn!(error = ?GetLastError(), "SetWindowLongPtrW overlay thất bại");
+                return;
+            }
+            // Một phần style được hệ thống cache (nút taskbar, layered): phải báo đổi.
+            if let Err(e) = SetWindowPos(
+                self.hwnd(),
+                None,
+                0,
+                0,
+                0,
+                0,
+                SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+            ) {
+                tracing::warn!(error = %e, "SetWindowPos(FRAMECHANGED) overlay thất bại");
             }
         }
     }

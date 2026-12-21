@@ -18,3 +18,5 @@ AI chỉ ghi vào đây, **không tự làm**. Nhat chọn mục nào để đư
 | 2026-12-21 | review Task 4 | Iframe plugin A tự điều hướng sang `tdpB.localhost` sẽ nhận init/settings của A | Task 7 đã xử lý phần sau lần `load` đầu (`load` lần hai → `fail("navigated")`). Còn điều hướng trước lần `load` đầu: Task 12, token trong `entryUrl` hoặc kiểm handshake `init` theo origin |
 | 2026-12-21 | review Task 4 | `Origin::parse`: IPv6 `[::1]` và port rỗng `h:` | Chưa ảnh hưởng (chỉ so `tdpN`) |
 | 2026-12-21 | review Task 7 | Kiểm 0 px hở giữa instance ratio 1 và taskbar trên màn DPR lẻ (1,25) | Kiểm khi QA M1 |
+| 2026-12-21 | review Task 6 | Taskbar ở cạnh trên/trái/phải: overlay hiện chỉ trùng taskbar, không tràn (có test). Bố trí và hướng tràn theo `uEdge` | Ngoài plan; cân nhắc sau M3 |
+| 2026-12-21 | review Task 6 | Reviewer đề xuất `SetLayeredWindowAttributes(255, LWA_ALPHA)` cho cửa sổ layered. Không làm: overlay đã hiện đúng trên máy thật, đặt alpha có thể làm mất trong suốt từng điểm ảnh của WebView2 | Xem lại nếu QA trên máy khác thấy overlay không hiện |

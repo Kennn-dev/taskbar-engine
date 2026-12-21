@@ -23,7 +23,11 @@
 - Cần Nhat: không (Task 6 vẫn chờ kiểm bằng mắt).
 - Session sau bắt đầu từ: Task 8.
 
-### 2026-12-21 · Task 6 — Domain Display và cửa sổ overlay · ⏸ chờ review
+### 2026-12-21 · Task 6 — Domain Display và cửa sổ overlay · ✅ xong (cập nhật)
+- Review: PASS_WITH_NOTES. Đã sửa: đổi ex-style xong gọi `SetWindowPos(SWP_FRAMECHANGED)` và log lỗi `Get/SetWindowLongPtrW`; DPI lấy bằng `GetDpiForMonitor` của đúng màn hình; test taskbar cạnh trên/dọc không tràn. Không làm `SetLayeredWindowAttributes` (lý do ở backlog). Ghi chú cho Task 10 đã vào plan (thử lại khi chưa có taskbar, gọi surface ngoài khóa, `WM_DPICHANGED`). Chạy lại trên máy Nhat: exstyle vẫn `0x80801B8`, overlay hiện, click vẫn xuyên xuống `Shell_TrayWnd`.
+- LẶP LẠI: chưa trùng; thêm 2 dòng vào "Lỗi thường gặp" của `win32-adapter`.
+
+### 2026-12-21 · Task 6 — (mục cũ) · ⏸ chờ review
 - Cập nhật 2026-12-21: Claude kiểm trên màn hình Nhat, đạt 6.1, 6.3, 6.4 (chi tiết ở docs/qa/M1.md). 6.2 bấm thật bỏ dở vì Nhat đang dùng chuột; đo tự động vẫn đạt.
 - Đã làm: `domain/display/geometry.rs` (ScreenRect, Dpi, TaskbarGeometry, OverlayLayout, 4 test), `infrastructure/win32/{system_probe, overlay_surface}.rs`, thêm crate `windows` 0.62 (có trong Tech Stack, cùng bản Tauri dùng). `lib.rs` đặt overlay lúc khởi động.
 - Đã đo tự động trên máy Nhat: overlay `(0,1000)–(1920,1080)` (taskbar 32 px + tràn 48 px), topmost, click tại taskbar đi xuyên xuống `Shell_TrayWnd`. Sửa: bỏ `WS_EX_APPWINDOW`.

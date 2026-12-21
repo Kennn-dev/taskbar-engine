@@ -5,7 +5,7 @@ use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromRect, MONITORINFO, MONITOR_DEFAULTTOPRIMARY,
 };
-use windows::Win32::UI::HiDpi::GetDpiForWindow;
+use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Shell::{
     SHAppBarMessage, ABM_GETSTATE, ABM_GETTASKBARPOS, ABS_AUTOHIDE, APPBARDATA,
 };
@@ -51,21 +51,23 @@ impl SystemProbe for Win32SystemProbe {
         // SAFETY: như trên; ABM_GETSTATE chỉ đọc `cbSize`.
         let state = unsafe { SHAppBarMessage(ABM_GETSTATE, &mut data) };
         let autohide = state & ABS_AUTOHIDE as usize != 0;
-        // SAFETY: `tray` là handle cửa sổ vừa tìm được; API chỉ đọc.
-        let dpi = unsafe { GetDpiForWindow(tray) };
-
         let mut info = MONITORINFO {
             cbSize: std::mem::size_of::<MONITORINFO>() as u32,
             ..Default::default()
         };
-        // SAFETY: `rect` và `info` là struct hợp lệ trên stack, `cbSize` đúng.
-        let monitor = unsafe {
-            let hmon = MonitorFromRect(&rect, MONITOR_DEFAULTTOPRIMARY);
-            GetMonitorInfoW(hmon, &mut info)
-        };
-        if !monitor.as_bool() {
+        // SAFETY: `rect` là struct hợp lệ trên stack; API chỉ đọc.
+        let hmon = unsafe { MonitorFromRect(&rect, MONITOR_DEFAULTTOPRIMARY) };
+        // SAFETY: `hmon` vừa lấy ở trên; `info` hợp lệ, `cbSize` đúng.
+        if !unsafe { GetMonitorInfoW(hmon, &mut info) }.as_bool() {
             tracing::warn!("GetMonitorInfoW thất bại");
             return None;
+        }
+        // DPI của chính màn hình chứa taskbar, không phụ thuộc DPI awareness của Explorer.
+        let (mut dpi, mut _dpi_y) = (0u32, 0u32);
+        // SAFETY: `hmon` hợp lệ; hai con trỏ trỏ tới biến trên stack.
+        if let Err(e) = unsafe { GetDpiForMonitor(hmon, MDT_EFFECTIVE_DPI, &mut dpi, &mut _dpi_y) }
+        {
+            tracing::warn!(error = %e, "GetDpiForMonitor thất bại, coi như 96 DPI");
         }
         Some(TaskbarGeometry {
             rect: to_rect(rect),

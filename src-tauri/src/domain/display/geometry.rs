@@ -140,6 +140,22 @@ mod tests {
     }
 
     #[test]
+    fn top_or_vertical_taskbar_gets_no_overflow() {
+        // Taskbar sát mép trên màn hình: không có chỗ tràn, overlay trùng taskbar.
+        let mut t = taskbar(ScreenRect::new(0, 0, 1920, 48), 96);
+        t.monitor = ScreenRect::new(0, 0, 1920, 1080);
+        let g = OverlayLayout::compute(&t, &global(3.0));
+        assert_eq!(g.screen, ScreenRect::new(0, 0, 1920, 48));
+        assert_eq!(g.taskbar_top_css, 0.0);
+        // Taskbar dọc bên trái: cũng không tràn (bố trí theo cạnh: backlog).
+        let mut v = taskbar(ScreenRect::new(0, 0, 48, 1080), 96);
+        v.monitor = ScreenRect::new(0, 0, 1920, 1080);
+        let g = OverlayLayout::compute(&v, &global(3.0));
+        assert_eq!(g.screen, ScreenRect::new(0, 0, 48, 1080));
+        assert_eq!(g.taskbar_top_css, 0.0);
+    }
+
+    #[test]
     fn css_values_at_144_dpi() {
         let t = taskbar(ScreenRect::new(0, 1008, 1920, 72), 144);
         let g = OverlayLayout::compute(&t, &global(1.0));

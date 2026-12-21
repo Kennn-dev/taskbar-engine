@@ -37,3 +37,5 @@ Code Win32 **khó test và dễ vỡ**, nên giữ nó **mỏng**: đọc dữ l
 | Gọi `SetWindowPos` liên tục mỗi frame | Chỉ gọi khi geometry đổi; `reassert_topmost` khi foreground đổi |
 | Hook tạo trên thread Tauri async | Thread riêng có message loop |
 | Bỏ qua `DWMWA_CLOAKED` | Cửa sổ bị cloak (UWP bị ẩn) không tính là chạm taskbar |
+| Đổi `GWL_EXSTYLE` mà không báo hệ thống (review Task 6) | Sau mỗi lần style thật sự đổi, gọi `SetWindowPos` với `SWP_FRAMECHANGED|NOMOVE|NOSIZE|NOZORDER|NOACTIVATE`; `SetLastError(0)` trước `Get/SetWindowLongPtrW` để phân biệt lỗi với giá trị 0 |
+| Gọi `SetWindowPos`/`ShowWindow` khi đang giữ khóa (review Task 6) | Gọi chéo thread gửi message đồng bộ sang thread UI: nhả khóa trước, hoặc `SWP_ASYNCWINDOWPOS` |
