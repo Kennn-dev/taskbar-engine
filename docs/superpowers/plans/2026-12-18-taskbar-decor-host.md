@@ -449,6 +449,12 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 - Create: `domain/display/visibility_policy.rs`, `application/overlay_coordinator.rs`, `infrastructure/win32/win_events.rs`
 - Modify: `infrastructure/win32/system_probe.rs` (thêm `snapshot()`)
 - Test: mod tests trong domain; `overlay_coordinator.rs` (probe giả, surface giả, publisher giả)
+- Ghi chú khi làm (2026-12-22), chữ ký thực tế:
+  - `SystemProbe::snapshot(&GlobalSettings) -> Option<SystemSnapshot>` (probe cần biết overlay rộng tới đâu để xét cửa sổ chạm; mặc định chỉ có taskbar). `None` khi Explorer chưa sẵn sàng thì coordinator bỏ qua, poll 500 ms thử lại.
+  - Domain thêm hàm thuần `is_touching(&WindowInfo, taskbar, overlay)`, `covers_monitor` (fullscreen theo hình học, vì F11 trình duyệt không luôn báo `QUNS_BUSY`), `autohide_taskbar_hidden`.
+  - Port mới `OverlayStatePublisher` (event `overlay-state`, bản thật là `TauriEventPublisher`). `GlobalSettingsSource` (bản thật `SceneService`).
+  - `OverlayCoordinator::handle(Signal { foreground, taskbar_recreated })`; `spawn()` chạy thread `overlay-coordinator` và trả `RefreshQueue`. Mọi nguồn (hook Win32, `GlobalChanged`) chỉ gửi tín hiệu vào hàng đợi, tín hiệu dồn được gộp; không ai gọi Win32 khi giữ khóa, thứ tự lời gọi `SetWindowPos`/`ShowWindow` được giữ.
+  - `lib.rs::place_overlay` bỏ; `AppState` có `overlay` và `overlay_queue` thay cho `probe`. Thêm feature `windows`: `Win32_Graphics_Dwm`, `Win32_System_Power`, `Win32_System_Threading`, `Win32_System_LibraryLoader`, `Win32_UI_Accessibility` (cùng crate, không thêm crate).
 - Ghi chú từ review M1: trong `lib.rs::setup`, `app.manage(state)` ngay sau `composition::build` (giữ `Arc` cho phần sau), để lệnh `get_resolved_scene` gọi sớm không lỗi vì chưa có state.
 - Ghi chú từ review Task 6: (1) chuyển hẳn việc đặt và hiện overlay từ `lib.rs::place_overlay` sang coordinator; lần đầu `probe.taskbar()` trả `None` (Explorer chưa sẵn sàng khi autostart) thì phải thử lại, có test `places_overlay_on_first_refresh`; (2) gọi `OverlaySurface` ngoài mọi khóa: `SetWindowPos`/`ShowWindow` từ thread khác gửi message đồng bộ sang thread UI, giữ khóa thì có thể deadlock; cân nhắc `SWP_ASYNCWINDOWPOS` hoặc `run_on_main_thread`; (3) đặt lại vị trí sau `WM_DPICHANGED` khi overlay đổi sang màn có DPI khác, thêm mục QA.
 
@@ -460,7 +466,7 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `win_events.rs`: hook `EVENT_SYSTEM_FOREGROUND` và `EVENT_OBJECT_LOCATIONCHANGE` (chỉ cửa sổ top-level, throttle 100 ms); hidden window nhận `TaskbarCreated`, `WM_DISPLAYCHANGE`, `WM_DPICHANGED`, `WM_POWERBROADCAST`; poll 500 ms cho `SHQueryUserNotificationState`. Mọi nguồn đều gọi `coordinator.refresh()`.
   - `window_touching`: có cửa sổ visible, không minimize, không cloaked, nằm trên màn hình chính, có `bottom >= taskbar.top - 2`, và giao với rect của overlay. Bỏ qua overlay, `Shell_TrayWnd` và desktop.
 
-- [ ] **Step 1:** Viết các test sau:
+- [x] **Step 1:** Viết các test sau:
   - policy:
     - `disabled_hides`
     - `fullscreen_hides_and_pauses`
@@ -476,9 +482,9 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
     - `taskbar_recreated_replaces_and_reasserts`: probe giả trả rect mới (thuộc Review Focus 1)
     - `dpi_change_republishes_geometry`
     - `global_change_triggers_refresh`
-- [ ] **Step 2:** Run `cargo test visibility overlay_coordinator` → FAIL. Implement. Run lại → PASS.
+- [x] **Step 2:** Run `cargo test visibility overlay_coordinator` → FAIL. Implement. Run lại → PASS.
 - [ ] **Step 3:** Kiểm tra thủ công: YouTube toàn màn hình; phóng to và thu nhỏ VS Code; taskbar tự ẩn; `taskkill /f /im explorer.exe` rồi `start explorer`; đổi scale 100% → 150%. Ở mỗi trường hợp, plugin debug phải nhận đúng `pause` / `resize` / clip.
-- [ ] **Step 4:** Commit `feat: visibility policy and overlay coordinator`.
+- [x] **Step 4:** Commit `feat: visibility policy and overlay coordinator`.
 
 ### Task 11: Watchdog và lỗi instance
 

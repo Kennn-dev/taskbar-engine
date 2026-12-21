@@ -1,11 +1,19 @@
 # Progress — sổ bàn giao giữa các session AI
 
 ## Trạng thái hiện tại
-- **Mốc:** M1 ⏸ chờ Nhat QA (docs/qa/M1.md) rồi merge PR · **Task kế tiếp:** Task 10 (M2) sau khi M1 merge · **Nhánh:** `m1`
-- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. QA M1 (docs/qa/M1.md): 6.2 bấm thật nút Start/khay; 9.1–9.3 nhìn bằng mắt và chọn ảnh qua hộp thoại thật.
+- **Mốc:** M2 ⏳ (M1 đã merge, PR #2) · **Task kế tiếp:** Task 10 chờ `/review` và QA tay, rồi Task 11 · **Nhánh:** `m2`
+- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–10.7 (phóng to, toàn màn hình, taskbar tự ẩn, khởi động lại Explorer, đổi scale, rút sạc).
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
+
+### 2026-12-22 · Task 10 — VisibilityPolicy, OverlayCoordinator, watcher Win32 · ⏸ chờ review và QA tay
+- Đã làm: `domain/display/visibility_policy.rs` (`decide`, `is_touching`, `covers_monitor`, `autohide_taskbar_hidden`; 15 test). `application/overlay_coordinator.rs` (làm mới trên thread riêng qua `RefreshQueue`, gọi Win32 ngoài khóa; 9 test). `win32/system_probe.rs::snapshot` (fullscreen, pin, taskbar ẩn, cửa sổ chạm). `win32/win_events.rs` (hook foreground + locationchange gộp 100 ms, cửa sổ ẩn nhận TaskbarCreated/DPI/display/setting/power, poll 500 ms). `GlobalChanged` → làm mới overlay. `app.manage(state)` ngay sau `build` (ghi chú review M1). Tổng 183 test Rust, 53 test TS.
+- Chạy thật trên máy Nhat: coordinator đặt overlay `(0,1000) 1920×80`, thread `win32-events` chạy; Brave phóng to bị nhận là cửa sổ chạm nên phần tràn bị cắt (đúng). Host 0,16% một nhân, RAM 42 MB.
+- Quyết định: chữ ký lệch plan, đã ghi vào plan Task 10.
+- Review: (chờ)
+- Cần Nhat: docs/qa/M2.md 10.1–10.7 (thao tác làm gián đoạn màn hình nên để Nhat tự làm).
+- Session sau bắt đầu từ: kết quả `/review` Task 10, rồi Task 11.
 
 ### 2026-12-21 · /milestone M1 — review toàn nhánh · ✅ xong, chờ Nhat QA
 - Review vòng 1: **FAIL**, 1 cao + 3 trung bình + 8 thấp.

@@ -8,12 +8,15 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
+use super::overlay_state::OverlayState;
 use crate::domain::catalog::manifest::{ManifestError, RawManifest};
 use crate::domain::catalog::plugin::Plugin;
 use crate::domain::catalog::plugin::PluginSource;
 use crate::domain::display::geometry::{OverlayGeometry, TaskbarGeometry};
+use crate::domain::display::visibility_policy::SystemSnapshot;
 use crate::domain::events::DomainEvent;
 use crate::domain::scene::asset_ref::AssetRef;
+use crate::domain::scene::global_settings::GlobalSettings;
 use crate::domain::scene::scene_book::SceneBook;
 use crate::domain::shared::ids::{AssetPath, InstanceId, PluginId};
 
@@ -166,6 +169,23 @@ pub trait AssetUrls {
 pub trait SystemProbe: Send + Sync {
     /// Taskbar của màn hình chính. `None` khi Explorer chưa sẵn sàng.
     fn taskbar(&self) -> Option<TaskbarGeometry>;
+
+    /// Taskbar và trạng thái quanh nó (fullscreen, pin, cửa sổ chạm overlay).
+    /// `global` cho biết overlay rộng tới đâu (để xét cửa sổ chạm). Mặc định: chỉ taskbar.
+    fn snapshot(&self, _global: &GlobalSettings) -> Option<SystemSnapshot> {
+        self.taskbar().map(|taskbar| SystemSnapshot {
+            taskbar,
+            fullscreen: false,
+            taskbar_hidden: false,
+            on_battery: false,
+            window_touching: false,
+        })
+    }
+}
+
+/// Báo trạng thái overlay cho trang overlay (event `overlay-state`).
+pub trait OverlayStatePublisher: Send + Sync {
+    fn overlay_state(&self, s: &OverlayState);
 }
 
 /// Tên các font family có trên máy (cho tùy chỉnh `font`).

@@ -7,7 +7,8 @@ use std::sync::{Arc, Weak};
 
 use crate::application::catalog_service::{CatalogDeps, CatalogService};
 use crate::application::errors::AppError;
-use crate::application::ports::{Clock, EventPublisher, FontCatalog, SystemProbe};
+use crate::application::overlay_coordinator::{OverlayCoordinator, RefreshQueue};
+use crate::application::ports::{Clock, EventPublisher, FontCatalog, OverlaySurface, SystemProbe};
 use crate::application::scene_resolver::ResolvedScene;
 use crate::application::scene_service::{SceneDeps, SceneService};
 use crate::domain::catalog::capabilities::KnownCapabilities;
@@ -32,6 +33,7 @@ pub struct Adapters {
     pub sink: Arc<dyn EventSink>,
     pub clock: Arc<dyn Clock>,
     pub probe: Arc<dyn SystemProbe>,
+    pub surface: Arc<dyn OverlaySurface>,
     pub fonts: Arc<dyn FontCatalog>,
 }
 
@@ -43,6 +45,7 @@ impl Adapters {
         sink: Arc<dyn EventSink>,
         clock: Arc<dyn Clock>,
         probe: Arc<dyn SystemProbe>,
+        surface: Arc<dyn OverlaySurface>,
         fonts: Arc<dyn FontCatalog>,
     ) -> io::Result<Self> {
         std::fs::create_dir_all(data)?;
@@ -58,6 +61,7 @@ impl Adapters {
             sink,
             clock,
             probe,
+            surface,
             fonts,
         })
     }
@@ -89,16 +93,25 @@ pub fn build(a: Adapters) -> AppState {
         scenes: Arc::downgrade(&scenes),
         assets: a.assets,
     })));
+    let overlay = Arc::new(OverlayCoordinator::new(
+        a.probe,
+        a.surface,
+        publisher.clone(),
+        scenes.clone(),
+    ));
+    let overlay_queue = overlay.clone().spawn();
     publisher.connect(Arc::new(Feed {
         catalog: Arc::downgrade(&catalog),
         scenes: Arc::downgrade(&scenes),
         protocol: Arc::downgrade(&protocol),
+        overlay: overlay_queue.clone(),
     }));
     AppState {
         catalog,
         scenes,
         protocol,
-        probe: a.probe,
+        overlay,
+        overlay_queue,
         fonts: a.fonts,
     }
 }
@@ -150,6 +163,7 @@ struct Feed {
     catalog: Weak<CatalogService>,
     scenes: Weak<SceneService>,
     protocol: Weak<PluginProtocol>,
+    overlay: RefreshQueue,
 }
 
 impl SceneFeed for Feed {
@@ -168,6 +182,10 @@ impl SceneFeed for Feed {
                 tracing::warn!(error = ?e, "không đối chiếu được cảnh sau khi catalog đổi");
             }
         }
+    }
+    fn global_changed(&self) {
+        // Chỉ gửi tín hiệu: thread coordinator gọi Win32, người gọi không bị chặn.
+        self.overlay.refresh();
     }
 }
 
@@ -211,6 +229,19 @@ mod tests {
         }
     }
 
+    #[derive(Default)]
+    struct Surface(Mutex<Vec<String>>);
+    impl crate::application::ports::OverlaySurface for Surface {
+        fn place(&self, _g: &crate::domain::display::geometry::OverlayGeometry) {
+            self.0.lock().unwrap().push("place".into());
+        }
+        fn set_click_through(&self, _on: bool) {}
+        fn reassert_topmost(&self) {}
+        fn show(&self, v: bool) {
+            self.0.lock().unwrap().push(format!("show {v}"));
+        }
+    }
+
     struct NoFonts;
     impl crate::application::ports::FontCatalog for NoFonts {
         fn families(&self) -> Vec<String> {
@@ -229,10 +260,51 @@ mod tests {
                 sink,
                 Arc::new(Clock0),
                 Arc::new(Probe),
+                Arc::new(Surface::default()),
                 Arc::new(NoFonts),
             )
             .unwrap(),
         )
+    }
+
+    /// Chờ tới khi sink có đủ `n` event `overlay-state` (thread coordinator chạy riêng).
+    fn wait_overlay_states(sink: &Sink, n: usize) -> Vec<Value> {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            let got: Vec<Value> = sink
+                .0
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(k, _)| k == "overlay-state")
+                .map(|(_, v)| v.clone())
+                .collect();
+            if got.len() >= n || std::time::Instant::now() > deadline {
+                return got;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn global_change_refreshes_overlay_through_queue() {
+        let tmp = TempDir::new("composition-overlay");
+        let sink = Arc::new(Sink::default());
+        let state = build_in(&tmp, sink.clone());
+        state.overlay_queue.refresh();
+        let first = wait_overlay_states(&sink, 1);
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0]["visible"], true);
+
+        let g = crate::domain::scene::global_settings::GlobalSettings {
+            enabled: false,
+            ..state.scenes.global()
+        };
+        state.scenes.update_global(g).unwrap();
+        let all = wait_overlay_states(&sink, 2);
+        assert_eq!(all.len(), 2, "đổi cài đặt chung phải làm mới overlay");
+        assert_eq!(all[1]["visible"], false);
+        assert!(!state.overlay_state().visible);
     }
 
     #[test]

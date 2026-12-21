@@ -2,6 +2,7 @@
 
 pub mod catalog_service;
 pub mod errors;
+pub mod overlay_coordinator;
 pub mod overlay_state;
 pub mod ports;
 pub mod scene_resolver;
