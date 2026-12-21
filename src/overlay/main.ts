@@ -1,4 +1,5 @@
-// Overlay: nơi chạy các iframe plugin. Task 8 thêm lấy scene/state ban đầu bằng lệnh.
+// Overlay: nơi chạy các iframe plugin. Lấy cảnh và trạng thái ban đầu bằng lệnh,
+// sau đó cập nhật theo event `scene-changed` / `overlay-state`.
 import type { OverlayState, ResolvedScene } from "../shared/bindings";
 import { IframeChannel } from "./adapters/IframeChannel";
 import { TauriHostBridge } from "./adapters/TauriHostBridge";
@@ -31,5 +32,13 @@ if (stage) {
     state = s;
     render();
   });
+  // Nghe trước rồi mới hỏi, để không lỡ event nào ở giữa. Event tới sau thì mới hơn.
+  void Promise.all([bridge.initialScene(), bridge.initialOverlayState()])
+    .then(([s, o]) => {
+      scene ??= s;
+      state ??= o;
+      render();
+    })
+    .catch((e) => console.error("[overlay] không lấy được cảnh ban đầu", e));
   stage.setAttribute("data-state", OVERLAY_READY);
 }

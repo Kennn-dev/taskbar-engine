@@ -1,11 +1,19 @@
 # Progress — sổ bàn giao giữa các session AI
 
 ## Trạng thái hiện tại
-- **Mốc:** M1 ⏳ · **Task kế tiếp:** Task 8 — Composition root, plugin debug · Task 6 chờ kiểm bằng mắt · **Nhánh:** `m1`
-- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. Task 6: cần kiểm bằng mắt overlay đỏ phủ taskbar và click xuống taskbar vẫn được (docs/qa/M1.md).
+- **Mốc:** M1 ⏳ · **Task kế tiếp:** Task 9 — Cài đặt tối giản · Task 6 chờ kiểm bằng mắt · **Nhánh:** `m1`
+- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. Task 6: 6.2 còn bấm thật nút Start/khay khi rảnh (docs/qa/M1.md).
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
+
+### 2026-12-21 · Task 8 — Composition root, plugin debug · ✅ xong
+- Đã làm: `src/composition.rs` (dựng adapter → service → `AppState`, `dev_bootstrap`), `presentation/app_state.rs`, lệnh `get_resolved_scene`/`get_overlay_state`, `infrastructure/{tauri_event_publisher, system_clock}.rs`, `lib.rs` manage `Arc<PluginProtocol>` và `AppState`. Overlay lấy cảnh ban đầu bằng lệnh rồi nghe event. Plugin `plugins-dev/debug` (postMessage thô, 5 tín hiệu, 9 loại setting, `fetch("data.json")`, ô kéo được gửi `hitRegions`). 4 test composition; tổng 150 test Rust, 36 test TS.
+- Chạy thật trên máy Nhat (đọc qua CDP của WebView2): iframe `sandbox="allow-scripts"`, plugin nhận `init` hợp lệ (instanceId, locale vi, geometry 1920×48, taskbarTop 16, đủ 5 tín hiệu, đủ 9 setting, ảnh `http://tdp0.localhost/p/dot.png`), `fetch` ok, storage trả lỗi đúng như dự kiến tới Task 12. Chụp màn hình: chữ debug vẽ đè lên taskbar, click vẫn xuống `Shell_TrayWnd`.
+- Quyết định: `catalog.rs` dời sang Task 9; ghi vào plan cùng các chữ ký mới.
+- Review: không cần — rủi ro thấp.
+- Cần Nhat: không.
+- Session sau bắt đầu từ: Task 9.
 
 ### 2026-12-21 · Task 7 — Overlay runtime (TS, theo class) · ✅ xong
 - Đã làm: `shared/protocol.ts`, `overlay/domain/{ports, geometry, InstanceRuntime, RuntimeManager, testkit}.ts`, `overlay/MessageRouter.ts`, `overlay/adapters/{IframeChannel, TauriHostBridge}.ts`, `overlay/main.ts` nghe `scene-changed`/`overlay-state`. Rust: `application/overlay_state.rs`; `ResolvedScene`, `OverlayState` đã có trong `bindings.ts`. 36 test TS, 146 test Rust xanh.
@@ -15,7 +23,8 @@
 - Cần Nhat: không (Task 6 vẫn chờ kiểm bằng mắt).
 - Session sau bắt đầu từ: Task 8.
 
-### 2026-12-21 · Task 6 — Domain Display và cửa sổ overlay · ⏸ chờ kiểm bằng mắt
+### 2026-12-21 · Task 6 — Domain Display và cửa sổ overlay · ⏸ chờ review
+- Cập nhật 2026-12-21: Claude kiểm trên màn hình Nhat, đạt 6.1, 6.3, 6.4 (chi tiết ở docs/qa/M1.md). 6.2 bấm thật bỏ dở vì Nhat đang dùng chuột; đo tự động vẫn đạt.
 - Đã làm: `domain/display/geometry.rs` (ScreenRect, Dpi, TaskbarGeometry, OverlayLayout, 4 test), `infrastructure/win32/{system_probe, overlay_surface}.rs`, thêm crate `windows` 0.62 (có trong Tech Stack, cùng bản Tauri dùng). `lib.rs` đặt overlay lúc khởi động.
 - Đã đo tự động trên máy Nhat: overlay `(0,1000)–(1920,1080)` (taskbar 32 px + tràn 48 px), topmost, click tại taskbar đi xuyên xuống `Shell_TrayWnd`. Sửa: bỏ `WS_EX_APPWINDOW`.
 - Review: chưa chạy (task rủi ro cao). Chạy sau khi kiểm bằng mắt xong.

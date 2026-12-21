@@ -24,6 +24,7 @@ pub struct Dpi(u32);
 
 impl Dpi {
     pub const BASE: u32 = 96;
+    pub const DEFAULT: Dpi = Dpi(Self::BASE);
 
     /// DPI 0 (API lỗi) coi như 96.
     pub fn new(v: u32) -> Self {

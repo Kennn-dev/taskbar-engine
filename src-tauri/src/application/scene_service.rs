@@ -58,6 +58,19 @@ impl SceneService {
         self.lock().clone()
     }
 
+    /// Plugin sở hữu instance (ở bất kỳ cảnh nào). Dùng cho protocol `/u/`.
+    pub fn instance_owner(&self, id: &InstanceId) -> Option<PluginId> {
+        let book = self.lock();
+        book.scenes()
+            .iter()
+            .find_map(|s| s.instance(id))
+            .map(|i| i.plugin_id().clone())
+    }
+
+    pub fn global(&self) -> GlobalSettings {
+        *self.lock().global()
+    }
+
     /// Khóa → sửa bản sao → lưu → thay → nhả khóa → publish.
     fn mutate<T>(
         &self,

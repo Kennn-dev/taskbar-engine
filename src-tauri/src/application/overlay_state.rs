@@ -3,7 +3,11 @@
 
 use serde::Serialize;
 
-use crate::domain::display::geometry::OverlayGeometry;
+use crate::application::ports::SystemProbe;
+use crate::domain::display::geometry::{
+    Dpi, OverlayGeometry, OverlayLayout, ScreenRect, TaskbarGeometry,
+};
+use crate::domain::scene::global_settings::{GlobalSettings, OverflowMode};
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, specta::Type)]
 pub struct OverlaySize {
@@ -44,6 +48,31 @@ impl OverlayState {
             dpr: g.dpr,
         }
     }
+}
+
+/// Taskbar giả định khi không đọc được taskbar thật (1080p, cao 48 px, 96 DPI),
+/// để overlay vẫn dựng được thay vì trắng.
+const FALLBACK_TASKBAR: TaskbarGeometry = TaskbarGeometry {
+    rect: ScreenRect::new(0, 1032, 1920, 48),
+    monitor: ScreenRect::new(0, 0, 1920, 1080),
+    dpi: Dpi::DEFAULT,
+    autohide: false,
+};
+
+/// Trạng thái overlay lúc này theo taskbar và cài đặt chung. Task 10
+/// (`OverlayCoordinator`) thêm `paused` theo fullscreen/pin và quyết định tràn ở `Auto`.
+pub fn current(probe: &dyn SystemProbe, global: &GlobalSettings) -> OverlayState {
+    let taskbar = probe.taskbar().unwrap_or_else(|| {
+        tracing::warn!("không đọc được taskbar, dùng kích thước giả định");
+        FALLBACK_TASKBAR
+    });
+    let g = OverlayLayout::compute(&taskbar, global);
+    OverlayState::new(
+        &g,
+        global.enabled,
+        false,
+        global.overflow_mode != OverflowMode::Never,
+    )
 }
 
 #[cfg(test)]

@@ -3,6 +3,7 @@
 //! ← presentation (command). Xem docs/architecture.md.
 
 pub mod application;
+pub mod composition;
 pub mod domain;
 pub mod infrastructure;
 pub mod presentation;
@@ -13,6 +14,8 @@ use tauri::Manager;
 
 use crate::infrastructure::log_sink;
 use crate::infrastructure::plugin_protocol::{scheme_names, PluginProtocol, ProtocolResponse};
+use crate::infrastructure::system_clock::SystemClock;
+use crate::infrastructure::tauri_event_publisher::{EventSink, TauriSink};
 use crate::presentation::commands;
 
 pub fn run() {
@@ -45,7 +48,7 @@ pub fn run() {
                         headers: vec![("Cache-Control".into(), "no-store".into())],
                         body: Vec::new(),
                     }),
-                    // Task 8 mới dựng `PluginProtocol`; trước đó trả 503.
+                    // `PluginProtocol` được `manage` trong setup; trước đó trả 503.
                     None => ProtocolResponse {
                         status: 503,
                         headers: vec![("Cache-Control".into(), "no-store".into())],
@@ -64,8 +67,30 @@ pub fn run() {
             let guard = log_sink::init(&log_dir)?;
             // Giữ guard sống tới khi app thoát, để log trong hàng đợi được ghi nốt.
             app.manage(guard);
+
+            let data_dir = app.path().app_data_dir()?;
+            let sink: Arc<dyn EventSink> = Arc::new(TauriSink(app.handle().clone()));
+            let adapters = composition::Adapters::on_disk(
+                &data_dir,
+                sink.clone(),
+                Arc::new(SystemClock),
+                probe(),
+            )?;
+            let state = composition::build(adapters);
+            // Handler `tdpN` tra đúng kiểu `Arc<PluginProtocol>`; sai kiểu thì trả 503 mãi.
+            app.manage(state.protocol.clone());
+            #[cfg(debug_assertions)]
+            if let Err(e) = composition::dev_bootstrap(&state, &composition::debug_plugin_dir()) {
+                tracing::warn!(error = ?e, "không nạp được plugin gỡ lỗi");
+            }
             #[cfg(windows)]
-            place_overlay(app);
+            place_overlay(app, &state);
+            // Overlay cũng tự gọi `get_resolved_scene` lúc khởi động, phòng khi chưa kịp nghe.
+            match serde_json::to_value(state.resolved_scene()) {
+                Ok(v) => sink.emit("scene-changed", v),
+                Err(e) => tracing::error!(error = %e, "không serialize được cảnh"),
+            }
+            app.manage(state);
             tracing::info!(
                 version = env!("CARGO_PKG_VERSION"),
                 log_dir = %log_dir.display(),
@@ -90,15 +115,30 @@ fn to_http(r: ProtocolResponse) -> tauri::http::Response<Vec<u8>> {
     })
 }
 
-/// Đặt overlay phủ taskbar lúc khởi động (Task 6). Task 8/10 chuyển việc này cho
-/// coordinator (đặt lại khi taskbar, DPI hay cài đặt đổi).
+fn probe() -> Arc<dyn crate::application::ports::SystemProbe> {
+    #[cfg(windows)]
+    {
+        Arc::new(crate::infrastructure::win32::system_probe::Win32SystemProbe)
+    }
+    #[cfg(not(windows))]
+    {
+        struct NoTaskbar;
+        impl crate::application::ports::SystemProbe for NoTaskbar {
+            fn taskbar(&self) -> Option<crate::domain::display::geometry::TaskbarGeometry> {
+                None
+            }
+        }
+        Arc::new(NoTaskbar)
+    }
+}
+
+/// Đặt overlay phủ taskbar lúc khởi động. Task 10 chuyển việc này cho coordinator
+/// (đặt lại khi taskbar, DPI hay cài đặt đổi).
 #[cfg(windows)]
-fn place_overlay(app: &tauri::App) {
-    use crate::application::ports::{OverlaySurface, SystemProbe};
+fn place_overlay(app: &tauri::App, state: &presentation::app_state::AppState) {
+    use crate::application::ports::OverlaySurface;
     use crate::domain::display::geometry::OverlayLayout;
-    use crate::domain::scene::global_settings::GlobalSettings;
     use crate::infrastructure::win32::overlay_surface::Win32OverlaySurface;
-    use crate::infrastructure::win32::system_probe::Win32SystemProbe;
 
     let Some(window) = app.get_webview_window("overlay") else {
         tracing::warn!("không có cửa sổ overlay");
@@ -111,13 +151,14 @@ fn place_overlay(app: &tauri::App) {
             return;
         }
     };
-    let Some(taskbar) = Win32SystemProbe.taskbar() else {
+    let Some(taskbar) = state.probe.taskbar() else {
         return;
     };
-    let geometry = OverlayLayout::compute(&taskbar, &GlobalSettings::default());
+    let global = state.scenes.global();
+    let geometry = OverlayLayout::compute(&taskbar, &global);
     let surface = Win32OverlaySurface::new(hwnd);
     surface.set_click_through(true);
     surface.place(&geometry);
-    surface.show(true);
+    surface.show(global.enabled);
     tracing::info!(?taskbar, ?geometry, "đã đặt overlay");
 }

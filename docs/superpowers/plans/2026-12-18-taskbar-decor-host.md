@@ -402,17 +402,18 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 ### Task 8: Composition root, plugin debug, nối toàn bộ đường đi
 
 **Files:**
-- Create: `plugins-dev/debug/{manifest.json, index.html, debug.js}`, `infrastructure/{tauri_event_publisher.rs, system_clock.rs}`, `presentation/commands/{overlay.rs, catalog.rs}` (bước đầu)
+- Create: `plugins-dev/debug/{manifest.json, index.html, debug.js, data.json, dot.png}`, `infrastructure/{tauri_event_publisher.rs, system_clock.rs}`, `presentation/commands/overlay.rs`, `presentation/app_state.rs` (`AppState { catalog, scenes, protocol, probe }`, `resolved_scene()`, `overlay_state()`; pool origin lấy qua `protocol.pool()`), `src/composition.rs` (`Adapters::on_disk(data, sink, clock, probe)`, `build(Adapters) -> AppState`, `dev_bootstrap(&AppState, dir)`, cài `ProtocolLookup` và `SceneFeed`). `presentation/commands/catalog.rs` dời sang Task 9 (lệnh catalog đầu tiên ở đó).
+- Ghi chú: `TauriEventPublisher` đổi `SceneChanged`/`GlobalChanged` → `scene-changed` (payload `ResolvedScene`), `CatalogChanged` → `catalog-changed` rồi gọi `SceneService::on_catalog_changed`. Nguồn dữ liệu nối sau qua `connect(Arc<dyn SceneFeed>)` (giữ `Weak`, không vòng `Arc`). Thêm `SceneService::{instance_owner, global}`, `overlay_state::current(probe, global)` (taskbar giả định khi không đọc được), `Dpi::DEFAULT`. Dữ liệu app: `plugins/`, `staging/`, `instances/<id>/files`, `app-data.json`.
 - Modify: `lib.rs`: `app.manage(Arc<PluginProtocol>)` **đúng kiểu này** (sai kiểu thì handler `tdpN` âm thầm trả 503 mãi); cài `ProtocolLookup`; thêm test ở mức `ResolvedScene`: hết slot thì instance đó bị `mark_failed(OriginPoolExhausted)`, các instance khác vẫn chạy. Tạo adapter → service; quản lý `AppState { catalog: Arc<CatalogService>, scenes: Arc<SceneService>, origins: Arc<Mutex<OriginPool>>, … }` (pool dùng chung giữa protocol handler và lệnh; Task 11 thêm `PluginProcessControl`, bản giả trong test); khi khởi động thì đặt overlay theo `OverlayLayout` và phát `scene-changed`; ở debug build thì tự `register_dev_folder("plugins-dev/debug")`
 
 **Interfaces:**
 - Produces (plugin debug thêm một `fetch("data.json")` để kiểm spec mục 7): các command `get_resolved_scene() -> ResolvedScene` và `get_overlay_state() -> OverlayState` (overlay gọi khi khởi động, sau đó nghe event)
 
-- [ ] **Step 1:** Viết plugin debug, chỉ dùng `postMessage` thô. Manifest khai báo đủ 5 tín hiệu, `interactive: true`, `allowed: ["full","region"]`, và **mỗi loại tùy chỉnh một setting** (đủ 9 loại). Plugin hiện lên màn hình: `instanceId`, geometry, `init.signals`, mọi giá trị setting (ảnh thì vẽ ra luôn), và gói gần nhất của từng tín hiệu. Nhận `ping` thì trả `pong`, nhận `pause` thì hiện "PAUSED". Plugin có thêm một ô vuông kéo được và gọi `hitRegions` (dùng ở Task 14).
-- [ ] **Step 2:** Viết test Rust `composition_builds_with_fakes`: dựng `AppState` với toàn bộ adapter giả, rồi `get_resolved_scene` trả về instance debug với `entryUrl` đúng.
-- [ ] **Step 3:** Run `cargo test composition` → FAIL. Implement. Run lại → PASS.
-- [ ] **Step 4:** Kiểm tra thủ công: chữ debug hiện trên taskbar với `init` hợp lệ, và taskbar vẫn click được.
-- [ ] **Step 5:** Commit `feat: composition root and debug plugin`.
+- [x] **Step 1:** Viết plugin debug, chỉ dùng `postMessage` thô. Manifest khai báo đủ 5 tín hiệu, `interactive: true`, `allowed: ["full","region"]`, và **mỗi loại tùy chỉnh một setting** (đủ 9 loại). Plugin hiện lên màn hình: `instanceId`, geometry, `init.signals`, mọi giá trị setting (ảnh thì vẽ ra luôn), và gói gần nhất của từng tín hiệu. Nhận `ping` thì trả `pong`, nhận `pause` thì hiện "PAUSED". Plugin có thêm một ô vuông kéo được và gọi `hitRegions` (dùng ở Task 14).
+- [x] **Step 2:** Viết test Rust `composition_builds_with_fakes`: dựng `AppState` với toàn bộ adapter giả, rồi `get_resolved_scene` trả về instance debug với `entryUrl` đúng.
+- [x] **Step 3:** Run `cargo test composition` → FAIL. Implement. Run lại → PASS.
+- [x] **Step 4:** Kiểm tra thủ công: chữ debug hiện trên taskbar với `init` hợp lệ, và taskbar vẫn click được.
+- [x] **Step 5:** Commit `feat: composition root and debug plugin`.
 
 ### Task 9: Cửa sổ cài đặt tối giản và form tự sinh (→ M1)
 
