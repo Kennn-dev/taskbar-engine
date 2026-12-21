@@ -82,6 +82,57 @@ pub fn covers_monitor(win: &ScreenRect, monitor: &ScreenRect) -> bool {
         && win.y + win.h >= monitor.y + monitor.h
 }
 
+/// Trạng thái thông báo của shell (`SHQueryUserNotificationState`), đã rút gọn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotificationState {
+    Normal,
+    /// App toàn màn hình (video, trình chiếu PowerPoint…).
+    Busy,
+    /// Game Direct3D toàn màn hình độc quyền.
+    D3dFullscreen,
+    /// Người dùng bật chế độ trình chiếu: áp cho mọi màn hình.
+    Presentation,
+}
+
+/// Cửa sổ foreground, đủ để xét toàn màn hình.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ForegroundInfo {
+    /// Khung nhìn thấy, pixel vật lý.
+    pub rect: ScreenRect,
+    /// Màn hình chứa cửa sổ (rcMonitor).
+    pub monitor: ScreenRect,
+    /// Đang phóng to (`IsZoomed`).
+    pub zoomed: bool,
+    pub cloaked: bool,
+    /// Shell (Alt-Tab, Task View, desktop, taskbar) hoặc của chính app.
+    pub ignored: bool,
+}
+
+/// `true` nếu overlay trên màn `monitor` phải nhường cho app toàn màn hình.
+/// - Chế độ trình chiếu: luôn đúng.
+/// - Busy / D3D: chỉ khi foreground nằm trên màn có taskbar (game ở màn phụ thì thôi).
+/// - Còn lại: foreground phủ kín màn và **không** đang phóng to. Khi taskbar tự ẩn,
+///   cửa sổ phóng to bình thường cũng phủ kín màn; nó không phải toàn màn hình.
+pub fn is_fullscreen(
+    quns: NotificationState,
+    fg: Option<&ForegroundInfo>,
+    monitor: &ScreenRect,
+) -> bool {
+    if quns == NotificationState::Presentation {
+        return true;
+    }
+    let Some(fg) = fg else {
+        return false;
+    };
+    if fg.ignored || fg.cloaked || fg.monitor != *monitor {
+        return false;
+    }
+    match quns {
+        NotificationState::Busy | NotificationState::D3dFullscreen => true,
+        _ => !fg.zoomed && covers_monitor(&fg.rect, monitor),
+    }
+}
+
 /// `true` nếu taskbar tự ẩn đang ẩn: cửa sổ taskbar gần như đã trượt khỏi màn hình
 /// (Windows để lại dải 2 px ở mép dưới).
 pub fn autohide_taskbar_hidden(tray_window: &ScreenRect, monitor: &ScreenRect) -> bool {
@@ -336,5 +387,83 @@ mod tests {
             &TASKBAR,
             &OVERLAY
         ));
+    }
+
+    const MON: ScreenRect = ScreenRect {
+        x: 0,
+        y: 0,
+        w: 1920,
+        h: 1080,
+    };
+
+    fn fg(rect: ScreenRect) -> ForegroundInfo {
+        ForegroundInfo {
+            rect,
+            monitor: MON,
+            zoomed: false,
+            cloaked: false,
+            ignored: false,
+        }
+    }
+
+    #[test]
+    fn maximized_under_autohide_is_not_fullscreen() {
+        // Taskbar tự ẩn: work area = cả màn hình, cửa sổ phóng to phủ kín màn.
+        let f = ForegroundInfo {
+            zoomed: true,
+            ..fg(MON)
+        };
+        assert!(!is_fullscreen(NotificationState::Normal, Some(&f), &MON));
+    }
+
+    #[test]
+    fn borderless_window_covering_monitor_is_fullscreen() {
+        assert!(is_fullscreen(
+            NotificationState::Normal,
+            Some(&fg(MON)),
+            &MON
+        ));
+        let smaller = fg(ScreenRect::new(0, 0, 1920, 1000));
+        assert!(!is_fullscreen(
+            NotificationState::Normal,
+            Some(&smaller),
+            &MON
+        ));
+    }
+
+    #[test]
+    fn busy_or_d3d_counts_only_on_taskbar_monitor() {
+        let other = ForegroundInfo {
+            monitor: ScreenRect::new(1920, 0, 1920, 1080),
+            ..fg(ScreenRect::new(1920, 0, 1920, 1080))
+        };
+        for q in [NotificationState::Busy, NotificationState::D3dFullscreen] {
+            assert!(!is_fullscreen(q, Some(&other), &MON), "{q:?} ở màn khác");
+            let here = fg(ScreenRect::new(100, 100, 800, 600));
+            assert!(is_fullscreen(q, Some(&here), &MON), "{q:?} ở màn taskbar");
+        }
+    }
+
+    #[test]
+    fn presentation_mode_is_always_fullscreen() {
+        assert!(is_fullscreen(NotificationState::Presentation, None, &MON));
+    }
+
+    #[test]
+    fn shell_or_cloaked_foreground_is_not_fullscreen() {
+        // Alt-Tab / Task View phủ kín màn hình nhưng là shell.
+        let shell = ForegroundInfo {
+            ignored: true,
+            ..fg(MON)
+        };
+        let cloaked = ForegroundInfo {
+            cloaked: true,
+            ..fg(MON)
+        };
+        for f in [shell, cloaked] {
+            assert!(!is_fullscreen(NotificationState::Busy, Some(&f), &MON));
+            assert!(!is_fullscreen(NotificationState::Normal, Some(&f), &MON));
+        }
+        assert!(!is_fullscreen(NotificationState::Normal, None, &MON));
     }
 }

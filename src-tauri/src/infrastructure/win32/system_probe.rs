@@ -7,7 +7,8 @@ use windows::Win32::Graphics::Dwm::{
     DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS,
 };
 use windows::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, MonitorFromRect, MONITORINFO, MONITOR_DEFAULTTOPRIMARY,
+    GetMonitorInfoW, MonitorFromRect, MonitorFromWindow, HMONITOR, MONITORINFO,
+    MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY,
 };
 use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows::Win32::System::Threading::GetCurrentProcessId;
@@ -18,23 +19,27 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, FindWindowW, GetClassNameW, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect,
-    GetWindowThreadProcessId, IsIconic, IsWindowVisible, GWL_EXSTYLE, WS_EX_TOOLWINDOW,
+    GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, GWL_EXSTYLE, WS_EX_TOOLWINDOW,
 };
 
 use crate::application::ports::SystemProbe;
 use crate::domain::display::geometry::{Dpi, OverlayLayout, ScreenRect, TaskbarGeometry};
 use crate::domain::display::visibility_policy::{
-    autohide_taskbar_hidden, covers_monitor, is_touching, SystemSnapshot, WindowInfo,
+    autohide_taskbar_hidden, is_fullscreen, is_touching, ForegroundInfo, NotificationState,
+    SystemSnapshot, WindowInfo,
 };
 use crate::domain::scene::global_settings::GlobalSettings;
 
 /// Lớp cửa sổ của shell: không bao giờ tính là app đang chạm hay toàn màn hình.
-const SHELL_CLASSES: [&str; 5] = [
+const SHELL_CLASSES: [&str; 7] = [
     "Shell_TrayWnd",
     "Shell_SecondaryTrayWnd",
     "Progman",
     "WorkerW",
     "Windows.UI.Core.CoreWindow",
+    // Alt-Tab, Task View (Windows 11) phủ kín màn hình và thành foreground.
+    "XamlExplorerHostIslandWindow",
+    "ForegroundStaging",
 ];
 
 #[derive(Default)]
@@ -50,7 +55,8 @@ impl Win32SystemProbe {
         match unsafe { FindWindowW(w!("Shell_TrayWnd"), None) } {
             Ok(h) if !h.is_invalid() => Some(h),
             _ => {
-                tracing::warn!("không tìm thấy Shell_TrayWnd");
+                // Nằm trên đường poll 500 ms: coordinator log một lần khi mất taskbar.
+                tracing::debug!("không tìm thấy Shell_TrayWnd");
                 None
             }
         }
@@ -163,26 +169,51 @@ fn any_window_touching(taskbar: ScreenRect, overlay: ScreenRect) -> bool {
     scan.found
 }
 
-fn fullscreen(monitor: &ScreenRect) -> bool {
+fn monitor_rect(hmon: HMONITOR) -> Option<ScreenRect> {
+    let mut info = MONITORINFO {
+        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: `info` hợp lệ, `cbSize` đúng; `hmon` sai thì API trả FALSE.
+    unsafe { GetMonitorInfoW(hmon, &mut info) }
+        .as_bool()
+        .then(|| to_rect(info.rcMonitor))
+}
+
+fn notification_state() -> NotificationState {
     // SAFETY: không có tham số; trả Result.
     match unsafe { SHQueryUserNotificationState() } {
-        Ok(s)
-            if s == QUNS_BUSY
-                || s == QUNS_RUNNING_D3D_FULL_SCREEN
-                || s == QUNS_PRESENTATION_MODE =>
-        {
-            return true
+        Ok(s) if s == QUNS_PRESENTATION_MODE => NotificationState::Presentation,
+        Ok(s) if s == QUNS_RUNNING_D3D_FULL_SCREEN => NotificationState::D3dFullscreen,
+        Ok(s) if s == QUNS_BUSY => NotificationState::Busy,
+        Ok(_) => NotificationState::Normal,
+        Err(e) => {
+            tracing::debug!(error = %e, "SHQueryUserNotificationState lỗi");
+            NotificationState::Normal
         }
-        Ok(_) => {}
-        Err(e) => tracing::debug!(error = %e, "SHQueryUserNotificationState lỗi"),
     }
-    // Trình duyệt F11 / video toàn màn hình không phải lúc nào cũng báo QUNS_BUSY.
+}
+
+fn foreground_info() -> Option<ForegroundInfo> {
     // SAFETY: không có tham số.
     let fg = unsafe { GetForegroundWindow() };
-    if fg.is_invalid() || is_shell(fg) || own_process(fg) {
-        return false;
+    if fg.is_invalid() {
+        return None;
     }
-    visible_frame(fg).is_some_and(|r| covers_monitor(&r, monitor))
+    // SAFETY: chỉ đọc; handle đã đóng thì trả monitor gần nhất / FALSE.
+    let (hmon, zoomed) = unsafe {
+        (
+            MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST),
+            IsZoomed(fg).as_bool(),
+        )
+    };
+    Some(ForegroundInfo {
+        rect: visible_frame(fg)?,
+        monitor: monitor_rect(hmon)?,
+        zoomed,
+        cloaked: cloaked(fg),
+        ignored: is_shell(fg) || own_process(fg),
+    })
 }
 
 fn on_battery() -> bool {
@@ -205,7 +236,11 @@ impl SystemProbe for Win32SystemProbe {
         let overlay = OverlayLayout::compute(&taskbar, global).screen;
         Some(SystemSnapshot {
             taskbar,
-            fullscreen: fullscreen(&taskbar.monitor),
+            fullscreen: is_fullscreen(
+                notification_state(),
+                foreground_info().as_ref(),
+                &taskbar.monitor,
+            ),
             taskbar_hidden,
             on_battery: on_battery(),
             window_touching: any_window_touching(taskbar.rect, overlay),
@@ -221,7 +256,7 @@ impl SystemProbe for Win32SystemProbe {
         };
         // SAFETY: `data` là APPBARDATA hợp lệ, `cbSize` đúng, sống suốt lời gọi.
         if unsafe { SHAppBarMessage(ABM_GETTASKBARPOS, &mut data) } == 0 {
-            tracing::warn!("ABM_GETTASKBARPOS thất bại");
+            tracing::debug!("ABM_GETTASKBARPOS thất bại");
             return None;
         }
         let rect = data.rc;

@@ -39,3 +39,7 @@ Code Win32 **khó test và dễ vỡ**, nên giữ nó **mỏng**: đọc dữ l
 | Bỏ qua `DWMWA_CLOAKED` | Cửa sổ bị cloak (UWP bị ẩn) không tính là chạm taskbar |
 | Đổi `GWL_EXSTYLE` mà không báo hệ thống (review Task 6) | Sau mỗi lần style thật sự đổi, gọi `SetWindowPos` với `SWP_FRAMECHANGED|NOMOVE|NOSIZE|NOZORDER|NOACTIVATE`; `SetLastError(0)` trước `Get/SetWindowLongPtrW` để phân biệt lỗi với giá trị 0 |
 | Gọi `SetWindowPos`/`ShowWindow` khi đang giữ khóa (review Task 6) | Gọi chéo thread gửi message đồng bộ sang thread UI: nhả khóa trước, hoặc `SWP_ASYNCWINDOWPOS` |
+| Logic quyết định nằm trong adapter nên không test được (review Task 6: `place_overlay`; review Task 10: điều kiện fullscreen, lọc QUNS) | Adapter chỉ đọc dữ liệu thô (`ForegroundInfo`, `NotificationState`); điều kiện là hàm thuần trong `domain/display/visibility_policy.rs`, có test |
+| "Fullscreen = phủ kín màn hình" (review Task 10) | Taskbar tự ẩn thì cửa sổ phóng to cũng phủ kín: loại `IsZoomed`. QUNS busy/D3D áp cho mọi màn: chỉ tính khi foreground ở màn có taskbar. Bỏ qua shell (Alt-Tab `XamlExplorerHostIslandWindow`) và cửa sổ cloak |
+| Tín hiệu một lần (TaskbarCreated, đổi DPI) bị bỏ khi probe trả `None` (review Task 10) | Coordinator giữ cờ `pending` tới lần làm mới thành công; đổi DPI thì `force_place` sau khi Tauri tự đặt cỡ |
+| `while GetMessageW(..).as_bool()` (review Task 10) | `GetMessageW` trả -1 khi lỗi, `as_bool()` coi là true và quay vòng 100% CPU: so `0`/`-1` rồi thoát |

@@ -2,9 +2,9 @@
 
 use windows::Win32::Foundation::{GetLastError, SetLastError, HWND, WIN32_ERROR};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE, HWND_TOPMOST,
-    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE,
-    SW_SHOWNOACTIVATE, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, ShowWindowAsync, GWL_EXSTYLE, HWND_TOPMOST,
+    SWP_ASYNCWINDOWPOS, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+    SW_HIDE, SW_SHOWNOACTIVATE, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
     WS_EX_TRANSPARENT,
 };
 
@@ -78,6 +78,8 @@ impl OverlaySurface for Win32OverlaySurface {
     fn place(&self, g: &OverlayGeometry) {
         let r = g.screen;
         // SAFETY: xem `update_ex_style`. Không kích hoạt cửa sổ (SWP_NOACTIVATE).
+        // Gọi từ thread coordinator: ASYNC để không chờ main thread của Tauri; yêu cầu
+        // xếp vào hàng message của cửa sổ, nên thứ tự với `show` vẫn giữ.
         let res = unsafe {
             SetWindowPos(
                 self.hwnd(),
@@ -86,7 +88,7 @@ impl OverlaySurface for Win32OverlaySurface {
                 r.y,
                 r.w,
                 r.h,
-                SWP_NOACTIVATE,
+                SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,
             )
         };
         if let Err(e) = res {
@@ -113,7 +115,7 @@ impl OverlaySurface for Win32OverlaySurface {
                 0,
                 0,
                 0,
-                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
+                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_ASYNCWINDOWPOS,
             )
         };
         if let Err(e) = res {
@@ -123,7 +125,9 @@ impl OverlaySurface for Win32OverlaySurface {
 
     fn show(&self, visible: bool) {
         let cmd = if visible { SW_SHOWNOACTIVATE } else { SW_HIDE };
-        // SAFETY: xem `update_ex_style`. Giá trị trả về là trạng thái cũ, không phải lỗi.
-        let _ = unsafe { ShowWindow(self.hwnd(), cmd) };
+        // SAFETY: xem `update_ex_style`. Bản Async không chờ thread sở hữu cửa sổ.
+        if !unsafe { ShowWindowAsync(self.hwnd(), cmd) }.as_bool() {
+            tracing::warn!(visible, "ShowWindowAsync overlay thất bại");
+        }
     }
 }

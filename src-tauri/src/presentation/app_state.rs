@@ -16,6 +16,7 @@ pub struct AppState {
     /// Cũng được `manage` riêng (`Arc<PluginProtocol>`) cho handler `tdpN`.
     /// Pool origin dùng chung lấy qua `protocol.pool()`.
     pub protocol: Arc<PluginProtocol>,
+    /// Chỉ đọc `state()`. Làm mới luôn qua `overlay_queue`, không gọi Win32 từ lệnh.
     pub overlay: Arc<OverlayCoordinator>,
     /// Gửi tín hiệu làm mới overlay (chạy trên thread `overlay-coordinator`).
     pub overlay_queue: RefreshQueue,

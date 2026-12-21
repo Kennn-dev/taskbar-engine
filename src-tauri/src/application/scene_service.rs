@@ -308,6 +308,12 @@ fn scene_with<'a>(b: &'a mut SceneBook, id: &InstanceId) -> Result<&'a mut Scene
     b.scene_mut(&sid).ok_or(SceneError::InstanceNotFound)
 }
 
+impl super::ports::GlobalSettingsSource for SceneService {
+    fn global(&self) -> GlobalSettings {
+        SceneService::global(self)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

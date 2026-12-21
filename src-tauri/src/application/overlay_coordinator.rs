@@ -9,47 +9,47 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use super::overlay_state::{self, OverlayState};
-use super::ports::{OverlayStatePublisher, OverlaySurface, SystemProbe};
+use super::ports::{GlobalSettingsSource, OverlayStatePublisher, OverlaySurface, SystemProbe};
 use crate::domain::display::geometry::{OverlayGeometry, OverlayLayout};
 use crate::domain::display::visibility_policy::VisibilityPolicy;
+#[cfg(test)]
 use crate::domain::scene::global_settings::GlobalSettings;
-
-/// Nơi lấy cài đặt chung (`SceneService` trong app thật).
-pub trait GlobalSettingsSource: Send + Sync {
-    fn global(&self) -> GlobalSettings;
-}
-
-impl GlobalSettingsSource for super::scene_service::SceneService {
-    fn global(&self) -> GlobalSettings {
-        super::scene_service::SceneService::global(self)
-    }
-}
 
 /// Lý do cần làm mới. Nhiều tín hiệu tới dồn thì gộp lại một lần làm mới.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Signal {
     /// Cửa sổ foreground đổi: đặt lại topmost.
     pub foreground: bool,
-    /// Taskbar được tạo lại (Explorer khởi động lại): đặt lại vị trí dù rect không đổi.
+    /// Taskbar được tạo lại (Explorer khởi động lại): đặt lại vị trí và topmost dù
+    /// rect không đổi.
     pub taskbar_recreated: bool,
+    /// Đặt lại vị trí dù rect không đổi (sau đổi DPI/màn hình, Tauri tự đổi cỡ cửa sổ).
+    pub force_place: bool,
 }
 
 impl Signal {
     pub const REFRESH: Signal = Signal {
         foreground: false,
         taskbar_recreated: false,
+        force_place: false,
     };
 
     fn merge(self, o: Signal) -> Signal {
         Signal {
             foreground: self.foreground || o.foreground,
             taskbar_recreated: self.taskbar_recreated || o.taskbar_recreated,
+            force_place: self.force_place || o.force_place,
         }
     }
 }
 
 #[derive(Default)]
 struct Last {
+    /// Tín hiệu một lần (taskbar tạo lại, đặt lại) tới lúc chưa đọc được taskbar:
+    /// giữ tới lần làm mới thành công.
+    pending: Signal,
+    /// Đang không đọc được taskbar (chỉ log một lần mỗi lần mất).
+    missing: bool,
     geometry: Option<OverlayGeometry>,
     shown: Option<bool>,
     state: Option<OverlayState>,
@@ -79,22 +79,9 @@ impl OverlayCoordinator {
         }
     }
 
-    pub fn refresh(&self) {
+    #[cfg(test)]
+    fn refresh(&self) {
         self.handle(Signal::REFRESH);
-    }
-
-    pub fn on_foreground_changed(&self) {
-        self.handle(Signal {
-            foreground: true,
-            ..Signal::REFRESH
-        });
-    }
-
-    pub fn on_taskbar_recreated(&self) {
-        self.handle(Signal {
-            taskbar_recreated: true,
-            ..Signal::REFRESH
-        });
     }
 
     /// Trạng thái gần nhất (cho lệnh `get_overlay_state`). Chưa làm mới lần nào thì
@@ -108,12 +95,26 @@ impl OverlayCoordinator {
         last.unwrap_or_else(|| overlay_state::current(&*self.probe, &self.settings.global()))
     }
 
-    /// Làm mới theo một tín hiệu. Gọi Win32 (probe, surface) ngoài khóa.
-    pub fn handle(&self, sig: Signal) {
+    /// Làm mới theo một tín hiệu. Gọi Win32 (probe, surface) ngoài khóa. Chỉ thread
+    /// `overlay-coordinator` gọi (qua `RefreshQueue`), để giữ thứ tự lời gọi Win32.
+    fn handle(&self, sig: Signal) {
+        let sig = {
+            let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
+            std::mem::take(&mut last.pending).merge(sig)
+        };
         let global = self.settings.global();
         let Some(snap) = self.probe.snapshot(&global) else {
-            // Explorer chưa sẵn sàng: giữ nguyên, tín hiệu sau (poll 500 ms) thử lại.
-            tracing::debug!("chưa đọc được taskbar, chờ lần làm mới sau");
+            // Explorer chưa sẵn sàng: giữ tín hiệu, poll 500 ms thử lại.
+            let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
+            last.pending = Signal {
+                foreground: false,
+                ..sig
+            };
+            if !last.missing {
+                last.missing = true;
+                drop(last);
+                tracing::warn!("không đọc được taskbar, chờ Explorer");
+            }
             return;
         };
         let geometry = OverlayLayout::compute(&snap.taskbar, &global);
@@ -122,7 +123,8 @@ impl OverlayCoordinator {
 
         let (place, show, publish) = {
             let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
-            let place = sig.taskbar_recreated || last.geometry != Some(geometry);
+            last.missing = false;
+            let place = sig.taskbar_recreated || sig.force_place || last.geometry != Some(geometry);
             let show = last.shown != Some(d.visible);
             let publish = last.state != Some(state);
             last.geometry = Some(geometry);
@@ -181,6 +183,21 @@ impl RefreshQueue {
 
     pub fn refresh(&self) {
         self.send(Signal::REFRESH);
+    }
+
+    /// Gửi tín hiệu sau `delay` (vd. chờ Tauri xử lý xong `WM_DPICHANGED` của chính nó).
+    pub fn send_after(&self, s: Signal, delay: std::time::Duration) {
+        let q = self.clone();
+        let spawned = std::thread::Builder::new()
+            .name("overlay-delay".into())
+            .spawn(move || {
+                std::thread::sleep(delay);
+                q.send(s);
+            });
+        if let Err(e) = spawned {
+            tracing::warn!(error = %e, "không hẹn giờ được, làm mới ngay");
+            self.send(s);
+        }
     }
 }
 
@@ -338,12 +355,18 @@ mod tests {
         published(&f);
         // Explorer khởi động lại với taskbar cao hơn.
         *f.probe.0.lock().unwrap() = Some(snap(taskbar(1020, 96)));
-        f.c.on_taskbar_recreated();
+        f.c.handle(Signal {
+            taskbar_recreated: true,
+            ..Signal::REFRESH
+        });
         let g = OverlayLayout::compute(&taskbar(1020, 96), &GlobalSettings::default());
         assert_eq!(calls(&f), vec![Call::Place(g), Call::Topmost]);
         assert_eq!(published(&f).len(), 1);
         // Tạo lại mà rect y nguyên: vẫn đặt lại và đưa lên trên cùng.
-        f.c.on_taskbar_recreated();
+        f.c.handle(Signal {
+            taskbar_recreated: true,
+            ..Signal::REFRESH
+        });
         assert_eq!(calls(&f), vec![Call::Place(g), Call::Topmost]);
         assert!(published(&f).is_empty());
     }
@@ -353,7 +376,10 @@ mod tests {
         let f = fx(Some(snap(taskbar(1032, 96))));
         f.c.refresh();
         calls(&f);
-        f.c.on_foreground_changed();
+        f.c.handle(Signal {
+            foreground: true,
+            ..Signal::REFRESH
+        });
         assert_eq!(calls(&f), vec![Call::Topmost]);
     }
 
@@ -415,5 +441,37 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         assert_eq!(publisher.0.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn taskbar_recreated_survives_probe_not_ready() {
+        // TaskbarCreated tới khi Explorer chưa trả vị trí: cờ phải giữ tới lần sau.
+        let f = fx(Some(snap(taskbar(1032, 96))));
+        f.c.handle(Signal::REFRESH);
+        calls(&f);
+        *f.probe.0.lock().unwrap() = None;
+        f.c.handle(Signal {
+            taskbar_recreated: true,
+            ..Signal::REFRESH
+        });
+        assert!(calls(&f).is_empty());
+        *f.probe.0.lock().unwrap() = Some(snap(taskbar(1032, 96)));
+        f.c.handle(Signal::REFRESH);
+        let c = calls(&f);
+        assert!(c.contains(&Call::Topmost), "{c:?}");
+        assert!(matches!(c.first(), Some(Call::Place(_))), "{c:?}");
+    }
+
+    #[test]
+    fn force_place_places_even_when_geometry_unchanged() {
+        // Sau WM_DPICHANGED, Tauri tự đổi kích thước overlay: phải đặt lại dù rect như cũ.
+        let f = fx(Some(snap(taskbar(1032, 96))));
+        f.c.handle(Signal::REFRESH);
+        calls(&f);
+        f.c.handle(Signal {
+            force_place: true,
+            ..Signal::REFRESH
+        });
+        assert!(matches!(calls(&f)[..], [Call::Place(_)]));
     }
 }

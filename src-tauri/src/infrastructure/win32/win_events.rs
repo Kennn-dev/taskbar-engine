@@ -26,6 +26,9 @@ use crate::application::overlay_coordinator::{RefreshQueue, Signal};
 
 const TIMER_THROTTLE: usize = 1;
 const TIMER_POLL: usize = 2;
+/// Đổi DPI / màn hình: Tauri tự `SetWindowPos` overlay theo rect nó đề xuất, nên đặt
+/// lại vị trí sau khi việc đó xong.
+const FORCE_PLACE_DELAY: std::time::Duration = std::time::Duration::from_millis(300);
 const THROTTLE_MS: u32 = 100;
 const POLL_MS: u32 = 500;
 
@@ -118,8 +121,16 @@ fn run(queue: RefreshQueue) {
     tracing::info!("win32-events đã chạy");
 
     let mut msg = MSG::default();
-    // SAFETY: vòng lặp message chuẩn trên thread sở hữu cửa sổ và hook.
-    while unsafe { GetMessageW(&mut msg, None, 0, 0) }.as_bool() {
+    loop {
+        // SAFETY: vòng lặp message chuẩn trên thread sở hữu cửa sổ và hook.
+        match unsafe { GetMessageW(&mut msg, None, 0, 0) }.0 {
+            0 => break,
+            -1 => {
+                tracing::warn!("GetMessageW lỗi, dừng win32-events");
+                break;
+            }
+            _ => {}
+        }
         // SAFETY: `msg` vừa được GetMessageW điền.
         unsafe {
             let _ = TranslateMessage(&msg);
@@ -233,10 +244,16 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
                 ..Signal::REFRESH
             });
             handled = true;
-        } else if matches!(
-            msg,
-            WM_DISPLAYCHANGE | WM_DPICHANGED | WM_SETTINGCHANGE | WM_POWERBROADCAST
-        ) {
+        } else if matches!(msg, WM_DISPLAYCHANGE | WM_DPICHANGED) {
+            st.queue.refresh();
+            st.queue.send_after(
+                Signal {
+                    force_place: true,
+                    ..Signal::REFRESH
+                },
+                FORCE_PLACE_DELAY,
+            );
+        } else if matches!(msg, WM_SETTINGCHANGE | WM_POWERBROADCAST) {
             st.queue.refresh();
         }
     });

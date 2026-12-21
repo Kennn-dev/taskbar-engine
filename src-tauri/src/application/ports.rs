@@ -202,3 +202,8 @@ pub trait OverlaySurface: Send + Sync {
     fn reassert_topmost(&self);
     fn show(&self, visible: bool);
 }
+
+/// Nơi lấy cài đặt chung (`SceneService` trong app thật).
+pub trait GlobalSettingsSource: Send + Sync {
+    fn global(&self) -> GlobalSettings;
+}
