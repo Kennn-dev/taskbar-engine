@@ -158,6 +158,12 @@ pub trait SystemProbe: Send + Sync {
     fn taskbar(&self) -> Option<TaskbarGeometry>;
 }
 
+/// Tên các font family có trên máy (cho tùy chỉnh `font`).
+pub trait FontCatalog: Send + Sync {
+    /// Đã loại trùng và sắp xếp; bỏ font dọc (`@...`).
+    fn families(&self) -> Vec<String>;
+}
+
 /// Cửa sổ overlay. Chỉ nhận lệnh; mọi quyết định nằm ở domain.
 pub trait OverlaySurface: Send + Sync {
     fn place(&self, g: &OverlayGeometry);

@@ -418,8 +418,9 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 ### Task 9: Cửa sổ cài đặt tối giản và form tự sinh (→ M1)
 
 **Files:**
-- Create: `src/settings/{main.tsx, App.tsx, i18n.ts, api/client.ts}`, `src/settings/form/{SettingsForm.tsx, controlRegistry.ts}`, `src/settings/features/scenes/{ScenesTab.tsx, InstanceEditor.tsx, useScenes.ts}`, `presentation/commands/scenes.rs`
-- Test: `SettingsForm.test.tsx`, `ScenesTab.test.tsx`
+- Create: `src/settings/{main.tsx, App.tsx, i18n.ts, api/client.ts}`, `src/settings/form/{SettingsForm.tsx, controlRegistry.tsx}`, `src/settings/features/scenes/{ScenesTab.tsx, InstanceEditor.tsx, useScenes.ts}`, `presentation/commands/{scenes.rs, catalog.rs}`, `application/settings_dto.rs`, `infrastructure/win32/fonts.rs`, `capabilities/settings.json`
+- Test: `SettingsForm.test.tsx`, `ScenesTab.test.tsx`, `api/client.test.ts`
+- Ghi chú khi làm (2026-12-21): `controlRegistry` là `.tsx` vì chứa JSX. DTO cho UI nằm ở `application/settings_dto.rs` (`SceneBookDto`, `PluginDto`, `SettingDefDto` với `kind` gắn thẻ `type`, `ValuesPatch`). Port mới `FontCatalog` (adapter `Win32Fonts`). `ScenesApi` trong `client.ts` là interface để test thay bản giả; `pickAndSetImage` mở hộp thoại của `tauri-plugin-dialog`, quyền `dialog:allow-open` chỉ cấp cho cửa sổ settings. Tray tới Task 19 mới có, nên bản debug mở sẵn cửa sổ cài đặt lúc khởi động.
 
 **Interfaces:**
 - Produces:
@@ -428,7 +429,7 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - Command (bước đầu): `get_scene_book`, `add_instance`, `remove_instance`, `set_instance_enabled`, `update_instance_values`, `set_instance_image`, `list_plugins`, `list_system_fonts` (dùng `EnumFontFamiliesExW` trong `infrastructure/win32/fonts.rs`, đã loại trùng)
   - `ScenesTab` (tối giản): danh sách instance của cảnh đang dùng, nút thêm từ plugin đã cài, bật/tắt, xóa, chọn để sửa bằng `SettingsForm`. Mọi thay đổi áp dụng ngay.
 
-- [ ] **Step 1:** Viết các test sau:
+- [x] **Step 1:** Viết các test sau:
   - `renders_control_per_type_from_registry`
   - `unsupported_setting_shows_notice_keeps_default`
   - `range_respects_step`
@@ -438,9 +439,9 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `image_calls_onPickImage`
   - `error_code_translated`
   - `add_remove_toggle_instance_calls_api`
-- [ ] **Step 2:** Run `npm test -- settings` → FAIL. Implement. Run lại → PASS.
-- [ ] **Step 3:** Kiểm tra thủ công: thêm hoặc bớt instance debug và đổi setting thì taskbar cập nhật ngay; chọn ảnh thì plugin debug vẽ ra được.
-- [ ] **Step 4:** Commit `feat(settings): minimal scenes tab and generated form`. **Dừng ở đây để Nhat QA M1.**
+- [x] **Step 2:** Run `npm test -- settings` → FAIL. Implement. Run lại → PASS.
+- [x] **Step 3:** Kiểm tra thủ công: thêm hoặc bớt instance debug và đổi setting thì taskbar cập nhật ngay; chọn ảnh thì plugin debug vẽ ra được.
+- [x] **Step 4:** Commit `feat(settings): minimal scenes tab and generated form`. **Dừng ở đây để Nhat QA M1.**
 
 ### Task 10: VisibilityPolicy, OverlayCoordinator, watcher Win32
 

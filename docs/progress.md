@@ -1,11 +1,19 @@
 # Progress — sổ bàn giao giữa các session AI
 
 ## Trạng thái hiện tại
-- **Mốc:** M1 ⏳ · **Task kế tiếp:** Task 9 — Cài đặt tối giản · Task 6 chờ kiểm bằng mắt · **Nhánh:** `m1`
-- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. Task 6: 6.2 còn bấm thật nút Start/khay khi rảnh (docs/qa/M1.md).
+- **Mốc:** M1 ⏳ · **Task kế tiếp:** `/milestone M1` (Task 2–9 xong) · **Nhánh:** `m1`
+- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. QA M1 (docs/qa/M1.md): 6.2 bấm thật nút Start/khay; 9.1–9.3 nhìn bằng mắt và chọn ảnh qua hộp thoại thật.
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
+
+### 2026-12-21 · Task 9 — Cài đặt tối giản, form tự sinh · ✅ xong
+- Đã làm: React 18 cho cửa sổ cài đặt: `api/client.ts` (`UiError`, `ScenesApi`), `i18n.ts`, `form/{SettingsForm, controlRegistry}` (9 loại + "chưa hỗ trợ"), `features/scenes/{ScenesTab, InstanceEditor, useScenes}`. Rust: DTO `application/settings_dto.rs`, 8 lệnh (`commands/{scenes,catalog}.rs`), port `FontCatalog` + `win32/fonts.rs`, `tauri-plugin-dialog` (quyền chỉ cho cửa sổ settings). Tổng 154 test Rust, 46 test TS.
+- Chạy thật qua CDP: thêm instance debug → overlay có lớp mới; đổi nhãn/chế độ → plugin nhận ngay; đặt ảnh → URL `/u/<instance>/…`; tắt → lớp biến mất; gỡ → thư mục instance bị xóa.
+- Quyết định: bản debug mở sẵn cửa sổ cài đặt vì tray tới Task 19 (ghi trong plan).
+- Review: không cần — rủi ro thấp.
+- Cần Nhat: QA M1 mục 9.1–9.3 bằng mắt.
+- Session sau bắt đầu từ: `/milestone M1`.
 
 ### 2026-12-21 · Task 8 — Composition root, plugin debug · ✅ xong
 - Đã làm: `src/composition.rs` (dựng adapter → service → `AppState`, `dev_bootstrap`), `presentation/app_state.rs`, lệnh `get_resolved_scene`/`get_overlay_state`, `infrastructure/{tauri_event_publisher, system_clock}.rs`, `lib.rs` manage `Arc<PluginProtocol>` và `AppState`. Overlay lấy cảnh ban đầu bằng lệnh rồi nghe event. Plugin `plugins-dev/debug` (postMessage thô, 5 tín hiệu, 9 loại setting, `fetch("data.json")`, ô kéo được gửi `hitRegions`). 4 test composition; tổng 150 test Rust, 36 test TS.

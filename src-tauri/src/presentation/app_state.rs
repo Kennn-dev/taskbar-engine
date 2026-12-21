@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use crate::application::catalog_service::CatalogService;
 use crate::application::overlay_state::{self, OverlayState};
-use crate::application::ports::SystemProbe;
+use crate::application::ports::{FontCatalog, SystemProbe};
 use crate::application::scene_resolver::ResolvedScene;
 use crate::application::scene_service::SceneService;
 use crate::infrastructure::plugin_protocol::PluginProtocol;
@@ -16,6 +16,7 @@ pub struct AppState {
     /// Pool origin dùng chung lấy qua `protocol.pool()`.
     pub protocol: Arc<PluginProtocol>,
     pub probe: Arc<dyn SystemProbe>,
+    pub fonts: Arc<dyn FontCatalog>,
 }
 
 impl AppState {

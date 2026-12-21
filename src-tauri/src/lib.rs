@@ -60,7 +60,8 @@ pub fn run() {
         });
     }
 
-    app.invoke_handler(builder.invoke_handler())
+    app.plugin(tauri_plugin_dialog::init())
+        .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             builder.mount_events(app)?;
             let log_dir = app.path().app_log_dir()?;
@@ -75,6 +76,7 @@ pub fn run() {
                 sink.clone(),
                 Arc::new(SystemClock),
                 probe(),
+                fonts(),
             )?;
             let state = composition::build(adapters);
             // Handler `tdpN` tra đúng kiểu `Arc<PluginProtocol>`; sai kiểu thì trả 503 mãi.
@@ -82,6 +84,13 @@ pub fn run() {
             #[cfg(debug_assertions)]
             if let Err(e) = composition::dev_bootstrap(&state, &composition::debug_plugin_dir()) {
                 tracing::warn!(error = ?e, "không nạp được plugin gỡ lỗi");
+            }
+            // Tray tới Task 19 mới có; bản debug mở sẵn cửa sổ cài đặt để QA M1.
+            #[cfg(debug_assertions)]
+            if let Some(w) = app.get_webview_window("settings") {
+                if let Err(e) = w.show() {
+                    tracing::warn!(error = ?e, "không mở được cửa sổ cài đặt");
+                }
             }
             #[cfg(windows)]
             place_overlay(app, &state);
@@ -129,6 +138,23 @@ fn probe() -> Arc<dyn crate::application::ports::SystemProbe> {
             }
         }
         Arc::new(NoTaskbar)
+    }
+}
+
+fn fonts() -> Arc<dyn crate::application::ports::FontCatalog> {
+    #[cfg(windows)]
+    {
+        Arc::new(crate::infrastructure::win32::fonts::Win32Fonts)
+    }
+    #[cfg(not(windows))]
+    {
+        struct NoFonts;
+        impl crate::application::ports::FontCatalog for NoFonts {
+            fn families(&self) -> Vec<String> {
+                Vec::new()
+            }
+        }
+        Arc::new(NoFonts)
     }
 }
 

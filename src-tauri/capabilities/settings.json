@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "settings",
+  "description": "Chỉ cửa sổ settings được mở hộp thoại chọn file (ảnh cho tùy chỉnh image)",
+  "windows": ["settings"],
+  "permissions": ["dialog:allow-open"]
+}

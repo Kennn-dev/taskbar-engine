@@ -1,7 +1,9 @@
 //! Nơi đăng ký mọi command và event cho `tauri-specta`.
 //! Command của từng nhóm (catalog, scenes, global, overlay, dev) nằm ở module con.
 
+pub mod catalog;
 pub mod overlay;
+pub mod scenes;
 
 use tauri_specta::{collect_commands, collect_events, Builder};
 
@@ -15,6 +17,14 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         .commands(collect_commands![
             overlay::get_resolved_scene,
             overlay::get_overlay_state,
+            scenes::get_scene_book,
+            scenes::add_instance,
+            scenes::remove_instance,
+            scenes::set_instance_enabled,
+            scenes::update_instance_values,
+            scenes::set_instance_image,
+            catalog::list_plugins,
+            catalog::list_system_fonts,
         ])
         .events(collect_events![])
 }

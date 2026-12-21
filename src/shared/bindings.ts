@@ -10,6 +10,17 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 export const commands = {
 	getResolvedScene: (options?: InvokeOptions) => __TAURI_INVOKE<ResolvedScene>("get_resolved_scene", undefined, options),
 	getOverlayState: (options?: InvokeOptions) => __TAURI_INVOKE<OverlayState>("get_overlay_state", undefined, options),
+	getSceneBook: (options?: InvokeOptions) => __TAURI_INVOKE<SceneBookDto>("get_scene_book", undefined, options),
+	/** Thêm plugin lên trên cùng cảnh đang chạy. Trả id instance mới. */
+	addInstance: (pluginId: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("add_instance", { pluginId }, options),
+	removeInstance: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_instance", { id }, options),
+	setInstanceEnabled: (id: string, enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_instance_enabled", { id, enabled }, options),
+	/** Đổi một vài giá trị; giá trị được kẹp theo schema của plugin. */
+	updateInstanceValues: (id: string, patch: ValuesPatch, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_instance_values", { id, patch }, options),
+	/** Copy ảnh người dùng chọn (đường dẫn từ hộp thoại mở file) vào dữ liệu instance. */
+	setInstanceImage: (id: string, key: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_instance_image", { id, key, path }, options),
+	listPlugins: (options?: InvokeOptions) => __TAURI_INVOKE<PluginDto_Serialize[]>("list_plugins", undefined, options),
+	listSystemFonts: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("list_system_fonts", undefined, options),
 };
 
 /** Built-in Tauri events */
@@ -49,7 +60,46 @@ export const tauriEvents = {
 };
 
 /* Types */
+export type AppError = AppError_Serialize | AppError_Deserialize;
+
+export type AppErrorCode = "ZipUnsafePath" | "ZipTooLarge" | "ZipTooManyFiles" | "ManifestNotAtRoot" | "ManifestInvalid" | "PluginNeedsNewerApp" | "VersionNotHigher" | "PluginNotFound" | "PluginIdConflict" | "PreviewNotFound" | "SceneNotFound" | "InstanceNotFound" | "InvalidValue" | "LastSceneCannotBeDeleted" | "StorageQuotaExceeded" | "OriginPoolExhausted" | "RendererKillFailed" | "Io";
+
+export type AppError_Deserialize = {
+	code: AppErrorCode,
+	detail?: string | null,
+};
+
+export type AppError_Serialize = {
+	code: AppErrorCode,
+	detail: string | null,
+};
+
+export type InstanceDto = {
+	id: string,
+	pluginId: string,
+	enabled: boolean,
+	/**  `"ok"`, `"missing"` hoặc `"failed"`. */
+	status: string,
+	/**  Giá trị đang lưu. Ảnh là `{ kind: "bundled" | "userFile", path }`. */
+	values: { [key in string]: unknown },
+};
+
 export type LayoutDto = { kind: "full"; heightRatio: number } | { kind: "region"; from: number; to: number; heightRatio: number };
+
+/**  Chuỗi hai thứ tiếng. UI chọn theo ngôn ngữ, thiếu thì lấy bản kia, rồi tới `key`. */
+export type LocalizedDto = LocalizedDto_Serialize | LocalizedDto_Deserialize;
+
+/**  Chuỗi hai thứ tiếng. UI chọn theo ngôn ngữ, thiếu thì lấy bản kia, rồi tới `key`. */
+export type LocalizedDto_Deserialize = {
+	vi?: string | null,
+	en?: string | null,
+};
+
+/**  Chuỗi hai thứ tiếng. UI chọn theo ngôn ngữ, thiếu thì lấy bản kia, rồi tới `key`. */
+export type LocalizedDto_Serialize = {
+	vi: string | null,
+	en: string | null,
+};
 
 export type OverlaySize = {
 	width: number,
@@ -65,6 +115,26 @@ export type OverlayState = {
 	taskbarTop: number,
 	taskbarHeight: number,
 	dpr: number,
+};
+
+export type PluginDto = PluginDto_Serialize | PluginDto_Deserialize;
+
+export type PluginDto_Deserialize = {
+	id: string,
+	name: LocalizedDto_Deserialize,
+	version: string,
+	/**  `"installed"` hoặc `"dev"`. */
+	source: string,
+	settings: SettingDefDto_Deserialize[],
+};
+
+export type PluginDto_Serialize = {
+	id: string,
+	name: LocalizedDto_Serialize,
+	version: string,
+	/**  `"installed"` hoặc `"dev"`. */
+	source: string,
+	settings: SettingDefDto_Serialize[],
 };
 
 export type ResolvedInstance = {
@@ -86,6 +156,60 @@ export type ResolvedScene = {
 	id: string,
 	instances: ResolvedInstance[],
 };
+
+/**  Cảnh đang chạy, đủ cho tab Cảnh tối giản (Task 9). */
+export type SceneBookDto = {
+	activeSceneId: string,
+	activeSceneName: string,
+	/**  `"vi"` hoặc `"en"`. */
+	language: string,
+	/**  Thứ tự mảng là thứ tự lớp: phần tử cuối nằm trên cùng. */
+	instances: InstanceDto[],
+};
+
+export type SelectOptionDto = SelectOptionDto_Serialize | SelectOptionDto_Deserialize;
+
+export type SelectOptionDto_Deserialize = {
+	value: string,
+	label: LocalizedDto_Deserialize,
+};
+
+export type SelectOptionDto_Serialize = {
+	value: string,
+	label: LocalizedDto_Serialize,
+};
+
+export type SettingDefDto = SettingDefDto_Serialize | SettingDefDto_Deserialize;
+
+export type SettingDefDto_Deserialize = {
+	key: string,
+	label: LocalizedDto_Deserialize,
+	description?: LocalizedDto_Deserialize | null,
+	kind: SettingKindDto_Deserialize,
+};
+
+export type SettingDefDto_Serialize = {
+	key: string,
+	label: LocalizedDto_Serialize,
+	description: LocalizedDto_Serialize | null,
+	kind: SettingKindDto_Serialize,
+};
+
+/**  Một tùy chỉnh và các thuộc tính form cần (spec mục 4). */
+export type SettingKindDto = SettingKindDto_Serialize | SettingKindDto_Deserialize;
+
+/**  Một tùy chỉnh và các thuộc tính form cần (spec mục 4). */
+export type SettingKindDto_Deserialize = { type: "text"; default: string; maxLength?: number | null; placeholder?: LocalizedDto_Deserialize | null } | { type: "textarea"; default: string; maxLength?: number | null } | { type: "number"; default: number; min?: number | null; max?: number | null; step?: number | null } | { type: "range"; default: number; min: number; max: number; step: number } | { type: "boolean"; default: boolean } | { type: "select"; default: string; options: SelectOptionDto_Deserialize[] } | { type: "color"; default: string } | { type: "image"; default?: string | null } | { type: "font"; default: string } | 
+/**  Loại app chưa biết: form hiện thông báo, plugin luôn nhận `default`. */
+{ type: "unsupported"; typeName: string; default: unknown };
+
+/**  Một tùy chỉnh và các thuộc tính form cần (spec mục 4). */
+export type SettingKindDto_Serialize = { type: "text"; default: string; maxLength: number | null; placeholder: LocalizedDto_Serialize | null } | { type: "textarea"; default: string; maxLength: number | null } | { type: "number"; default: number; min: number | null; max: number | null; step: number | null } | { type: "range"; default: number; min: number; max: number; step: number } | { type: "boolean"; default: boolean } | { type: "select"; default: string; options: SelectOptionDto_Serialize[] } | { type: "color"; default: string } | { type: "image"; default: string | null } | { type: "font"; default: string } | 
+/**  Loại app chưa biết: form hiện thông báo, plugin luôn nhận `default`. */
+{ type: "unsupported"; typeName: string; default: unknown };
+
+/**  Các giá trị cần đổi của một instance (`key → giá trị JSON`). */
+export type ValuesPatch = { [key in string]: unknown };
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;

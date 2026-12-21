@@ -7,7 +7,7 @@ use std::sync::{Arc, Weak};
 
 use crate::application::catalog_service::{CatalogDeps, CatalogService};
 use crate::application::errors::AppError;
-use crate::application::ports::{Clock, EventPublisher, SystemProbe};
+use crate::application::ports::{Clock, EventPublisher, FontCatalog, SystemProbe};
 use crate::application::scene_resolver::ResolvedScene;
 use crate::application::scene_service::{SceneDeps, SceneService};
 use crate::domain::catalog::capabilities::KnownCapabilities;
@@ -32,6 +32,7 @@ pub struct Adapters {
     pub sink: Arc<dyn EventSink>,
     pub clock: Arc<dyn Clock>,
     pub probe: Arc<dyn SystemProbe>,
+    pub fonts: Arc<dyn FontCatalog>,
 }
 
 impl Adapters {
@@ -42,6 +43,7 @@ impl Adapters {
         sink: Arc<dyn EventSink>,
         clock: Arc<dyn Clock>,
         probe: Arc<dyn SystemProbe>,
+        fonts: Arc<dyn FontCatalog>,
     ) -> io::Result<Self> {
         std::fs::create_dir_all(data)?;
         let reader =
@@ -56,6 +58,7 @@ impl Adapters {
             sink,
             clock,
             probe,
+            fonts,
         })
     }
 }
@@ -96,6 +99,7 @@ pub fn build(a: Adapters) -> AppState {
         scenes,
         protocol,
         probe: a.probe,
+        fonts: a.fonts,
     }
 }
 
@@ -207,12 +211,28 @@ mod tests {
         }
     }
 
+    struct NoFonts;
+    impl crate::application::ports::FontCatalog for NoFonts {
+        fn families(&self) -> Vec<String> {
+            Vec::new()
+        }
+    }
+
     fn debug_dir() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../plugins-dev/debug")
     }
 
     fn build_in(tmp: &TempDir, sink: Arc<Sink>) -> AppState {
-        build(Adapters::on_disk(tmp.path(), sink, Arc::new(Clock0), Arc::new(Probe)).unwrap())
+        build(
+            Adapters::on_disk(
+                tmp.path(),
+                sink,
+                Arc::new(Clock0),
+                Arc::new(Probe),
+                Arc::new(NoFonts),
+            )
+            .unwrap(),
+        )
     }
 
     #[test]
