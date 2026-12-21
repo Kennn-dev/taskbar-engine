@@ -1,0 +1,184 @@
+//! Port: trait mà application cần, infrastructure cài đặt, `lib.rs` cắm vào.
+//!
+//! Port của các task sau (SceneRepository, AssetStore, KvStore, SystemProbe,
+//! OverlaySurface, PluginProcessControl) được thêm vào đây ở đúng task dùng tới
+//! chúng, khi đã có kiểu domain mà chúng nhận và trả.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use thiserror::Error;
+
+use crate::domain::catalog::manifest::{ManifestError, RawManifest};
+use crate::domain::catalog::plugin::Plugin;
+use crate::domain::catalog::plugin::PluginSource;
+use crate::domain::display::geometry::{OverlayGeometry, TaskbarGeometry};
+use crate::domain::events::DomainEvent;
+use crate::domain::scene::asset_ref::AssetRef;
+use crate::domain::scene::scene_book::SceneBook;
+use crate::domain::shared::ids::{AssetPath, InstanceId, PluginId};
+
+/// Nội dung `instance.json` ở gốc gói (nếu có): preset cho instance đầu tiên.
+/// Task 17 mới đọc chi tiết; ở đây chỉ giữ nguyên JSON.
+#[derive(Debug, Clone, PartialEq)]
+pub struct InstancePreset(pub serde_json::Value);
+
+/// Gói đã giải nén an toàn vào thư mục staging, chưa cài.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StagedPackage {
+    pub staging_dir: PathBuf,
+    pub raw_manifest: RawManifest,
+    pub files: HashSet<AssetPath>,
+    pub instance_preset: Option<InstancePreset>,
+}
+
+/// Plugin đọc từ ổ đĩa (đã cài hoặc thư mục dev), manifest chưa kiểm tra.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StoredPackage {
+    pub dir: PathBuf,
+    pub raw_manifest: RawManifest,
+    pub files: HashSet<AssetPath>,
+    pub source: PluginSource,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum PackageError {
+    #[error("đường dẫn không an toàn trong gói: {0}")]
+    UnsafePath(String),
+    #[error("gói vượt quá {limit_bytes} byte sau giải nén")]
+    TooLarge { limit_bytes: u64 },
+    #[error("gói có quá {limit_files} file")]
+    TooManyFiles { limit_files: usize },
+    #[error("không có manifest.json ở gốc gói")]
+    ManifestNotAtRoot,
+    #[error(transparent)]
+    Manifest(#[from] ManifestError),
+    #[error("lỗi đọc/ghi: {0}")]
+    Io(String),
+}
+
+/// Lỗi IO chung của adapter lưu trữ.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[error("lỗi lưu trữ: {0}")]
+pub struct StorageError(pub String);
+
+/// Lỗi khi copy file người dùng chọn vào dữ liệu instance.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum ImportError {
+    #[error("file lớn hơn {max_bytes} byte")]
+    TooLarge { max_bytes: u64 },
+    #[error(transparent)]
+    Storage(#[from] StorageError),
+}
+
+pub trait PackageReader: Send + Sync {
+    /// Giải nén zip vào một thư mục staging mới. Lỗi thì không để lại gì.
+    fn stage(&self, zip: &Path) -> Result<StagedPackage, PackageError>;
+    /// Xóa thư mục staging của gói không dùng nữa (bỏ qua nếu đã mất).
+    fn discard(&self, staged: &StagedPackage);
+}
+
+pub trait PackageWriter: Send + Sync {
+    /// Nén thư mục `dir`, thêm các file `extra` (tên, nội dung) ở gốc, ghi ra `dest`.
+    fn write(
+        &self,
+        dir: &Path,
+        extra: &[(String, Vec<u8>)],
+        dest: &Path,
+    ) -> Result<(), StorageError>;
+}
+
+pub trait PluginRepository: Send + Sync {
+    /// Mọi plugin trên ổ đĩa: đã cài và thư mục dev đã đăng ký.
+    fn scan(&self) -> Vec<StoredPackage>;
+    /// Chuyển gói từ staging vào chỗ cài; thay bản cũ cùng id một cách nguyên tử.
+    /// Trả về thư mục của plugin sau khi cài.
+    fn install(&self, staged: &StagedPackage, id: &PluginId) -> Result<PathBuf, StorageError>;
+    /// Đọc một thư mục dev (không copy).
+    fn read_dev_folder(&self, dir: &Path) -> Result<StoredPackage, PackageError>;
+    /// Ghi nhớ thư mục dev cho `id`, để lần chạy sau `scan` thấy.
+    fn register_dev_folder(&self, id: &PluginId, dir: &Path) -> Result<(), StorageError>;
+    /// Gỡ: xóa bản đã cài, hoặc chỉ bỏ đăng ký thư mục dev (không xóa file của dev).
+    fn remove(&self, id: &PluginId, source: PluginSource) -> Result<(), StorageError>;
+    /// Xóa hẳn những thư mục `install`/`remove` đã đổi tên để chờ xóa. Chậm (xóa
+    /// đệ quy), nên service gọi **sau khi nhả khóa**.
+    fn purge_trash(&self);
+}
+
+pub trait EventPublisher: Send + Sync {
+    fn publish(&self, event: DomainEvent);
+}
+
+/// Đồng hồ, để test tất định.
+pub trait Clock: Send + Sync {
+    /// Mili giây kể từ một mốc cố định (chỉ dùng để so sánh khoảng thời gian).
+    fn now_ms(&self) -> u64;
+}
+
+/// Lỗi khi đổi `AssetRef`/plugin thành URL hoặc phục vụ file plugin.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum AssetError {
+    #[error("hết origin cho plugin (tối đa 32 plugin khác nhau mỗi phiên)")]
+    OriginPoolExhausted,
+    #[error("không tìm thấy file")]
+    NotFound,
+    #[error("không được phép")]
+    Forbidden,
+}
+
+/// Nơi lưu `SceneBook` (`app-data.json`).
+pub trait SceneRepository: Send + Sync {
+    /// Đọc dữ liệu. Không có file, file hỏng hay schema lạ thì trả bản mặc định
+    /// (một cảnh "Mặc định"); file hỏng được giữ lại thành `.bak`.
+    fn load(&self) -> SceneBook;
+    /// Ghi nguyên tử (`.tmp` rồi đổi tên).
+    fn save(&self, book: &SceneBook) -> Result<(), StorageError>;
+}
+
+/// Thư mục dữ liệu riêng của từng instance (ảnh người dùng chọn, storage của plugin).
+pub trait AssetStore: Send + Sync {
+    /// Copy file người dùng chọn vào thư mục của instance, trả tên file mới.
+    /// File lớn hơn trần của adapter thì trả `TooLarge` và không copy.
+    fn import(&self, instance: &InstanceId, src: &Path) -> Result<String, ImportError>;
+    /// Xóa một file của instance. Không có thì bỏ qua.
+    fn delete(&self, instance: &InstanceId, file: &str);
+    /// Xóa cả thư mục dữ liệu của instance (ảnh và storage).
+    fn remove_instance(&self, instance: &InstanceId);
+}
+
+/// Tra plugin trong catalog (do `CatalogService` cài).
+pub trait PluginLookup: Send + Sync {
+    fn plugin(&self, id: &PluginId) -> Option<Plugin>;
+    fn plugins(&self) -> Vec<Plugin>;
+}
+
+/// Đổi plugin/AssetRef thành URL. Chỉ `plugin_protocol` biết dạng URL.
+pub trait AssetUrls {
+    fn entry_url(&self, plugin: &PluginId, entry: &AssetPath) -> Result<String, AssetError>;
+    fn asset_url(
+        &self,
+        instance: &InstanceId,
+        r: &AssetRef,
+        plugin: &PluginId,
+    ) -> Result<String, AssetError>;
+}
+
+/// Đọc trạng thái hệ thống (Win32). Task 10 mở rộng thành `snapshot()`.
+pub trait SystemProbe: Send + Sync {
+    /// Taskbar của màn hình chính. `None` khi Explorer chưa sẵn sàng.
+    fn taskbar(&self) -> Option<TaskbarGeometry>;
+}
+
+/// Tên các font family có trên máy (cho tùy chỉnh `font`).
+pub trait FontCatalog: Send + Sync {
+    /// Đã loại trùng và sắp xếp; bỏ font dọc (`@...`).
+    fn families(&self) -> Vec<String>;
+}
+
+/// Cửa sổ overlay. Chỉ nhận lệnh; mọi quyết định nằm ở domain.
+pub trait OverlaySurface: Send + Sync {
+    fn place(&self, g: &OverlayGeometry);
+    /// `true`: click đi xuyên xuống taskbar.
+    fn set_click_through(&self, on: bool);
+    fn reassert_topmost(&self);
+    fn show(&self, visible: bool);
+}

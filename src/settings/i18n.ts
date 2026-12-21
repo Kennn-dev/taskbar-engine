@@ -1,0 +1,147 @@
+// Chuỗi hiển thị của cửa sổ cài đặt (vi, en). Lỗi dịch theo `code` của AppError.
+import type { AppErrorCode } from "../shared/bindings";
+
+export type Lang = "vi" | "en";
+
+type Dict = Record<string, string>;
+
+const errors: Record<AppErrorCode | "Unknown", [string, string]> = {
+  ZipUnsafePath: [
+    "Gói plugin chứa đường dẫn không an toàn.",
+    "The plugin package contains an unsafe path.",
+  ],
+  ZipTooLarge: [
+    "Gói plugin quá lớn (tối đa 50 MB sau giải nén).",
+    "The plugin package is too large (50 MB max when extracted).",
+  ],
+  ZipTooManyFiles: [
+    "Gói plugin có quá nhiều file (tối đa 5 000).",
+    "The plugin package has too many files (5,000 max).",
+  ],
+  ManifestNotAtRoot: [
+    "Không thấy manifest.json ở gốc file zip.",
+    "manifest.json is not at the root of the zip.",
+  ],
+  ManifestInvalid: ["manifest.json không hợp lệ.", "manifest.json is invalid."],
+  PluginNeedsNewerApp: [
+    "Plugin này cần bản app mới hơn.",
+    "This plugin needs a newer version of the app.",
+  ],
+  VersionNotHigher: [
+    "Bản này không mới hơn bản đã cài.",
+    "This version is not newer than the installed one.",
+  ],
+  PluginNotFound: ["Không tìm thấy plugin.", "Plugin not found."],
+  PluginIdConflict: [
+    "Đã có plugin cùng id (bản cài hoặc thư mục dev). Hãy gỡ nó trước.",
+    "A plugin with the same id (installed or dev folder) already exists. Remove it first.",
+  ],
+  PreviewNotFound: [
+    "Phiên cài đặt đã hết hạn, hãy chọn lại file.",
+    "The import session expired, please pick the file again.",
+  ],
+  SceneNotFound: ["Không tìm thấy cảnh.", "Scene not found."],
+  InstanceNotFound: [
+    "Không tìm thấy plugin trên cảnh.",
+    "Plugin instance not found in the scene.",
+  ],
+  InvalidValue: ["Giá trị không hợp lệ.", "Invalid value."],
+  LastSceneCannotBeDeleted: [
+    "Không thể xóa cảnh cuối cùng.",
+    "The last scene cannot be deleted.",
+  ],
+  StorageQuotaExceeded: [
+    "Plugin đã dùng hết dung lượng lưu trữ.",
+    "The plugin ran out of storage space.",
+  ],
+  OriginPoolExhausted: [
+    "Đã chạy quá nhiều plugin khác nhau, hãy khởi động lại app.",
+    "Too many different plugins were loaded, please restart the app.",
+  ],
+  RendererKillFailed: [
+    "Không dừng được plugin bị treo.",
+    "Could not stop the hung plugin.",
+  ],
+  Io: ["Lỗi đọc hoặc ghi file.", "File read or write error."],
+  FileTooLarge: [
+    "File quá lớn (ảnh tối đa 20 MB).",
+    "The file is too large (20 MB max for images).",
+  ],
+  Unknown: ["Đã có lỗi không mong đợi.", "Something went wrong."],
+};
+
+const ui: Record<Lang, Dict> = {
+  vi: {
+    "scenes.title": "Cảnh",
+    "scenes.add": "Thêm",
+    "scenes.addPlaceholder": "Chọn plugin…",
+    "scenes.empty": "Cảnh chưa có plugin nào.",
+    "scenes.enabled": "Bật",
+    "scenes.edit": "Tùy chỉnh",
+    "scenes.remove": "Gỡ",
+    "scenes.missing": "Plugin không còn được cài",
+    "scenes.failed": "Plugin bị lỗi",
+    "form.unsupported":
+      "Bản app chưa hỗ trợ tùy chỉnh này (loại {type}); plugin dùng giá trị mặc định.",
+    "form.pickImage": "Chọn ảnh…",
+    "form.noImage": "(chưa có ảnh)",
+    "form.close": "Đóng",
+    loading: "Đang tải…",
+  },
+  en: {
+    "scenes.title": "Scene",
+    "scenes.add": "Add",
+    "scenes.addPlaceholder": "Pick a plugin…",
+    "scenes.empty": "This scene has no plugins yet.",
+    "scenes.enabled": "On",
+    "scenes.edit": "Customize",
+    "scenes.remove": "Remove",
+    "scenes.missing": "Plugin is no longer installed",
+    "scenes.failed": "Plugin failed",
+    "form.unsupported":
+      "This app version does not support this setting (type {type}); the plugin uses its default.",
+    "form.pickImage": "Pick image…",
+    "form.noImage": "(no image)",
+    "form.close": "Close",
+    loading: "Loading…",
+  },
+};
+
+let current: Lang = "vi";
+
+export function setLang(l: Lang): void {
+  current = l;
+}
+
+export function getLang(): Lang {
+  return current;
+}
+
+/** Dịch `key`; `error.<code>` lấy câu lỗi theo code. Thiếu thì trả lại `key`. */
+export function t(
+  key: string,
+  lang: Lang = current,
+  vars: Record<string, string> = {},
+): string {
+  let s: string | undefined;
+  if (key.startsWith("error.")) {
+    const pair = errors[key.slice(6) as AppErrorCode];
+    s = pair ? pair[lang === "vi" ? 0 : 1] : undefined;
+  } else {
+    s = ui[lang][key];
+  }
+  if (s === undefined) return key;
+  return s.replace(/\{(\w+)\}/g, (_, k: string) => vars[k] ?? `{${k}}`);
+}
+
+/** Chọn chuỗi theo ngôn ngữ; thiếu thì lấy bản kia, cuối cùng là `fallback`. */
+export function pick(
+  text: { vi?: string | null; en?: string | null } | null | undefined,
+  lang: Lang,
+  fallback: string,
+): string {
+  if (!text) return fallback;
+  const first = lang === "vi" ? text.vi : text.en;
+  const second = lang === "vi" ? text.en : text.vi;
+  return first || second || fallback;
+}

@@ -1,0 +1,116 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it } from "vitest";
+import { MessageRouter } from "./MessageRouter";
+import { RuntimeManager } from "./domain/RuntimeManager";
+import { FakeBridge, FakeChannel, instance, state } from "./domain/testkit";
+
+let bridge: FakeBridge;
+let manager: RuntimeManager;
+let router: MessageRouter;
+let channels: Map<string, FakeChannel>;
+let container: HTMLElement;
+
+function event(source: MessageEventSource | null, data: unknown, origin = "null") {
+  return { source, data, origin } as MessageEvent;
+}
+
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+beforeEach(() => {
+  container = document.createElement("div");
+  bridge = new FakeBridge();
+  channels = new Map();
+  manager = new RuntimeManager(container, bridge, (iframe) => {
+    const c = new FakeChannel();
+    channels.set(iframe.dataset.instanceId!, c);
+    return c;
+  });
+  manager.apply(
+    {
+      id: "s",
+      instances: [
+        instance("a"),
+        instance("b", { pluginId: "nhat.rain", entryUrl: "http://tdp1.localhost/p/index.html" }),
+      ],
+    },
+    state(),
+  );
+  for (const f of container.querySelectorAll("iframe")) f.dispatchEvent(new Event("load"));
+  router = new MessageRouter(manager, bridge);
+});
+
+describe("MessageRouter", () => {
+  it("ignores_unknown_source", () => {
+    router.handle(event({} as MessageEventSource, { td: 1, kind: "ready" }));
+    router.handle(event(null, { td: 1, kind: "ready" }));
+    expect(manager.get("a")!.state).toBe("loading");
+  });
+
+  it("routes_by_window_not_origin", () => {
+    // Iframe sandbox luôn có origin "null"; phân biệt theo contentWindow (ADR 0007).
+    router.handle(event(channels.get("b")!.win, { td: 1, kind: "ready" }, "null"));
+    expect(manager.get("b")!.state).toBe("ready");
+    expect(manager.get("a")!.state).toBe("loading");
+  });
+
+  it("ignores_malformed", () => {
+    const w = channels.get("a")!.win;
+    for (const bad of [
+      null,
+      "ready",
+      { kind: "ready" },
+      { td: 2, kind: "ready" },
+      { td: 1 },
+      { td: 1, kind: 5 },
+      { td: 1, kind: "ready", id: 3 },
+    ]) {
+      router.handle(event(w, bad));
+    }
+    expect(manager.get("a")!.state).toBe("loading");
+  });
+
+  it("ready_transitions_runtime", () => {
+    router.handle(event(channels.get("a")!.win, { td: 1, kind: "ready" }));
+    expect(manager.get("a")!.state).toBe("ready");
+    // `ready` lần hai (plugin lỗi) không làm hỏng router.
+    expect(() =>
+      router.handle(event(channels.get("a")!.win, { td: 1, kind: "ready" })),
+    ).not.toThrow();
+  });
+
+  it("storage_roundtrip_same_id", async () => {
+    const w = channels.get("a")!.win;
+    router.handle(event(w, { td: 1, kind: "ready" }));
+    router.handle(event(w, { td: 1, kind: "storageSet", id: "k1", data: { key: "n", value: 7 } }));
+    await flush();
+    router.handle(event(w, { td: 1, kind: "storageGet", id: "k2", data: { key: "n" } }));
+    await flush();
+    const results = channels.get("a")!.sent.filter((m) => m.kind === "storageResult");
+    expect(results).toEqual([
+      { td: 1, kind: "storageResult", id: "k1", data: { ok: true } },
+      { td: 1, kind: "storageResult", id: "k2", data: { ok: true, value: 7 } },
+    ]);
+    expect(bridge.store.get("a/n")).toBe(7);
+    // Yêu cầu thiếu id hoặc key thì bỏ qua.
+    router.handle(event(w, { td: 1, kind: "storageGet", data: { key: "n" } }));
+    router.handle(event(w, { td: 1, kind: "storageGet", id: "k3", data: {} }));
+    await flush();
+    expect(channels.get("a")!.sent.filter((m) => m.kind === "storageResult")).toHaveLength(2);
+  });
+
+  it("log_error_forwarded", () => {
+    const w = channels.get("b")!.win;
+    router.handle(event(w, { td: 1, kind: "log", data: ["xin chào", 1] }));
+    router.handle(event(w, { td: 1, kind: "error", data: { message: "boom" } }));
+    expect(bridge.logs).toEqual([
+      ["b", "info", ["xin chào", 1]],
+      ["b", "error", [{ message: "boom" }]],
+    ]);
+  });
+
+  it("hit_regions_forwarded", () => {
+    const w = channels.get("a")!.win;
+    router.handle(event(w, { td: 1, kind: "hitRegions", data: [{ x: 1, y: 2, w: 3, h: 4 }] }));
+    expect(bridge.regions).toEqual([["a", [{ x: 1, y: 2, w: 3, h: 4 }]]]);
+  });
+});

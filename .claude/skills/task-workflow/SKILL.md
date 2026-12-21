@@ -22,7 +22,9 @@ Mỗi session bắt đầu **không có trí nhớ**. Trạng thái nằm trong 
 | 0, 3, 4, 6, 7, 10, 11, 14 | **Cao** (Win32, bảo mật, giao thức, đồng thời) | Opus | **Bắt buộc `/review`** trước `/handoff` |
 | Còn lại | Thấp (domain, UI, provider có test thuần) | Sonnet | `/handoff` luôn |
 
-Task chạm `plugin-contract` hoặc thêm crate mới thì tính là **Cao**, dù số task không nằm trong bảng.
+Task chạm `plugin-contract` hoặc thêm crate mới thì tính là **Cao**, dù số task không nằm trong bảng. Cũng **Cao**: task thêm capability/permission của Tauri, hoặc thêm command nhận đường dẫn file từ webview (review M1: Task 9 tự xếp thấp, lần thứ ba sau Task 5 và 8).
+
+Kiểm thủ công phần nhập liệu phải gõ phím thật, kể cả bộ gõ tiếng Việt. Gán giá trị qua CDP chỉ ghi là "đo tự động", không ghi "Đạt" (review M1: cách này che mất lỗi mất chữ khi gõ).
 
 ## Skill theo task
 
@@ -68,3 +70,5 @@ Khi `/review` hoặc hook bắt được **cùng một loại lỗi lần thứ 
 | Lỗi | Cách tránh |
 |---|---|
 | Sửa ADR và plan nhưng quên đồng bộ doc phụ (doc spike, comment trong `architecture.md`) (review Task 0, 2026-12-19) | Khi đổi một ADR, grep mọi doc có link tới ADR đó và sửa cho khớp trước `/handoff` |
+| Đổi chữ ký so với phần Interfaces của plan mà không sửa plan; task sau đọc chữ ký sai (review Task 3, 4 và 7, 2026-12-20/21) | Trước `/handoff`, so code với phần Interfaces; lệch thì sửa plan (cả task nào Consumes nó) trong cùng commit. Chạy `git diff HEAD -- docs/superpowers/plans`: rỗng mà code có thêm file hay method công khai thì **chưa được handoff** |
+| Mục backlog đã gán cho task đang làm nhưng không xử lý, cũng không ghi là dời (review Task 7) | Khi `/next`, grep `docs/backlog.md` theo số task; trước `/handoff`, mỗi mục đó phải xử lý xong hoặc ghi rõ dời sang task nào |

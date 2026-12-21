@@ -10,3 +10,20 @@ AI chỉ ghi vào đây, **không tự làm**. Nhat chọn mục nào để đư
 | 2026-12-18 | thiết kế | Tự động cập nhật app | |
 | 2026-12-19 | spike Task 0 | Tự nạp lại plugin treo (tối đa 3 lần) thay vì gỡ ngay | Spike cho thấy nạp lại vào renderer mới mất ~0.3 s. Spec hiện tại nói gỡ và đánh dấu lỗi, nên cần `/spec-change`. Xem ADR 0007 |
 | 2026-12-19 | spike Task 0 | Mỗi instance một origin (thay vì mỗi plugin) | Cách ly kỹ hơn, tốn thêm renderer. Xem ADR 0007 |
+| 2026-12-20 | review Task 3 | Mã lỗi riêng cho zip hỏng hoặc không phải zip (hiện báo `Io`) | Làm khi dựng UI import (Task 17); thêm `AppErrorCode` mới và bản dịch |
+| 2026-12-21 | review Task 4 | `<img>` từ domain khai báo trong `permissions.network` | `img-src` hiện chỉ có origin của plugin. Chưa quyết (phần `fetch()` file trong gói đã làm qua `/spec-change` 2026-12-20) |
+| 2026-12-21 | review Task 4 | Bỏ `'unsafe-eval'` khỏi `script-src` nếu không plugin nào cần | Bớt quyền; đổi spec mục 7 |
+| 2026-12-21 | review Task 4 | Hỗ trợ HTTP Range cho video/âm thanh người dùng chọn | Hiện đọc cả file mỗi request (`no-store`), trần 64 MB. Đo ở Task 20 |
+| 2026-12-21 | review Task 4 | Mã lỗi riêng khi AssetRef trỏ sai (hiện báo `Io`) | Làm khi UI cần hiện lỗi này |
+| 2026-12-21 | review Task 4 | Iframe plugin A tự điều hướng sang `tdpB.localhost` sẽ nhận init/settings của A | Task 7 đã xử lý phần sau lần `load` đầu (`load` lần hai → `fail("navigated")`). Còn điều hướng trước lần `load` đầu: Task 12, token trong `entryUrl` hoặc kiểm handshake `init` theo origin |
+| 2026-12-21 | review Task 4 | `Origin::parse`: IPv6 `[::1]` và port rỗng `h:` | Chưa ảnh hưởng (chỉ so `tdpN`) |
+| 2026-12-21 | review Task 7 | Kiểm 0 px hở giữa instance ratio 1 và taskbar trên màn DPR lẻ (1,25) | Kiểm khi QA M1 |
+| 2026-12-21 | review Task 6 | Taskbar ở cạnh trên/trái/phải: overlay hiện chỉ trùng taskbar, không tràn (có test). Bố trí và hướng tràn theo `uEdge` | Ngoài plan; cân nhắc sau M3 |
+| 2026-12-21 | review Task 6 | Reviewer đề xuất `SetLayeredWindowAttributes(255, LWA_ALPHA)` cho cửa sổ layered. Không làm: overlay đã hiện đúng trên máy thật, đặt alpha có thể làm mất trong suốt từng điểm ảnh của WebView2 | Xem lại nếu QA trên máy khác thấy overlay không hiện |
+| 2026-12-21 | /milestone M1 | Dependency có bản mới (không tự nâng): react/react-dom 19.3, @types/react(-dom) 19, vite 8.4.5, tokio 1.55, plist 1.11 | Nâng sau M1; React 19 cần kiểm lại testing-library |
+| 2026-12-21 | review M1 | App manifest (`tauri_build` `AppManifest::commands`) để lệnh settings chỉ cấp cho cửa sổ settings, lệnh overlay chỉ cho overlay (phòng khi main frame overlay dính XSS) | Trước M3 (bộ cài) |
+| 2026-12-21 | review M1 | Khai báo event bằng `tauri_specta::Event` để tên và payload `scene-changed`/`catalog-changed`/`overlay-state` có trong `bindings.ts` | Khi làm Task 10 (thêm event overlay) |
+| 2026-12-21 | review M1 | `SceneService::resolved()` gọi `mark_failed` (ghi file, publish) bên trong hàm đọc; `status` là `#[serde(skip)]` nên không cần lưu. Tách bước sửa trong bộ nhớ, gom event publish một lần | Task 11 (theo dõi plugin treo) |
+| 2026-12-21 | review M1 | Câu lỗi viết hai nơi (`AppErrorCode::message` và `i18n.ts`): test so khớp, hoặc sinh từ Rust | M2 |
+| 2026-12-21 | review M1 | Debounce việc lưu khi gõ chữ trong form (hiện mỗi phím một lần ghi `app-data.json`, đã chạy trên thread pool) | M2, khi đo hiệu năng |
+| 2026-12-21 | review M1 vòng 2 | `FsAssetStore::import` kiểm kích thước bằng `metadata` rồi mới copy (khe TOCTOU). Chặt hơn: copy qua `take(max + 1)` và báo lỗi khi vượt | Rủi ro thấp: file do người dùng chọn |

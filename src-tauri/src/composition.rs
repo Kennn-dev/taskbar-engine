@@ -1,0 +1,309 @@
+//! Phần dựng của composition root: adapter → service → `AppState`. Tách khỏi `lib.rs`
+//! để test được mà không cần Tauri (sink, đồng hồ, probe giả).
+
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Weak};
+
+use crate::application::catalog_service::{CatalogDeps, CatalogService};
+use crate::application::errors::AppError;
+use crate::application::ports::{Clock, EventPublisher, FontCatalog, SystemProbe};
+use crate::application::scene_resolver::ResolvedScene;
+use crate::application::scene_service::{SceneDeps, SceneService};
+use crate::domain::catalog::capabilities::KnownCapabilities;
+use crate::domain::catalog::manifest::Manifest;
+use crate::domain::shared::ids::{InstanceId, PluginId};
+use crate::infrastructure::fs_asset_store::FsAssetStore;
+use crate::infrastructure::fs_plugin_repository::FsPluginRepository;
+use crate::infrastructure::json_scene_repository::JsonSceneRepository;
+use crate::infrastructure::plugin_protocol::{PluginProtocol, ProtocolLookup};
+use crate::infrastructure::tauri_event_publisher::{EventSink, SceneFeed, TauriEventPublisher};
+use crate::infrastructure::zip_package_reader::{
+    ZipPackageReader, ZipPackageWriter, MAX_PACKAGE_BYTES, MAX_PACKAGE_FILES,
+};
+use crate::presentation::app_state::{resolve_scene, AppState};
+
+/// Mọi adapter app cần. Bản thật: `on_disk` + `TauriSink` + đồng hồ/probe thật.
+pub struct Adapters {
+    pub plugins: Arc<FsPluginRepository>,
+    pub reader: Arc<ZipPackageReader>,
+    pub scenes: Arc<JsonSceneRepository>,
+    pub assets: Arc<FsAssetStore>,
+    pub sink: Arc<dyn EventSink>,
+    pub clock: Arc<dyn Clock>,
+    pub probe: Arc<dyn SystemProbe>,
+    pub fonts: Arc<dyn FontCatalog>,
+}
+
+impl Adapters {
+    /// Adapter file trong thư mục dữ liệu của app:
+    /// `plugins/`, `staging/`, `instances/<id>/files`, `scenes.json` ở gốc.
+    pub fn on_disk(
+        data: &Path,
+        sink: Arc<dyn EventSink>,
+        clock: Arc<dyn Clock>,
+        probe: Arc<dyn SystemProbe>,
+        fonts: Arc<dyn FontCatalog>,
+    ) -> io::Result<Self> {
+        std::fs::create_dir_all(data)?;
+        let reader =
+            ZipPackageReader::new(data.join("staging"), MAX_PACKAGE_BYTES, MAX_PACKAGE_FILES);
+        // Gói tạm của lần chạy trước (app tắt giữa lúc xem trước) không còn ai dùng.
+        reader.clean_staging();
+        Ok(Self {
+            plugins: Arc::new(FsPluginRepository::new(data.join("plugins"))?),
+            reader: Arc::new(reader),
+            scenes: Arc::new(JsonSceneRepository::new(data)),
+            assets: Arc::new(FsAssetStore::new(data.join("instances"))),
+            sink,
+            clock,
+            probe,
+            fonts,
+        })
+    }
+}
+
+/// Dựng service theo thứ tự: publisher (chưa nối) → catalog → scenes → protocol →
+/// nối publisher. Publisher và lookup giữ `Weak` tới service để không tạo vòng `Arc`.
+pub fn build(a: Adapters) -> AppState {
+    let publisher = Arc::new(TauriEventPublisher::new(a.sink));
+    let events: Arc<dyn EventPublisher> = publisher.clone();
+    let catalog = Arc::new(CatalogService::new(
+        KnownCapabilities::v1_defaults(),
+        CatalogDeps {
+            repo: a.plugins,
+            reader: a.reader,
+            writer: Arc::new(ZipPackageWriter),
+            events: events.clone(),
+            clock: a.clock,
+        },
+    ));
+    let scenes = Arc::new(SceneService::new(SceneDeps {
+        repo: a.scenes,
+        assets: a.assets.clone(),
+        plugins: catalog.clone(),
+        events,
+    }));
+    let protocol = Arc::new(PluginProtocol::new(Arc::new(Lookup {
+        catalog: Arc::downgrade(&catalog),
+        scenes: Arc::downgrade(&scenes),
+        assets: a.assets,
+    })));
+    publisher.connect(Arc::new(Feed {
+        catalog: Arc::downgrade(&catalog),
+        scenes: Arc::downgrade(&scenes),
+        protocol: Arc::downgrade(&protocol),
+    }));
+    AppState {
+        catalog,
+        scenes,
+        protocol,
+        probe: a.probe,
+        fonts: a.fonts,
+    }
+}
+
+/// Bản debug: nạp plugin gỡ lỗi từ thư mục dev và bảo đảm cảnh đang chạy có nó.
+pub fn dev_bootstrap(state: &AppState, dir: &Path) -> Result<(), AppError> {
+    let summary = state.catalog.register_dev_folder(dir)?;
+    let id = PluginId::parse(&summary.id)?;
+    let has = state
+        .scenes
+        .snapshot()
+        .active_scene()
+        .instances()
+        .iter()
+        .any(|i| i.plugin_id() == &id);
+    if !has {
+        state.scenes.add_instance(&id)?;
+    }
+    Ok(())
+}
+
+/// Thư mục plugin gỡ lỗi trong repo (chỉ dùng ở debug build).
+pub fn debug_plugin_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../plugins-dev/debug")
+}
+
+struct Lookup {
+    catalog: Weak<CatalogService>,
+    scenes: Weak<SceneService>,
+    assets: Arc<FsAssetStore>,
+}
+
+impl ProtocolLookup for Lookup {
+    fn plugin(&self, id: &PluginId) -> Option<(PathBuf, Manifest)> {
+        let catalog = self.catalog.upgrade()?;
+        let dir = catalog.dir_of(id)?;
+        let manifest = catalog.get(id)?.manifest().clone();
+        Some((dir, manifest))
+    }
+    fn instance_owner(&self, id: &InstanceId) -> Option<PluginId> {
+        self.scenes.upgrade()?.instance_owner(id)
+    }
+    fn user_files_dir(&self, id: &InstanceId) -> Option<PathBuf> {
+        Some(self.assets.files_dir(id))
+    }
+}
+
+struct Feed {
+    catalog: Weak<CatalogService>,
+    scenes: Weak<SceneService>,
+    protocol: Weak<PluginProtocol>,
+}
+
+impl SceneFeed for Feed {
+    fn resolved_scene(&self) -> Option<ResolvedScene> {
+        // Lúc đang dựng (chưa có protocol) thì chưa có gì để gửi.
+        let (scenes, catalog, protocol) = (
+            self.scenes.upgrade()?,
+            self.catalog.upgrade()?,
+            self.protocol.upgrade()?,
+        );
+        Some(resolve_scene(&scenes, &catalog, &protocol))
+    }
+    fn catalog_changed(&self) {
+        if let Some(scenes) = self.scenes.upgrade() {
+            if let Err(e) = scenes.on_catalog_changed() {
+                tracing::warn!(error = ?e, "không đối chiếu được cảnh sau khi catalog đổi");
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+    use std::sync::{Arc, Mutex};
+
+    use serde_json::Value;
+
+    use super::*;
+    use crate::application::ports::{Clock, SystemProbe};
+    use crate::domain::display::geometry::{Dpi, ScreenRect, TaskbarGeometry};
+    use crate::infrastructure::tauri_event_publisher::EventSink;
+    use crate::infrastructure::test_support::TempDir;
+
+    #[derive(Default)]
+    struct Sink(Mutex<Vec<(String, Value)>>);
+    impl EventSink for Sink {
+        fn emit(&self, name: &str, payload: Value) {
+            self.0.lock().unwrap().push((name.to_owned(), payload));
+        }
+    }
+
+    struct Clock0;
+    impl Clock for Clock0 {
+        fn now_ms(&self) -> u64 {
+            0
+        }
+    }
+
+    struct Probe;
+    impl SystemProbe for Probe {
+        fn taskbar(&self) -> Option<TaskbarGeometry> {
+            Some(TaskbarGeometry {
+                rect: ScreenRect::new(0, 1032, 1920, 48),
+                monitor: ScreenRect::new(0, 0, 1920, 1080),
+                dpi: Dpi::new(96),
+                autohide: false,
+            })
+        }
+    }
+
+    struct NoFonts;
+    impl crate::application::ports::FontCatalog for NoFonts {
+        fn families(&self) -> Vec<String> {
+            Vec::new()
+        }
+    }
+
+    fn debug_dir() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../plugins-dev/debug")
+    }
+
+    fn build_in(tmp: &TempDir, sink: Arc<Sink>) -> AppState {
+        build(
+            Adapters::on_disk(
+                tmp.path(),
+                sink,
+                Arc::new(Clock0),
+                Arc::new(Probe),
+                Arc::new(NoFonts),
+            )
+            .unwrap(),
+        )
+    }
+
+    #[test]
+    fn composition_builds_with_fakes() {
+        let tmp = TempDir::new("composition");
+        let sink = Arc::new(Sink::default());
+        let state = build_in(&tmp, sink.clone());
+        assert!(state.resolved_scene().instances.is_empty());
+
+        dev_bootstrap(&state, &debug_dir()).unwrap();
+        let scene = state.resolved_scene();
+        assert_eq!(scene.instances.len(), 1);
+        let inst = &scene.instances[0];
+        assert_eq!(inst.plugin_id, "dev.debug");
+        assert_eq!(inst.entry_url, "http://tdp0.localhost/p/index.html");
+        assert_eq!(inst.signals.len(), 5);
+        // Ảnh mặc định trong gói thành URL cùng origin.
+        assert_eq!(
+            inst.settings["picture"],
+            Value::String("http://tdp0.localhost/p/dot.png".into())
+        );
+
+        // Publisher đã nối: thêm instance → overlay nhận `scene-changed` có instance đó.
+        let events = sink.0.lock().unwrap();
+        let (_, last) = events
+            .iter()
+            .rev()
+            .find(|(n, _)| n == "scene-changed")
+            .expect("có scene-changed");
+        assert_eq!(last["instances"][0]["pluginId"], "dev.debug");
+        assert!(events.iter().any(|(n, _)| n == "catalog-changed"));
+    }
+
+    #[test]
+    fn protocol_serves_debug_plugin_after_build() {
+        let tmp = TempDir::new("composition-protocol");
+        let state = build_in(&tmp, Arc::new(Sink::default()));
+        dev_bootstrap(&state, &debug_dir()).unwrap();
+        state.resolved_scene();
+        let res = state.protocol.handle(0, "/p/data.json");
+        assert_eq!(res.status, 200);
+        let csp = res
+            .headers
+            .iter()
+            .find(|(k, _)| k == "Content-Security-Policy")
+            .map(|(_, v)| v.clone())
+            .unwrap();
+        assert!(csp.contains("connect-src 'self' http://tdp0.localhost"));
+    }
+
+    #[test]
+    fn dev_bootstrap_is_idempotent_across_restarts() {
+        let tmp = TempDir::new("composition-restart");
+        {
+            let state = build_in(&tmp, Arc::new(Sink::default()));
+            dev_bootstrap(&state, &debug_dir()).unwrap();
+        }
+        let state = build_in(&tmp, Arc::new(Sink::default()));
+        dev_bootstrap(&state, &debug_dir()).unwrap();
+        assert_eq!(state.resolved_scene().instances.len(), 1);
+    }
+
+    #[test]
+    fn overlay_state_from_probe_and_global() {
+        let tmp = TempDir::new("composition-overlay");
+        let state = build_in(&tmp, Arc::new(Sink::default()));
+        let o = state.overlay_state();
+        assert!(o.visible && !o.paused && o.overflow_allowed);
+        assert_eq!(o.overlay.width, 1920.0);
+        assert_eq!(o.taskbar_height, 48.0);
+        assert_eq!(o.taskbar_top, o.overlay.height - 48.0);
+        assert_eq!(o.dpr, 1.0);
+    }
+}

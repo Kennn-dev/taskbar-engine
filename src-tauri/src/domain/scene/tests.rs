@@ -1,0 +1,382 @@
+//! Test quy tắc của context Scene (thuần, không IO).
+
+use serde_json::{json, Map, Value};
+
+use super::global_settings::GlobalSettings;
+use super::instance::{InstanceStatus, Opacity};
+use super::layout::Layout;
+use super::scene::{Scene, SceneError, SceneName};
+use super::scene_book::SceneBook;
+use crate::domain::catalog::capabilities::KnownCapabilities;
+use crate::domain::catalog::manifest::RawManifest;
+use crate::domain::catalog::plugin::{Plugin, PluginSource};
+use crate::domain::catalog::validator::ManifestValidator;
+use crate::domain::scene::asset_ref::AssetRef;
+use crate::domain::shared::ids::{InstanceId, SceneId};
+use crate::domain::shared::ratio::Ratio;
+
+fn plugin_with(id: &str, settings: Value) -> Plugin {
+    let known = KnownCapabilities::v1_defaults();
+    let raw = RawManifest::from_value(json!({
+        "id": id, "name": "P", "version": "1.0.0", "apiVersion": 1, "entry": "index.html",
+        "layout": { "default": "full", "allowed": ["full", "region"], "defaultRegion": { "from": 0.1, "to": 0.4 } },
+        "interactive": true,
+        "settings": settings
+    }))
+    .unwrap();
+    let m = ManifestValidator::new(&known)
+        .validate(raw, &|_| true)
+        .unwrap();
+    Plugin::new(m, PluginSource::Installed)
+}
+
+fn snow() -> Plugin {
+    plugin_with(
+        "nhat.snow",
+        json!([
+            { "key": "speed", "type": "range", "label": "Tốc độ", "default": 4, "min": 1, "max": 10, "step": 1 },
+            { "key": "flake", "type": "image", "label": "Ảnh", "default": "img/flake.png" }
+        ]),
+    )
+}
+
+fn iid(n: u8) -> InstanceId {
+    InstanceId::from_uuid(uuid::Uuid::from_bytes([n; 16]))
+}
+
+fn sid(n: u8) -> SceneId {
+    SceneId::from_uuid(uuid::Uuid::from_bytes([n; 16]))
+}
+
+fn scene() -> Scene {
+    Scene::new(sid(1), SceneName::parse("Mặc định").unwrap())
+}
+
+fn patch(v: Value) -> Map<String, Value> {
+    v.as_object().unwrap().clone()
+}
+
+#[test]
+fn add_instance_uses_schema_defaults() {
+    let mut s = scene();
+    let p = snow();
+    s.add_instance(&p, iid(1));
+    let inst = s.instance(&iid(1)).unwrap();
+    assert_eq!(inst.values().get("speed"), Some(&json!(4)));
+    assert_eq!(
+        inst.values().image_ref("flake"),
+        Some(AssetRef::Bundled("img/flake.png".into()))
+    );
+    assert_eq!(inst.plugin_id().as_str(), "nhat.snow");
+    assert!(inst.enabled());
+    assert!(inst.interactive());
+    assert_eq!(inst.status(), InstanceStatus::Ok);
+    assert_eq!(inst.opacity().get(), 1.0);
+    assert!(matches!(inst.layout(), Layout::Full { .. }));
+}
+
+#[test]
+fn update_values_coerces() {
+    let mut s = scene();
+    let p = snow();
+    s.add_instance(&p, iid(1));
+    s.update_values(
+        &iid(1),
+        &patch(json!({ "speed": 99 })),
+        p.manifest().settings(),
+    )
+    .unwrap();
+    assert_eq!(
+        s.instance(&iid(1)).unwrap().values().get("speed"),
+        Some(&json!(10))
+    );
+
+    let err = s
+        .update_values(
+            &iid(1),
+            &patch(json!({ "speed": "fast" })),
+            p.manifest().settings(),
+        )
+        .unwrap_err();
+    assert!(matches!(err, SceneError::Schema(_)), "{err:?}");
+    // Ảnh chỉ đổi qua `set_image`, không qua patch.
+    assert!(s
+        .update_values(
+            &iid(1),
+            &patch(json!({ "flake": "x.png" })),
+            p.manifest().settings()
+        )
+        .is_err());
+    // Patch lỗi thì không đổi gì (kể cả key hợp lệ đi kèm).
+    let err = s.update_values(
+        &iid(1),
+        &patch(json!({ "speed": 2, "nope": 1 })),
+        p.manifest().settings(),
+    );
+    assert!(err.is_err());
+    assert_eq!(
+        s.instance(&iid(1)).unwrap().values().get("speed"),
+        Some(&json!(10))
+    );
+}
+
+#[test]
+fn set_image_returns_previous_ref() {
+    let mut s = scene();
+    let p = snow();
+    s.add_instance(&p, iid(1));
+    let old = s
+        .set_image(
+            &iid(1),
+            "flake",
+            AssetRef::UserFile("a.png".into()),
+            p.manifest().settings(),
+        )
+        .unwrap();
+    assert_eq!(old, Some(AssetRef::Bundled("img/flake.png".into())));
+    let old = s
+        .set_image(
+            &iid(1),
+            "flake",
+            AssetRef::UserFile("b.png".into()),
+            p.manifest().settings(),
+        )
+        .unwrap();
+    assert_eq!(old, Some(AssetRef::UserFile("a.png".into())));
+    assert!(s
+        .set_image(
+            &iid(1),
+            "speed",
+            AssetRef::UserFile("c.png".into()),
+            p.manifest().settings()
+        )
+        .is_err());
+}
+
+#[test]
+fn cannot_delete_last_scene() {
+    let mut book = SceneBook::new(sid(1), SceneName::parse("A").unwrap());
+    assert_eq!(
+        book.delete_scene(&sid(1)),
+        Err(SceneError::LastSceneCannotBeDeleted)
+    );
+    book.create_scene(sid(2), SceneName::parse("B").unwrap());
+    book.set_active(&sid(2)).unwrap();
+    book.delete_scene(&sid(2)).unwrap();
+    assert_eq!(book.active_scene().id(), &sid(1));
+    assert_eq!(book.scenes().len(), 1);
+}
+
+#[test]
+fn ratio_and_opacity_clamped() {
+    assert_eq!(Opacity::new(1.7).get(), 1.0);
+    assert_eq!(Opacity::new(-1.0).get(), 0.0);
+    assert_eq!(Opacity::new(f32::NAN).get(), 1.0);
+    assert_eq!(Ratio::new(9.0).get(), 3.0);
+    assert_eq!(Ratio::new(0.2).get(), 1.0);
+    let mut s = scene();
+    s.add_instance(&snow(), iid(1));
+    s.set_opacity(&iid(1), Opacity::new(0.25)).unwrap();
+    assert_eq!(s.instance(&iid(1)).unwrap().opacity().get(), 0.25);
+}
+
+#[test]
+fn region_from_lt_to_enforced() {
+    assert!(Layout::region(0.5, 0.2, 1.0).is_err());
+    assert!(Layout::region(0.3, 0.3, 1.0).is_err());
+    assert!(Layout::region(-0.1, 0.5, 1.0).is_err());
+    assert!(Layout::region(0.2, 1.2, 1.0).is_err());
+    let l = Layout::region(0.1, 0.4, 5.0).unwrap();
+    assert_eq!(l.height_ratio().get(), 3.0);
+
+    // Layout phải thuộc `allowed` của manifest.
+    let only_full = plugin_with("nhat.full", json!([]));
+    let mut s = scene();
+    s.add_instance(&only_full, iid(1));
+    s.set_layout(&iid(1), Layout::region(0.1, 0.2, 1.0).unwrap(), &only_full)
+        .unwrap();
+    let strict = {
+        let known = KnownCapabilities::v1_defaults();
+        let raw = RawManifest::from_value(json!({
+            "id": "nhat.strict", "name": "P", "version": "1.0.0", "apiVersion": 1,
+            "entry": "index.html", "layout": { "default": "full" }
+        }))
+        .unwrap();
+        Plugin::new(
+            ManifestValidator::new(&known)
+                .validate(raw, &|_| true)
+                .unwrap(),
+            PluginSource::Installed,
+        )
+    };
+    s.add_instance(&strict, iid(2));
+    assert_eq!(
+        s.set_layout(&iid(2), Layout::region(0.1, 0.2, 1.0).unwrap(), &strict),
+        Err(SceneError::LayoutNotAllowed)
+    );
+}
+
+#[test]
+fn default_layout_follows_manifest() {
+    let region = plugin_with("nhat.r", json!([]));
+    let mut s = scene();
+    s.add_instance(&region, iid(1));
+    assert!(matches!(
+        s.instance(&iid(1)).unwrap().layout(),
+        Layout::Full { .. }
+    ));
+}
+
+#[test]
+fn reconcile_missing_then_restored() {
+    let mut s = scene();
+    let p = snow();
+    s.add_instance(&p, iid(1));
+    s.reconcile(&[]);
+    assert_eq!(
+        s.instance(&iid(1)).unwrap().status(),
+        InstanceStatus::Missing
+    );
+    s.reconcile(std::slice::from_ref(&p));
+    assert_eq!(s.instance(&iid(1)).unwrap().status(), InstanceStatus::Ok);
+}
+
+#[test]
+fn reconcile_adds_new_keys() {
+    let mut s = scene();
+    s.add_instance(&snow(), iid(1));
+    s.update_values(
+        &iid(1),
+        &patch(json!({ "speed": 7 })),
+        snow().manifest().settings(),
+    )
+    .unwrap();
+    let v2 = plugin_with(
+        "nhat.snow",
+        json!([
+            { "key": "speed", "type": "range", "label": "Tốc độ", "default": 4, "min": 1, "max": 5, "step": 1 },
+            { "key": "wind", "type": "boolean", "label": "Gió", "default": true }
+        ]),
+    );
+    s.reconcile(&[v2]);
+    let vals = s.instance(&iid(1)).unwrap().values();
+    assert_eq!(vals.get("wind"), Some(&json!(true)));
+    // Giá trị cũ được giữ nhưng kẹp theo schema mới; key bị bỏ thì xóa.
+    assert_eq!(vals.get("speed"), Some(&json!(5)));
+    assert_eq!(vals.get("flake"), None);
+}
+
+#[test]
+fn reorder_rejects_unknown_or_missing_ids() {
+    let mut s = scene();
+    let p = snow();
+    for n in 1..=3 {
+        s.add_instance(&p, iid(n));
+    }
+    assert_eq!(s.reorder(&[iid(1), iid(2)]), Err(SceneError::BadOrder));
+    assert_eq!(
+        s.reorder(&[iid(1), iid(2), iid(9)]),
+        Err(SceneError::BadOrder)
+    );
+    assert_eq!(
+        s.reorder(&[iid(1), iid(1), iid(2)]),
+        Err(SceneError::BadOrder)
+    );
+    s.reorder(&[iid(3), iid(1), iid(2)]).unwrap();
+    let ids: Vec<InstanceId> = s.instances().iter().map(|i| *i.id()).collect();
+    assert_eq!(ids, vec![iid(3), iid(1), iid(2)]);
+}
+
+#[test]
+fn soft_limit_over_8() {
+    let mut s = scene();
+    let p = snow();
+    for n in 1..=8 {
+        s.add_instance(&p, iid(n));
+    }
+    assert!(!s.exceeds_soft_limit());
+    s.add_instance(&p, iid(9));
+    assert!(s.exceeds_soft_limit());
+    s.set_enabled(&iid(9), false).unwrap();
+    assert_eq!(s.enabled_count(), 8);
+    assert!(!s.exceeds_soft_limit());
+}
+
+#[test]
+fn failed_then_retry() {
+    let mut s = scene();
+    s.add_instance(&snow(), iid(1));
+    s.mark_failed(&iid(1)).unwrap();
+    assert_eq!(
+        s.instance(&iid(1)).unwrap().status(),
+        InstanceStatus::Failed
+    );
+    // Reconcile không tự gỡ lỗi.
+    s.reconcile(&[snow()]);
+    assert_eq!(
+        s.instance(&iid(1)).unwrap().status(),
+        InstanceStatus::Failed
+    );
+    s.retry(&iid(1)).unwrap();
+    assert_eq!(s.instance(&iid(1)).unwrap().status(), InstanceStatus::Ok);
+    assert_eq!(s.retry(&iid(9)), Err(SceneError::InstanceNotFound));
+}
+
+#[test]
+fn remove_instance_returns_it() {
+    let mut s = scene();
+    s.add_instance(&snow(), iid(1));
+    let removed = s.remove_instance(&iid(1)).unwrap();
+    assert_eq!(removed.id(), &iid(1));
+    assert!(s.instances().is_empty());
+    assert!(s.remove_instance(&iid(1)).is_err());
+}
+
+#[test]
+fn scene_name_rules() {
+    assert!(SceneName::parse("  ").is_err());
+    assert!(SceneName::parse(&"x".repeat(41)).is_err());
+    assert_eq!(SceneName::parse("  Tối  ").unwrap().as_str(), "Tối");
+}
+
+#[test]
+fn book_finds_instance_across_scenes_and_roundtrips_json() {
+    let mut book = SceneBook::new(sid(1), SceneName::parse("A").unwrap());
+    book.create_scene(sid(2), SceneName::parse("B").unwrap());
+    book.scene_mut(&sid(2))
+        .unwrap()
+        .add_instance(&snow(), iid(7));
+    assert_eq!(book.scene_of(&iid(7)), Some(sid(2)));
+    book.update_global(GlobalSettings {
+        allow_clicks: false,
+        ..GlobalSettings::default()
+    });
+
+    let v = serde_json::to_value(&book).unwrap();
+    assert_eq!(v["schemaVersion"], 1);
+    let back: SceneBook = serde_json::from_value(v.clone()).unwrap();
+    assert_eq!(back, book);
+
+    // Dữ liệu sai bất biến (active không tồn tại, không có cảnh) thì bị từ chối.
+    let mut bad = v.clone();
+    bad["active"] = json!(sid(9).to_string());
+    assert!(serde_json::from_value::<SceneBook>(bad).is_err());
+    let mut bad = v;
+    bad["scenes"] = json!([]);
+    assert!(serde_json::from_value::<SceneBook>(bad).is_err());
+}
+
+#[test]
+fn global_defaults_match_constraints() {
+    let g = GlobalSettings::default();
+    assert!(g.pause_on_battery);
+    assert!(!g.autostart);
+    assert!(g.allow_clicks);
+    assert!(g.enabled);
+    assert_eq!(g.overflow_max_ratio.get(), 1.5);
+    assert_eq!(
+        serde_json::to_value(g.overflow_mode).unwrap(),
+        json!("auto")
+    );
+    assert_eq!(serde_json::to_value(g.language).unwrap(), json!("vi"));
+}

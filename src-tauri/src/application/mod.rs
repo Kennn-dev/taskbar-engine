@@ -1,0 +1,9 @@
+//! Lớp application: use case và port (trait). Chỉ biết domain/.
+
+pub mod catalog_service;
+pub mod errors;
+pub mod overlay_state;
+pub mod ports;
+pub mod scene_resolver;
+pub mod scene_service;
+pub mod settings_dto;

@@ -1,11 +1,98 @@
 # Progress — sổ bàn giao giữa các session AI
 
 ## Trạng thái hiện tại
-- **Mốc:** M0 ✅ QA xong, chờ Nhat merge PR `m0-spike` → `main` · **Task kế tiếp:** Task 1 — Scaffold · **Nhánh:** `m0-spike`
-- **Cần Nhat:** xem kết quả QA `docs/qa/M0.md` (6/6 ✅) và merge PR M0.
+- **Mốc:** M1 ⏸ chờ Nhat QA (docs/qa/M1.md) rồi merge PR · **Task kế tiếp:** Task 10 (M2) sau khi M1 merge · **Nhánh:** `m1`
+- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. QA M1 (docs/qa/M1.md): 6.2 bấm thật nút Start/khay; 9.1–9.3 nhìn bằng mắt và chọn ảnh qua hộp thoại thật.
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
+
+### 2026-12-21 · /milestone M1 — review toàn nhánh · ✅ xong, chờ Nhat QA
+- Review vòng 1: **FAIL**, 1 cao + 3 trung bình + 8 thấp.
+  - Cao: ô chữ trong form mất ký tự khi gõ (giá trị lấy thẳng từ Rust). Đã sửa: ô có bản nháp, chờ bộ gõ ghép xong mới gửi; test `text_keeps_typed_value_before_roundtrip`, `ime_composition_sends_only_final_text`.
+  - TB: hộp thoại ảnh có svg mà Rust từ chối, báo nhầm "lỗi file". Đã sửa: đuôi ảnh một nguồn trong domain (`IMAGE_EXTENSIONS`, lệnh `image_extensions`), sai đuôi trả `InvalidValue`, ảnh quá 20 MB trả mã mới `FileTooLarge`.
+  - TB: lệnh ghi file chạy trên main thread. Đã sửa: các lệnh đó và `list_system_fonts` là `#[tauri::command(async)]` (thread pool).
+  - TB: Task 9 tự xếp rủi ro thấp. Đã ghi lại trong mục Task 9.
+  - Thấp, đã sửa: `setLang` theo cảnh; overlay chờ `listen` xong mới hỏi trạng thái ban đầu; test lỗi qua `tauriScenesApi`.
+  - Thấp, chưa làm: 5 mục vào backlog; `app.manage` sớm hơn ghi vào plan Task 10.
+- Khám sức khỏe: check-architecture sạch; clippy `-W dead_code` không có gì; export TS không ai dùng chỉ là kiểu công khai và `PLUGIN_KINDS`/`HOST_KINDS` (giữ, mô tả giao thức). Dependency có bản mới ghi backlog, không nâng.
+- LẶP LẠI: thêm dòng vào `architecture-guard` (danh sách Rust ↔ TS gõ tay) và `task-workflow` (xếp rủi ro, QA gõ phím thật).
+- Review vòng 2: **PASS_WITH_NOTES**. Bản sửa vòng 1 đúng. Lỗi mới (TB): lệnh `async` không giữ thứ tự, lần gõ trước có thể ghi đè lần sau. Đã sửa: client gửi lệnh ghi nối tiếp (`serial`), test `writes_run_in_call_order_one_at_a_time`. Thấp, đã sửa: 3 test cho bản nháp của ô nhập, test khóa "20 MB" với `MAX_USER_IMAGE_BYTES`, ghi chú `ALLOWED_EXT`. Thấp, backlog: khe TOCTOU khi kiểm kích thước. LẶP LẠI: thêm dòng "lệnh async không giữ thứ tự" vào `architecture-guard`.
+
+### 2026-12-21 · Task 9 — Cài đặt tối giản, form tự sinh · ✅ xong
+- Đã làm: React 18 cho cửa sổ cài đặt: `api/client.ts` (`UiError`, `ScenesApi`), `i18n.ts`, `form/{SettingsForm, controlRegistry}` (9 loại + "chưa hỗ trợ"), `features/scenes/{ScenesTab, InstanceEditor, useScenes}`. Rust: DTO `application/settings_dto.rs`, 8 lệnh (`commands/{scenes,catalog}.rs`), port `FontCatalog` + `win32/fonts.rs`, `tauri-plugin-dialog` (quyền chỉ cho cửa sổ settings). Tổng 154 test Rust, 46 test TS.
+- Chạy thật qua CDP: thêm instance debug → overlay có lớp mới; đổi nhãn/chế độ → plugin nhận ngay; đặt ảnh → URL `/u/<instance>/…`; tắt → lớp biến mất; gỡ → thư mục instance bị xóa.
+- Quyết định: bản debug mở sẵn cửa sổ cài đặt vì tray tới Task 19 (ghi trong plan).
+- Review: lúc đầu tự xếp thấp, sai: Task 9 thêm crate (`tauri-plugin-dialog`), quyền IPC và lệnh nhận đường dẫn file, nên là **Cao**. Review milestone M1 tính là review của Task 9 (xem mục /milestone M1).
+- Cần Nhat: QA M1 mục 9.1–9.3 bằng mắt.
+- Session sau bắt đầu từ: `/milestone M1`.
+
+### 2026-12-21 · Task 8 — Composition root, plugin debug · ✅ xong
+- Đã làm: `src/composition.rs` (dựng adapter → service → `AppState`, `dev_bootstrap`), `presentation/app_state.rs`, lệnh `get_resolved_scene`/`get_overlay_state`, `infrastructure/{tauri_event_publisher, system_clock}.rs`, `lib.rs` manage `Arc<PluginProtocol>` và `AppState`. Overlay lấy cảnh ban đầu bằng lệnh rồi nghe event. Plugin `plugins-dev/debug` (postMessage thô, 5 tín hiệu, 9 loại setting, `fetch("data.json")`, ô kéo được gửi `hitRegions`). 4 test composition; tổng 150 test Rust, 36 test TS.
+- Chạy thật trên máy Nhat (đọc qua CDP của WebView2): iframe `sandbox="allow-scripts"`, plugin nhận `init` hợp lệ (instanceId, locale vi, geometry 1920×48, taskbarTop 16, đủ 5 tín hiệu, đủ 9 setting, ảnh `http://tdp0.localhost/p/dot.png`), `fetch` ok, storage trả lỗi đúng như dự kiến tới Task 12. Chụp màn hình: chữ debug vẽ đè lên taskbar, click vẫn xuống `Shell_TrayWnd`.
+- Quyết định: `catalog.rs` dời sang Task 9; ghi vào plan cùng các chữ ký mới.
+- Review: không cần — rủi ro thấp.
+- Cần Nhat: không.
+- Session sau bắt đầu từ: Task 9.
+
+### 2026-12-21 · Task 7 — Overlay runtime (TS, theo class) · ✅ xong
+- Đã làm: `shared/protocol.ts`, `overlay/domain/{ports, geometry, InstanceRuntime, RuntimeManager, testkit}.ts`, `overlay/MessageRouter.ts`, `overlay/adapters/{IframeChannel, TauriHostBridge}.ts`, `overlay/main.ts` nghe `scene-changed`/`overlay-state`. Rust: `application/overlay_state.rs`; `ResolvedScene`, `OverlayState` đã có trong `bindings.ts`. 36 test TS, 146 test Rust xanh.
+- Quyết định: số thực trong DTO xuất ra TS là `number` (không `| null`), `settings` là `Record<string, unknown>`, bỏ feature `serde_json1`. Thêm `jsdom` ^28 (có trong Tech Stack; bản 29+ cần Node ≥ 22.13, máy đang 22.12). Storage, subscriptions, hit regions, instance_failed chưa có lệnh Rust: bridge trả lỗi hoặc chỉ ghi console tới Task 11–14 (đã ghi vào plan).
+- Review: PASS_WITH_NOTES. Đã sửa cả 11 phát hiện: instance `failed` không tự mount lại; `load` lần hai → `fail("navigated")`; `destroy` có 250 ms ân hạn để plugin dọn dẹp; chỉ gửi `resize` khi geometry đổi; đổi locale thì nạp lại; bỏ làm tròn chiều cao (DPR lẻ); test cursor dịch theo `y`, z-order không nạp lại iframe; plan cập nhật; test `OverlayState::new`; router và `main.ts` không để lọt lỗi. Điều hướng trước lần `load` đầu: dời Task 12 (backlog).
+- LẶP LẠI: chữ ký lệch plan (lần 3) → siết dòng trong `task-workflow`; mục backlog gán cho task mà không xử lý → thêm dòng `task-workflow`; hai lỗi mới về `destroy`/điều hướng → thêm vào `plugin-contract`.
+- Cần Nhat: không (Task 6 vẫn chờ kiểm bằng mắt).
+- Session sau bắt đầu từ: Task 8.
+
+### 2026-12-21 · Task 6 — Domain Display và cửa sổ overlay · ✅ xong (cập nhật)
+- Review: PASS_WITH_NOTES. Đã sửa: đổi ex-style xong gọi `SetWindowPos(SWP_FRAMECHANGED)` và log lỗi `Get/SetWindowLongPtrW`; DPI lấy bằng `GetDpiForMonitor` của đúng màn hình; test taskbar cạnh trên/dọc không tràn. Không làm `SetLayeredWindowAttributes` (lý do ở backlog). Ghi chú cho Task 10 đã vào plan (thử lại khi chưa có taskbar, gọi surface ngoài khóa, `WM_DPICHANGED`). Chạy lại trên máy Nhat: exstyle vẫn `0x80801B8`, overlay hiện, click vẫn xuyên xuống `Shell_TrayWnd`.
+- LẶP LẠI: chưa trùng; thêm 2 dòng vào "Lỗi thường gặp" của `win32-adapter`.
+
+### 2026-12-21 · Task 6 — (mục cũ) · ⏸ chờ review
+- Cập nhật 2026-12-21: Claude kiểm trên màn hình Nhat, đạt 6.1, 6.3, 6.4 (chi tiết ở docs/qa/M1.md). 6.2 bấm thật bỏ dở vì Nhat đang dùng chuột; đo tự động vẫn đạt.
+- Đã làm: `domain/display/geometry.rs` (ScreenRect, Dpi, TaskbarGeometry, OverlayLayout, 4 test), `infrastructure/win32/{system_probe, overlay_surface}.rs`, thêm crate `windows` 0.62 (có trong Tech Stack, cùng bản Tauri dùng). `lib.rs` đặt overlay lúc khởi động.
+- Đã đo tự động trên máy Nhat: overlay `(0,1000)–(1920,1080)` (taskbar 32 px + tràn 48 px), topmost, click tại taskbar đi xuyên xuống `Shell_TrayWnd`. Sửa: bỏ `WS_EX_APPWINDOW`.
+- Review: chưa chạy (task rủi ro cao). Chạy sau khi kiểm bằng mắt xong.
+- Cần Nhat: nhìn dải đỏ và bấm thử taskbar, checklist `docs/qa/M1.md` mục 6.1–6.4 (hoặc cho Claude quyền xem màn hình để tự kiểm).
+- Session sau bắt đầu từ: kiểm 6.1–6.4 → `/review` Task 6; song song làm Task 7.
+
+### 2026-12-21 · Task 5 — Domain Scene, SceneService, lưu trữ có migration · ✅ xong
+- Đã làm: `domain/scene/{scene, instance, layout, setting_values, scene_book, global_settings}.rs`, `application/{scene_service, scene_resolver}.rs`, `infrastructure/{json_scene_repository, migrations, fs_asset_store}.rs`, fixture `tests/fixtures/app-data/v0.json`. Đủ 20 test plan yêu cầu, thêm test lưu lỗi thì không đổi gì, xóa cảnh dọn dữ liệu, hết origin chỉ hỏng instance đó. 141 test Rust xanh.
+- Quyết định: chữ ký khác plan đã ghi vào plan Task 5. SceneService sửa trên bản sao rồi mới thay, nên lưu lỗi không làm lệch bộ nhớ với file. Copy/xóa ảnh và tra catalog làm ngoài khóa. Sửa luôn `CatalogService::lock` còn `expect` (cùng lỗi review Task 4).
+- Review: không cần — rủi ro thấp.
+- Cần Nhat: không (câu hỏi `connect-src` vẫn mở, xem đầu file).
+- Session sau bắt đầu từ: Task 6.
+
+### 2026-12-21 · Task 4 — Protocol `tdpN` (mỗi plugin một origin), CSP, AssetRef → URL · ✅ xong
+- Đã làm: `infrastructure/plugin_protocol.rs` (OriginPool 32 slot, Origin::parse, CSP, `/p/` và `/u/`, 413 khi file > 64 MB), đăng ký 32 scheme trong `lib.rs` (503 tới khi Task 8 `manage(Arc<PluginProtocol>)`). 22 test.
+- Quyết định: `csp_for` nhận thêm `Origin`; tra cứu qua trait `ProtocolLookup` thay cho `PluginRepository::dir_of` (đã sửa plan Task 4 và Task 8). `Access-Control-Allow-Origin: *` cho module script/canvas từ origin `null`. `Hostname` từ chối `*.localhost`.
+- Review: PASS_WITH_NOTES. Đã sửa: mutex poison không panic, handler luôn trả lời (catch_unwind → 500); chặn domain `*.localhost` trong `permissions.network`; sửa plan; giới hạn 413; test gỡ plugin không nhả slot làm lại cho thật, test CSP không chứa origin plugin khác. Còn mở, đã ghi backlog: fetch file trong gói (`connect-src` không có origin của plugin) và ảnh từ domain khai báo (cần Nhat chọn, xem "Cần Nhat"); `'unsafe-eval'`; Range cho media; mã lỗi riêng cho AssetRef xấu; plugin tự điều hướng iframe sang origin plugin khác (Task 7/12); `Origin::parse` với IPv6; gộp tra cứu hai lần trong `handle`.
+- LẶP LẠI: `lock().expect` trong adapter (lần 2) → thêm vào "Lỗi thường gặp" của `architecture-guard`; chữ ký lệch plan mà chưa sửa plan (lần 2) → thêm vào `task-workflow`.
+- Cần Nhat: có, câu hỏi về `connect-src` (không chặn Task 5–9).
+- Session sau bắt đầu từ: Task 5.
+
+### 2026-12-20 · Task 3 — Import/cài plugin, port, adapter, CatalogService, AppError · ✅ xong
+- Đã làm: `application/{ports.rs, errors.rs, catalog_service.rs}`, `infrastructure/{zip_package_reader.rs (+ ZipPackageWriter), fs_plugin_repository.rs, test_support.rs}`, `domain/events.rs`. Thêm crate `zip` 9 (deflate). 12 test plan yêu cầu đều có, cộng thêm test cho rename-under-lock, id trùng dev/cài, `dev-folders.json` hỏng.
+- Quyết định: chữ ký `PluginRepository` khác plan bản đầu (đã sửa plan). Một id chỉ là bản cài **hoặc** thư mục dev (`PluginIdConflict`). Thêm mã `PluginIdConflict`, `PreviewNotFound`. Không dùng `tempfile`. `dev-folders.json` có `schema_version` và `.bak` khi hỏng.
+- Review: PASS_WITH_NOTES. Đã sửa: (1) khôi phục `.<id>.old` khi app tắt giữa lúc cài; (2) xóa đệ quy ra ngoài khóa (`purge_trash`); (3) luật id dev/cài, bỏ gói có id khác tên thư mục; (4) đếm cả entry thư mục, kiểm `archive.len()` sớm; (5) `dev-folders.json` có schema + `.bak`; (6) không panic khi mutex poisoned; (8) chặn tên trùng khác hoa thường; (7, 9, 11) ghi chú test, doc ràng buộc cùng ổ đĩa, sửa plan. Còn mở: (10) zip hỏng hiện báo `Io` — cân nhắc mã `ZipCorrupt` khi làm UI import (Task 17), đã ghi backlog. LẶP LẠI: lần đầu gặp, chưa thêm vào skill.
+- Cần Nhat: không.
+- Session sau bắt đầu từ: Task 4.
+
+### 2026-12-20 · Task 2 — Domain Catalog, manifest, schema, plugin · ✅ xong
+- Đã làm: `domain/shared` (`PluginId`, `AssetPath`, `LocalizedText`+`Lang`, `Fraction`, `Ratio`, `ParseError`), `domain/signal/name.rs` (`SignalName`), `domain/catalog` (`RawManifest`, `Manifest`, `ManifestValidator`, `SettingSchema` với `defaults`/`coerce`, `Permissions`/`Hostname`, `KnownCapabilities`, `Plugin`, `Capability`). 41 test domain, có đủ 18 test plan yêu cầu; fixture `src-tauri/tests/fixtures/manifests/full.json`.
+- Thêm crate `thiserror` 1 và `semver` 1 (có sẵn trong Tech Stack). Không dùng crate `regex`: các regex của plan viết bằng tay.
+- Chi tiết khác plan: `SettingDef { key, label, description, kind: SettingKind }` (các loại nằm ở `SettingKind`); `RawManifest::from_value` chỉ kiểm đủ trường bắt buộc, validator báo lỗi theo đường dẫn trường (`settings[3].step`). Validator còn kiểm thêm: `layout.allowed` phải chứa `default`, `defaultRegion` có `from < to`, `default` của select/range/color phải hợp lệ, `icon` và ảnh mặc định phải có trong gói.
+- Review: không cần — rủi ro thấp.
+- Cần Nhat: không.
+- Session sau bắt đầu từ: `/next` → Task 3.
+
+### 2026-12-20 · Task 1 — Scaffold, các lớp, specta, log, luật kiến trúc · ✅ xong
+- Đã làm: crate `taskbar-decor` (lib `taskbar_decor_lib`) với 4 lớp `domain/application/infrastructure/presentation`; `tauri.conf.json` có 2 cửa sổ `overlay`, `settings` đúng plan; Vite 2 trang + vitest smoke.
+- `log_sink::init` ghi `app.log` trong `app_log_dir()` (`%LOCALAPPDATA%\app.decorhost.desktop\logs`), xoay vòng 3 file × 1 MB. Tự viết writer xoay theo dung lượng vì `tracing-appender` chỉ xoay theo thời gian; vẫn dùng `tracing-appender::non_blocking`.
+- `specta_builder()` (tauri-specta `=2.0.0-rc.30`, specta `=2.0.0-rc.29`, specta-typescript `=0.0.16`, ghim bản rc). Debug build export `src/shared/bindings.ts`; test `bindings_are_up_to_date` nằm ở `src-tauri/tests/bindings.rs` (đã sửa plan) vì presentation/ không được dùng `std::fs`.
+- Đã thấy `domain_is_pure` đỏ khi thêm `use std::fs;` vào domain, rồi xóa. Không thêm `@types/node`: `vite.config.ts` dùng đường dẫn tương đối.
+- Review: không cần — rủi ro thấp.
+- Cần Nhat: không.
+- Session sau bắt đầu từ: `/next` → Task 2 (Domain Catalog).
 
 ### 2026-12-20 · Mốc M0 — QA · ✅
 - Đã làm: theo yêu cầu của Nhat, AI chạy `docs/qa/M0.md` trên máy Nhat. 6/6 ✅. Câu (e): toggle `ignore_cursor` đạt 61.1 lần/s, không thấy nhấp nháy, nhưng chỉ 8/20 click được nhận → Task 14 không bật/tắt theo nhịp. Tick Task 0 Step 2.

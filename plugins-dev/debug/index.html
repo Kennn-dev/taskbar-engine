@@ -1,0 +1,23 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <style>
+      html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
+        font: 11px/1.25 monospace; color: #00ff88; }
+      #out { position: absolute; left: 4px; bottom: 2px; white-space: pre; pointer-events: none;
+        text-shadow: 0 0 2px #000, 0 0 2px #000; }
+      #pic { position: absolute; right: 4px; bottom: 4px; width: 24px; height: 24px; }
+      #box { position: absolute; left: 50%; bottom: 4px; width: 24px; height: 24px;
+        background: rgba(255, 80, 80, 0.8); cursor: grab; }
+      #paused { position: absolute; right: 36px; bottom: 4px; font-weight: bold; color: #ff5050; display: none; }
+    </style>
+  </head>
+  <body>
+    <div id="out">đang chờ init…</div>
+    <img id="pic" alt="" />
+    <div id="box"></div>
+    <div id="paused">PAUSED</div>
+    <script src="debug.js"></script>
+  </body>
+</html>

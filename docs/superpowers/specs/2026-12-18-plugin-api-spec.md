@@ -148,7 +148,7 @@ Lưu ý cho người viết plugin: `brightness.supported` thường là `false`
 
 - Plugin chạy trong `iframe sandbox="allow-scripts"`, có origin riêng và **không có** `allow-same-origin`. Vì vậy **không dùng được `localStorage`, `IndexedDB` hay cookie**. Muốn lưu dữ liệu thì dùng `decor.storage` (mục 8).
 - Không có quyền truy cập file, không có Tauri IPC, không mở được cửa sổ hay popup.
-- **Mạng bị chặn**, trừ những domain khai báo trong `permissions.network`.
+- **Mạng bị chặn**, trừ những domain khai báo trong `permissions.network`. Riêng file trong gói của chính plugin thì luôn đọc được bằng `fetch()` với đường dẫn tương đối (ví dụ `fetch("data.json")`, `WebAssembly.instantiateStreaming(fetch("x.wasm"))`). File của plugin khác thì không.
 - **Không nhận phím.** Click và kéo chỉ nhận được khi plugin có `interactive: true`, và chỉ trong vùng nhận click (mục 7a). Plugin không khai báo `interactive` thì không bao giờ nhận sự kiện chuột từ DOM; muốn phản ứng theo chuột thì dùng tín hiệu `cursor`.
 - Host ping plugin định kỳ và SDK tự trả lời. Plugin không phản hồi trong khoảng 5 giây (ví dụ do vòng lặp chặn luồng chính), hoặc ném lỗi chưa bắt quá 20 lần mỗi phút, thì host sẽ gỡ instance và đánh dấu lỗi.
 
@@ -241,3 +241,4 @@ Nếu viết plugin mà thấy bộ khung thiếu, thì **ghi lại và đề xu
 | Ngày | Thay đổi | Loại |
 |---|---|---|
 | 2026-12-18 | Bản đầu tiên của API v1: tín hiệu mở rộng được, `optionalSignals`, `interactive` + hit regions, một plugin có sẵn (Tuyết / mưa) | — |
+| 2026-12-20 | Plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng của plugin) | thêm |

@@ -131,7 +131,7 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 **Files:**
 - Create: project Tauri 2 + Vite (hai trang `overlay`, `settings`); cây thư mục `src-tauri/src/{domain,application,infrastructure,presentation}` có `mod.rs`; `src-tauri/src/infrastructure/log_sink.rs`; `src-tauri/tests/architecture_rules.rs`; `vitest.config.ts`
 - Modify: `tauri.conf.json`: identifier `app.decorhost.desktop`. Cửa sổ `overlay`: `transparent`, `decorations:false`, `alwaysOnTop`, `skipTaskbar`, `visible:false`, `shadow:false`, `focus:false`. Cửa sổ `settings`: 960×640, `visible:false`.
-- Test: `src-tauri/tests/architecture_rules.rs`, `src-tauri/src/presentation/commands/mod.rs` (test kiểm bindings)
+- Test: `src-tauri/tests/architecture_rules.rs`, `src-tauri/tests/bindings.rs` (test kiểm bindings; đặt ở `tests/` vì luật `presentation-thin` cấm `std::fs` trong presentation/)
 
 **Interfaces:**
 - Produces:
@@ -139,13 +139,13 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `presentation::commands::specta_builder() -> tauri_specta::Builder`: nơi đăng ký mọi command và event
   - Ở debug build, app tự export `src/shared/bindings.ts` khi khởi động
 
-- [ ] **Step 1:** Viết các test sau:
+- [x] **Step 1:** Viết các test sau:
   - `architecture_rules::domain_is_pure`: quét mọi file `.rs` trong `src/domain/`, fail nếu chứa `tauri::`, `windows::`, `std::fs`, `cpal::`, `wmi::`, `zip::`, `notify::`
   - `architecture_rules::application_has_no_infra`: quét `src/application/`, fail nếu chứa `crate::infrastructure` hoặc `crate::presentation`
   - `bindings_are_up_to_date`: export ra file tạm rồi so với `src/shared/bindings.ts`
-- [ ] **Step 2:** Run `cargo test` → PASS (lúc này các thư mục còn rỗng). Thêm thử `use std::fs;` vào một file domain → `domain_is_pure` FAIL. Xóa dòng đó đi.
-- [ ] **Step 3:** Run `npm run tauri dev` → app chạy, có file log trong `app_log_dir()`. Run `npm test` → PASS (smoke test).
-- [ ] **Step 4:** Repo đã có sẵn `docs/`, `CLAUDE.md`, `.claude/` (skill, hook, lệnh) và `scripts/git-hooks/pre-commit`. Đừng ghi đè lên chúng khi scaffold (`npm create tauri-app` tạo vào thư mục tạm rồi chép sang). Chạy `node .claude/skills/architecture-guard/scripts/check-architecture.mjs` → sạch. Commit `chore: scaffold layered tauri app`.
+- [x] **Step 2:** Run `cargo test` → PASS (lúc này các thư mục còn rỗng). Thêm thử `use std::fs;` vào một file domain → `domain_is_pure` FAIL. Xóa dòng đó đi.
+- [x] **Step 3:** Run `npm run tauri dev` → app chạy, có file log trong `app_log_dir()`. Run `npm test` → PASS (smoke test).
+- [x] **Step 4:** Repo đã có sẵn `docs/`, `CLAUDE.md`, `.claude/` (skill, hook, lệnh) và `scripts/git-hooks/pre-commit`. Đừng ghi đè lên chúng khi scaffold (`npm create tauri-app` tạo vào thư mục tạm rồi chép sang). Chạy `node .claude/skills/architecture-guard/scripts/check-architecture.mjs` → sạch. Commit `chore: scaffold layered tauri app`.
 
 ### Task 2: Domain Catalog — manifest, schema, plugin
 
@@ -163,7 +163,7 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `Plugin { manifest, source: PluginSource::{Installed, DevFolder} }` kèm `fn can_be_replaced_by(&self, incoming: &Manifest) -> Result<(), CatalogError>` và `fn capabilities(&self) -> Vec<Capability>`. `Capability` gồm `Signal(SignalName) | Network(Hostname) | Interactive`.
   - `ManifestError` có các biến thể: `InvalidField{field}`, `UnsupportedApi(u32)`, `NeedsNewerApp{missing: Vec<String>}`, `MissingFile(String)`, `DuplicateSettingKey(String)`.
 
-- [ ] **Step 1:** Viết các test sau:
+- [x] **Step 1:** Viết các test sau:
   - Manifest đầy đủ trong spec mục 3 → parse OK
   - `rejects_bad_id`
   - `rejects_api_2`
@@ -182,30 +182,30 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `replace_only_with_higher_version`
   - `capabilities_list_signals_network_interactive`
   - `localized_fallback_order`
-- [ ] **Step 2:** Run `cargo test domain::catalog` → FAIL. Implement. Run lại → PASS. Run `cargo test architecture_rules` → PASS.
-- [ ] **Step 3:** Commit `feat(domain): catalog model and manifest validation`.
+- [x] **Step 2:** Run `cargo test domain::catalog` → FAIL. Implement. Run lại → PASS. Run `cargo test architecture_rules` → PASS.
+- [x] **Step 3:** Commit `feat(domain): catalog model and manifest validation`.
 
 ### Task 3: Import/cài plugin — port, adapter, CatalogService, AppError
 
 **Files:**
 - Create: `application/ports.rs` (khai báo mọi port, xem Interfaces), `application/errors.rs`, `application/catalog_service.rs`, `infrastructure/zip_package_reader.rs`, `infrastructure/fs_plugin_repository.rs`
-- Test: `catalog_service.rs` (dùng port giả in-memory), `zip_package_reader.rs` và `fs_plugin_repository.rs` (dùng `tempfile`)
+- Test: `catalog_service.rs` (dùng port giả in-memory), `zip_package_reader.rs` và `fs_plugin_repository.rs` (thư mục tạm qua `infrastructure/test_support.rs`, không thêm crate `tempfile`)
 
 **Interfaces:**
 - Produces:
-  - `ports.rs`:
-    - `PluginRepository { list, get, install(StagedPackage) -> Plugin, remove(id), dir_of(id) -> PathBuf }`
-    - `PackageReader { stage(zip) -> Result<StagedPackage, PackageError> }`; `StagedPackage { staging_dir, raw_manifest, files: HashSet<AssetPath>, instance_preset: Option<InstancePreset> }`
-    - `PackageWriter { write(dir, extra: Vec<(name, bytes)>, dest) }`
-    - `SceneRepository`, `AssetStore`, `KvStore`, `SystemProbe`, `OverlaySurface`, `EventPublisher`, `Clock` (khai báo trước ở đây; Task 5, 6, 10 và 12 dùng tới)
-  - `AppError { code: AppErrorCode, detail }`. Các mã: `ZipUnsafePath`, `ZipTooLarge`, `ZipTooManyFiles`, `ManifestNotAtRoot`, `ManifestInvalid`, `PluginNeedsNewerApp`, `VersionNotHigher`, `PluginNotFound`, `LastSceneCannotBeDeleted`, `StorageQuotaExceeded`, `OriginPoolExhausted`, `RendererKillFailed`, `Io`. Có `From<ManifestError>`, `From<CatalogError>`, `From<PackageError>`, `From<AssetError>` (Task 4). Mỗi mã có bản dịch vi/en.
+  - `ports.rs` _(đã làm khác plan bản đầu; ghi theo code thật)_:
+    - `PluginRepository { scan() -> Vec<StoredPackage>, install(&StagedPackage, &PluginId) -> PathBuf, read_dev_folder(dir), register_dev_folder(id, dir), remove(id, source), purge_trash() }`. Dưới khóa chỉ đổi tên thư mục; `purge_trash` (xóa đệ quy) gọi sau khi nhả khóa. `dir_of(id)` nằm ở `CatalogService`.
+    - `PackageReader { stage(zip) -> Result<StagedPackage, PackageError>, discard(&StagedPackage) }`; `StagedPackage { staging_dir, raw_manifest, files: HashSet<AssetPath>, instance_preset: Option<InstancePreset> }`
+    - `PackageWriter { write(dir, extra: &[(name, bytes)], dest) }`, `EventPublisher { publish(DomainEvent) }`, `Clock { now_ms() }`
+    - Port của task sau (`SceneRepository`, `AssetStore`, `KvStore`, `SystemProbe`, `OverlaySurface`, `PluginProcessControl`) do **task dùng tới tự khai báo** (Task 5, 6, 10, 11, 12), khi đã có kiểu domain của chúng.
+  - `AppError { code: AppErrorCode, detail }`. Các mã: `ZipUnsafePath`, `ZipTooLarge`, `ZipTooManyFiles`, `ManifestNotAtRoot`, `ManifestInvalid`, `PluginNeedsNewerApp`, `VersionNotHigher`, `PluginNotFound`, `PluginIdConflict`, `PreviewNotFound`, `LastSceneCannotBeDeleted`, `StorageQuotaExceeded`, `OriginPoolExhausted`, `RendererKillFailed`, `Io`. Có `From<ManifestError>`, `From<CatalogError>`, `From<PackageError>`, `From<AssetError>` (Task 4). Mỗi mã có bản dịch vi/en.
   - `CatalogService` (bên trong có `Mutex<CatalogState>`):
     - `preview_import(zip) -> Result<ImportPreview, AppError>`. `ImportPreview { preview_id, manifest_summary, capabilities, is_update, current_version }`
-    - `confirm_import(preview_id) -> Result<Plugin, AppError>`: publish `CatalogChanged`; nếu gói có `instance.json` thì trả kèm preset cho Task 17 dùng
-    - `remove(id)`, `export(id, dest)`, `register_dev_folder(path)`, `list() -> Vec<PluginSummary>`, `known_capabilities()`
+    - `confirm_import(preview_id) -> Result<ConfirmedImport { plugin, preset }, AppError>`: publish `CatalogChanged`; nếu gói có `instance.json` thì trả kèm preset cho Task 17 dùng
+    - `cancel_import(preview_id)`, `remove(id)`, `export(id, dest)`, `dir_of(id)`, `get(id)`, `register_dev_folder(path)`, `list() -> Vec<PluginSummary>`, `known_capabilities()`
   - `ZipPackageReader::new(limit_bytes, limit_files)`: kiểm tổng `size()` khai báo **trước** khi giải nén, đồng thời đếm byte thật lúc ghi và dừng ngay khi vượt (review #11). Dùng `enclosed_name()`, bỏ qua `__MACOSX/`.
 
-- [ ] **Step 1:** Viết các test sau:
+- [x] **Step 1:** Viết các test sau:
   - adapter:
     - `rejects_traversal_entry`: không có file nào bị ghi ra ngoài thư mục staging
     - `rejects_declared_size_over_limit_before_extract`
@@ -220,18 +220,18 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
     - `confirm_publishes_catalog_changed_after_unlock`: publisher giả thử khóa service trong lúc nhận event và không được deadlock
     - `remove_publishes`
     - `staging_cleaned_after_confirm_or_expiry`
-- [ ] **Step 2:** Run `cargo test catalog` → FAIL. Implement. Run lại → PASS.
-- [ ] **Step 3:** Commit `feat: plugin import with safe zip reader`.
+- [x] **Step 2:** Run `cargo test catalog` → FAIL. Implement. Run lại → PASS.
+- [x] **Step 3:** Commit `feat: plugin import with safe zip reader`.
 
 ### Task 4: Custom protocol theo bể `tdpN` (mỗi plugin một origin), CSP, AssetRef → URL
 
 **Files:**
 - Create: `infrastructure/plugin_protocol.rs`
-- Modify: `lib.rs` (đăng ký `register_uri_scheme_protocol` cho từng scheme `tdp0` … `tdp31`, cùng một handler; ADR 0007)
+- Modify: `lib.rs` (đăng ký `register_asynchronous_uri_scheme_protocol` cho từng scheme `tdp0` … `tdp31`; handler lấy `Arc<PluginProtocol>` qua `try_state`, đọc file trong `spawn_blocking`, panic thì trả 500; chưa có state thì 503; ADR 0007)
 - Test: mod tests
 
 **Interfaces:**
-- Consumes: `PluginRepository::dir_of`, `Manifest.permissions`, `AssetRef` (Task 5 định nghĩa; ở task này tạm khai báo trong `domain/scene/asset_ref.rs`)
+- Consumes: trait `ProtocolLookup { plugin(id) -> Option<(PathBuf, Manifest)>, instance_owner(InstanceId) -> Option<PluginId>, user_files_dir(InstanceId) -> Option<PathBuf> }` (khai báo trong `plugin_protocol.rs`, composition root cài ở Task 8 từ `CatalogService` + `SceneService`), `Manifest.permissions`, `AssetRef` (Task 5 định nghĩa; ở task này tạm khai báo trong `domain/scene/asset_ref.rs`)
 - Produces:
   - _Nếu ADR 0007 bị thay thế thì quay lại một origin `tdplugin` chung._
   - `struct OriginPool` (32 slot): `fn slot_for(&mut self, id: &PluginId) -> Result<u8, AssetError>` (cấp slot trống hoặc trả slot đã cấp), `fn plugin_at(slot) -> Option<PluginId>`, `fn origin_of(id) -> Option<Origin>`. Hết slot → `AssetError::OriginPoolExhausted` (→ `AppErrorCode::OriginPoolExhausted`).
@@ -242,16 +242,17 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - URL file người dùng: `http://tdp<N>.localhost/u/<instanceId>/<file>`, chỉ phục vụ khi instance thuộc plugin đang giữ slot N. Chỉ trả content-type ảnh, font, media, kèm `X-Content-Type-Options: nosniff`, để file người dùng chọn không bị nạp như script.
   - Mọi response của `tdpN` có `Cache-Control: no-store`.
   - `fn entry_url(id, entry) -> Result<String, AssetError>`, `fn asset_url(instance_id, r: &AssetRef, plugin_id) -> Result<String, AssetError>`. Đây là chỗ **duy nhất** biết dạng URL (review #6).
-  - `fn csp_for(m: &Manifest) -> String`
+  - `fn csp_for(m: &Manifest, origin: &Origin) -> String` (origin của slot ghi cạnh `'self'`, vì iframe sandbox có origin mờ)
+  - `PluginProtocol::new(Arc<dyn ProtocolLookup>)`, `handle(slot, path) -> ProtocolResponse`, `pool()`. File lớn hơn `MAX_RESPONSE_BYTES` (64 MB) trả 413.
   - `fn resolve(slot, url_path) -> Result<(PathBuf, PluginId), AssetError>`
   - `struct Origin { scheme, host, port }` với `fn parse(url) -> Option<Origin>`: so khớp **đúng origin**, không so chuỗi con (`tdp1` khác `tdp10`). Task 11 dùng.
 
-- [ ] **Step 1:** Viết các test sau:
+- [x] **Step 1:** Viết các test sau:
   - `resolves_plugin_file`
   - `rejects_encoded_dotdot`
   - `unknown_plugin_404`
   - `resolves_user_file`
-  - `csp_blocks_network_by_default` (`connect-src 'none'`)
+  - `csp_blocks_network_by_default` (`connect-src` chỉ có origin của plugin; đổi qua `/spec-change` 2026-12-20)
   - `csp_allows_declared_domains`
   - `csp_has_no_remote_script`
   - `content_type_by_extension` (`.js`, `.wasm`, `.png`, `.json`)
@@ -265,8 +266,8 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `responses_are_no_store`
   - `origin_parse_distinguishes_tdp1_and_tdp10`
   - `pool_exhausted_fails_only_that_instance`
-- [ ] **Step 2:** Run `cargo test plugin_protocol` → FAIL. Implement. Run lại → PASS.
-- [ ] **Step 3:** Commit `feat: per-plugin origin protocol with CSP`.
+- [x] **Step 2:** Run `cargo test plugin_protocol` → FAIL. Implement. Run lại → PASS.
+- [x] **Step 3:** Commit `feat: per-plugin origin protocol with CSP`.
 
 ### Task 5: Domain Scene, SceneService, lưu trữ có migration
 
@@ -291,7 +292,14 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `SceneResolver::resolve(book, catalog, known, lang, url: &dyn AssetUrls) -> ResolvedScene`: tính `signals = (bắt buộc ∪ tùy chọn) ∩ known` và `interactionEnabled = allow_clicks && instance.interactive && manifest.interactive`.
   - `JsonSceneRepository`: dùng file `app-data.json`, có `{ "schemaVersion": 1, ... }`, ghi nguyên tử, file hỏng thì đổi thành `.bak` rồi trả `SceneBook::default()` (một cảnh "Mặc định"). `migrations::migrate(value: Value) -> Result<Value>` áp lần lượt từng bước từ v0 lên v1.
 
-- [ ] **Step 1:** Viết các test sau:
+- _Code thật (2026-12-21), khác bản đầu:_
+  - Domain không tự sinh id: `Scene::add_instance(&Plugin, InstanceId)`; `SceneService::add_instance(plugin_id) -> InstanceId` sinh UUID. `Scene::set_image(id, key, AssetRef, &SettingSchema) -> Option<AssetRef>` (trả ảnh cũ). `SceneBook::delete_scene` trả `Scene` đã xóa (service dọn dữ liệu instance). `SceneBook` đọc từ JSON có kiểm bất biến (có cảnh, `active` tồn tại, id instance không trùng).
+  - Port mới (`application/ports.rs`): `SceneRepository { load() -> SceneBook, save(&SceneBook) }`, `AssetStore { import(instance, src) -> String, delete(instance, file), remove_instance(instance) }`, `PluginLookup { plugin(id), plugins() }` (cài cho `CatalogService`), `AssetUrls { entry_url, asset_url }` (cài cho `PluginProtocol`).
+  - `SceneResolver::resolve(...) -> Resolution { scene: ResolvedScene, failed: Vec<(InstanceId, AssetError)> }`; `SceneService::resolved(known, urls) -> ResolvedScene` tự `mark_failed` các instance trong `failed`. `ResolvedInstance.locale` là chuỗi `"vi"`/`"en"`; `LayoutDto` tag `kind`. Ảnh trong `settings` đã đổi thành URL.
+  - `AppErrorCode` thêm `SceneNotFound`, `InstanceNotFound`, `InvalidValue`. specta bật feature `serde_json1` (cho `settings`).
+  - `FsAssetStore`: `<root>/<instanceId>/files/` (ảnh, `files_dir()` cho `ProtocolLookup`) và `<root>/<instanceId>/storage/` (Task 10). Chỉ nhận đuôi ảnh/font/media.
+  - v0 của `app-data.json`: không có `schemaVersion`, dùng `activeScene` và `settings`. Bản gốc giữ ở `app-data.json.v0.bak`; file hỏng hoặc bản mới hơn thành `.bak` (không ghi đè `.bak` cũ).
+- [x] **Step 1:** Viết các test sau:
   - domain:
     - `add_instance_uses_schema_defaults`
     - `update_values_coerces`
@@ -316,8 +324,8 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
     - `resolver_intersects_signals_with_known`
     - `resolver_interaction_flag`
     - `resolver_skips_missing_failed_disabled`
-- [ ] **Step 2:** Run `cargo test scene` → FAIL. Implement. Run lại → PASS.
-- [ ] **Step 3:** Commit `feat: scene domain, service and migrating repository`.
+- [x] **Step 2:** Run `cargo test scene` → FAIL. Implement. Run lại → PASS.
+- [x] **Step 3:** Commit `feat: scene domain, service and migrating repository`.
 
 ### Task 6: Domain Display (hình học) và cửa sổ overlay
 
@@ -332,19 +340,21 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - Adapter `Win32SystemProbe::taskbar() -> Option<TaskbarGeometry>`, dùng `SHAppBarMessage(ABM_GETTASKBARPOS / ABM_GETSTATE)` và `GetDpiForWindow(Shell_TrayWnd)`. Task 10 mở rộng thành `snapshot()`.
   - `Win32OverlaySurface` cài port `OverlaySurface { place(&OverlayGeometry), set_click_through(bool), reassert_topmost(), show(bool) }`. Ex-style: `WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`. Đặt vị trí bằng `SetWindowPos(HWND_TOPMOST, …, SWP_NOACTIVATE)`.
 
-- [ ] **Step 1:** Viết các test sau:
+- _Code thật (2026-12-21):_ `TaskbarGeometry` có thêm `monitor: ScreenRect` (để kẹp mép trên). Port `SystemProbe { taskbar() }` và `OverlaySurface` khai báo trong `application/ports.rs`. Overlay bỏ `WS_EX_APPWINDOW` mà Tauri tự đặt. `lib.rs::place_overlay` đặt overlay một lần lúc khởi động; Task 8/10 thay bằng coordinator.
+- [x] **Step 1:** Viết các test sau:
   - `overlay_extends_upwards`: `{0,1035,1920,45}` với ratio 1.5 → `{0,967,1920,113}`
   - `overlay_clamped_to_screen_top`
   - `css_values_at_144_dpi`
   - `dpi_change_changes_css_geometry`
-- [ ] **Step 2:** Run `cargo test geometry` → FAIL. Implement. Run lại → PASS.
-- [ ] **Step 3:** Kiểm tra thủ công: overlay có nền đỏ bán trong suốt (tạm thời) phủ đúng taskbar cộng phần tràn, và click xuống taskbar vẫn được.
-- [ ] **Step 4:** Commit `feat: display geometry and win32 overlay surface`.
+- [x] **Step 2:** Run `cargo test geometry` → FAIL. Implement. Run lại → PASS.
+- [x] **Step 3:** Kiểm tra thủ công: overlay có nền đỏ bán trong suốt (tạm thời) phủ đúng taskbar cộng phần tràn, và click xuống taskbar vẫn được.
+- [x] **Step 4:** Commit `feat: display geometry and win32 overlay surface`.
 
 ### Task 7: Overlay runtime (TS, theo class)
 
 **Files:**
-- Create: `src/shared/protocol.ts`, `src/overlay/domain/{InstanceRuntime.ts, RuntimeManager.ts, geometry.ts}`, `src/overlay/adapters/{TauriHostBridge.ts, IframeChannel.ts}`, `src/overlay/MessageRouter.ts`, `src/overlay/main.ts`
+- Create: `src/shared/protocol.ts`, `src/overlay/domain/{InstanceRuntime.ts, RuntimeManager.ts, geometry.ts, ports.ts, testkit.ts}`, `src/overlay/adapters/{TauriHostBridge.ts, IframeChannel.ts}`, `src/overlay/MessageRouter.ts`, `src/overlay/main.ts`, `src-tauri/src/application/overlay_state.rs` (`OverlayState`, `OverlaySize`; `OverlayState::new(&OverlayGeometry, visible, paused, overflow_allowed)` dùng ở Task 10)
+- Modify: `presentation/commands/mod.rs` (đăng ký kiểu `ResolvedScene`, `OverlayState` cho bindings). Trường `f64` đánh `#[specta(type = specta_typescript::Number)]`, `settings` là `Record<string, unknown>`; bỏ feature `serde_json1` của specta.
 - Test: `src/overlay/domain/*.test.ts`, `src/overlay/MessageRouter.test.ts`
 
 **Interfaces:**
@@ -353,11 +363,11 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `protocol.ts`: `TdMessage { td: 1; kind; id?; data? }`, `isTdMessage`, `msg()`
   - `geometry.ts`: `instanceGeometry(layout, state) -> { left, width, height, top, plugin: PluginGeometry }` (PluginGeometry theo spec mục 6)
   - `interface PluginChannel { post(m: TdMessage): void; source(): MessageEventSource | null }`, cài đặt bởi `IframeChannel`
-  - `interface HostBridge { storageGet; storageSet; storageRemove; log; instanceFailed; reportSubscriptions; reportHitRegions }`, cài đặt bởi `TauriHostBridge`; bản giả dùng cho test
-  - `class InstanceRuntime`: trạng thái `loading | ready | paused | failed | destroyed`. Các method: `mount(container)`, `onReady()`, `pause()`, `resume()`, `updateSettings(v)`, `resize(g)`, `deliver(name, payload)`, `fail(reason)`, `destroy()`. **Chuyển trạng thái không hợp lệ thì ném lỗi** (review #10). Ở trạng thái `paused`, `deliver` không gửi gì.
-  - `class RuntimeManager`: `apply(scene, state)` (diff theo `id`; settings đổi thì gọi `updateSettings`, layout hoặc state đổi thì gọi `resize`), `setPaused(bool)`, `get(id)`, `byWindow(source)`, `broadcastSignal(name, payload)` (dịch toạ độ `cursor` theo từng instance và tính `inside`), `subscriptions(): string[]`
+  - `interface HostBridge { storageGet; storageSet; storageRemove; log; instanceFailed; reportSubscriptions; reportHitRegions }`, cài đặt bởi `TauriHostBridge`; bản giả dùng cho test (`domain/testkit.ts`). Ở Task 7, `TauriHostBridge` chưa có lệnh Rust: storage trả lỗi (plugin nhận `storageResult { ok: false }`), các hàm còn lại chỉ ghi console; Task 11–14 thay bằng lệnh thật. Bridge còn có `onScene`, `onOverlayState` (nghe event `scene-changed`, `overlay-state`).
+  - `class InstanceRuntime(inst, overlayState, bridge, createChannel, later?)`: trạng thái `loading | ready | paused | failed | destroyed`. Các method: `mount(container)`, `onReady()`, `pause()` (đang `loading` thì dừng ngay khi `ready`), `resume()`, `updateSettings(v)`, `resize(overlayState, inst?)` (luôn áp CSS; chỉ gửi `resize` khi geometry của plugin đổi), `setInteraction(enabled)` (gửi `interactionChanged`), `deliver(name, payload)`, `reply(kind, data, id)`, `setZIndex(z)`, `fail(reason)`, `destroy()` (gửi `destroy`, ẩn và cắt kênh, gỡ iframe sau `DESTROY_GRACE_MS` = 250 ms). `load` lần hai (iframe tự điều hướng) → `fail("navigated")`. **Chuyển trạng thái không hợp lệ thì ném lỗi** (review #10). Ở trạng thái `paused`, `deliver` không gửi gì.
+  - `class RuntimeManager(container, bridge, createChannel, later?)`: `apply(scene, state)` (diff theo `id`; `entryUrl`, `signals` hay `locale` đổi thì dựng lại iframe; settings đổi thì gọi `updateSettings`, layout, opacity hoặc state đổi thì gọi `resize`; instance `failed` giữ nguyên, không tự mount lại, trừ khi `entryUrl` đổi; thứ tự lớp bằng `z-index`, không di chuyển iframe trong DOM), `setPaused(bool)`, `get(id)`, `byWindow(source)`, `broadcastSignal(name, payload)` (dịch toạ độ `cursor` theo từng instance và tính `inside`), `subscriptions(): string[]`
 
-- [ ] **Step 1:** Viết các test sau:
+- [x] **Step 1:** Viết các test sau:
   - geometry:
     - `full_spans_overlay`
     - `region_fraction`: `{.1,.4}` trên overlay rộng 1000 → left 100, width 300
@@ -386,29 +396,31 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
     - `ready_transitions_runtime`
     - `storage_roundtrip_same_id`
     - `log_error_forwarded`
-- [ ] **Step 2:** Run `npm test -- overlay` → FAIL. Implement. Run lại → PASS.
-- [ ] **Step 3:** Commit `feat(overlay): instance runtime and manager`.
+- [x] **Step 2:** Run `npm test -- overlay` → FAIL. Implement. Run lại → PASS.
+- [x] **Step 3:** Commit `feat(overlay): instance runtime and manager`.
 
 ### Task 8: Composition root, plugin debug, nối toàn bộ đường đi
 
 **Files:**
-- Create: `plugins-dev/debug/{manifest.json, index.html, debug.js}`, `infrastructure/{tauri_event_publisher.rs, system_clock.rs}`, `presentation/commands/{overlay.rs, catalog.rs}` (bước đầu)
-- Modify: `lib.rs`: tạo adapter → service; quản lý `AppState { catalog: Arc<CatalogService>, scenes: Arc<SceneService>, origins: Arc<Mutex<OriginPool>>, … }` (pool dùng chung giữa protocol handler và lệnh; Task 11 thêm `PluginProcessControl`, bản giả trong test); khi khởi động thì đặt overlay theo `OverlayLayout` và phát `scene-changed`; ở debug build thì tự `register_dev_folder("plugins-dev/debug")`
+- Create: `plugins-dev/debug/{manifest.json, index.html, debug.js, data.json, dot.png}`, `infrastructure/{tauri_event_publisher.rs, system_clock.rs}`, `presentation/commands/overlay.rs`, `presentation/app_state.rs` (`AppState { catalog, scenes, protocol, probe }`, `resolved_scene()`, `overlay_state()`; pool origin lấy qua `protocol.pool()`), `src/composition.rs` (`Adapters::on_disk(data, sink, clock, probe)`, `build(Adapters) -> AppState`, `dev_bootstrap(&AppState, dir)`, cài `ProtocolLookup` và `SceneFeed`). `presentation/commands/catalog.rs` dời sang Task 9 (lệnh catalog đầu tiên ở đó).
+- Ghi chú: `TauriEventPublisher` đổi `SceneChanged`/`GlobalChanged` → `scene-changed` (payload `ResolvedScene`), `CatalogChanged` → `catalog-changed` rồi gọi `SceneService::on_catalog_changed`. Nguồn dữ liệu nối sau qua `connect(Arc<dyn SceneFeed>)` (giữ `Weak`, không vòng `Arc`). Thêm `SceneService::{instance_owner, global}`, `overlay_state::current(probe, global)` (taskbar giả định khi không đọc được), `Dpi::DEFAULT`. Dữ liệu app: `plugins/`, `staging/`, `instances/<id>/files`, `app-data.json`.
+- Modify: `lib.rs`: `app.manage(Arc<PluginProtocol>)` **đúng kiểu này** (sai kiểu thì handler `tdpN` âm thầm trả 503 mãi); cài `ProtocolLookup`; thêm test ở mức `ResolvedScene`: hết slot thì instance đó bị `mark_failed(OriginPoolExhausted)`, các instance khác vẫn chạy. Tạo adapter → service; quản lý `AppState { catalog: Arc<CatalogService>, scenes: Arc<SceneService>, origins: Arc<Mutex<OriginPool>>, … }` (pool dùng chung giữa protocol handler và lệnh; Task 11 thêm `PluginProcessControl`, bản giả trong test); khi khởi động thì đặt overlay theo `OverlayLayout` và phát `scene-changed`; ở debug build thì tự `register_dev_folder("plugins-dev/debug")`
 
 **Interfaces:**
-- Produces: các command `get_resolved_scene() -> ResolvedScene` và `get_overlay_state() -> OverlayState` (overlay gọi khi khởi động, sau đó nghe event)
+- Produces (plugin debug thêm một `fetch("data.json")` để kiểm spec mục 7): các command `get_resolved_scene() -> ResolvedScene` và `get_overlay_state() -> OverlayState` (overlay gọi khi khởi động, sau đó nghe event)
 
-- [ ] **Step 1:** Viết plugin debug, chỉ dùng `postMessage` thô. Manifest khai báo đủ 5 tín hiệu, `interactive: true`, `allowed: ["full","region"]`, và **mỗi loại tùy chỉnh một setting** (đủ 9 loại). Plugin hiện lên màn hình: `instanceId`, geometry, `init.signals`, mọi giá trị setting (ảnh thì vẽ ra luôn), và gói gần nhất của từng tín hiệu. Nhận `ping` thì trả `pong`, nhận `pause` thì hiện "PAUSED". Plugin có thêm một ô vuông kéo được và gọi `hitRegions` (dùng ở Task 14).
-- [ ] **Step 2:** Viết test Rust `composition_builds_with_fakes`: dựng `AppState` với toàn bộ adapter giả, rồi `get_resolved_scene` trả về instance debug với `entryUrl` đúng.
-- [ ] **Step 3:** Run `cargo test composition` → FAIL. Implement. Run lại → PASS.
-- [ ] **Step 4:** Kiểm tra thủ công: chữ debug hiện trên taskbar với `init` hợp lệ, và taskbar vẫn click được.
-- [ ] **Step 5:** Commit `feat: composition root and debug plugin`.
+- [x] **Step 1:** Viết plugin debug, chỉ dùng `postMessage` thô. Manifest khai báo đủ 5 tín hiệu, `interactive: true`, `allowed: ["full","region"]`, và **mỗi loại tùy chỉnh một setting** (đủ 9 loại). Plugin hiện lên màn hình: `instanceId`, geometry, `init.signals`, mọi giá trị setting (ảnh thì vẽ ra luôn), và gói gần nhất của từng tín hiệu. Nhận `ping` thì trả `pong`, nhận `pause` thì hiện "PAUSED". Plugin có thêm một ô vuông kéo được và gọi `hitRegions` (dùng ở Task 14).
+- [x] **Step 2:** Viết test Rust `composition_builds_with_fakes`: dựng `AppState` với toàn bộ adapter giả, rồi `get_resolved_scene` trả về instance debug với `entryUrl` đúng.
+- [x] **Step 3:** Run `cargo test composition` → FAIL. Implement. Run lại → PASS.
+- [x] **Step 4:** Kiểm tra thủ công: chữ debug hiện trên taskbar với `init` hợp lệ, và taskbar vẫn click được.
+- [x] **Step 5:** Commit `feat: composition root and debug plugin`.
 
 ### Task 9: Cửa sổ cài đặt tối giản và form tự sinh (→ M1)
 
 **Files:**
-- Create: `src/settings/{main.tsx, App.tsx, i18n.ts, api/client.ts}`, `src/settings/form/{SettingsForm.tsx, controlRegistry.ts}`, `src/settings/features/scenes/{ScenesTab.tsx, InstanceEditor.tsx, useScenes.ts}`, `presentation/commands/scenes.rs`
-- Test: `SettingsForm.test.tsx`, `ScenesTab.test.tsx`
+- Create: `src/settings/{main.tsx, App.tsx, i18n.ts, api/client.ts}`, `src/settings/form/{SettingsForm.tsx, controlRegistry.tsx}`, `src/settings/features/scenes/{ScenesTab.tsx, InstanceEditor.tsx, useScenes.ts}`, `presentation/commands/{scenes.rs, catalog.rs}`, `application/settings_dto.rs`, `infrastructure/win32/fonts.rs`, `capabilities/settings.json`
+- Test: `SettingsForm.test.tsx`, `ScenesTab.test.tsx`, `api/client.test.ts`
+- Ghi chú khi làm (2026-12-21): `controlRegistry` là `.tsx` vì chứa JSX. DTO cho UI nằm ở `application/settings_dto.rs` (`SceneBookDto`, `PluginDto`, `SettingDefDto` với `kind` gắn thẻ `type`, `ValuesPatch`). Port mới `FontCatalog` (adapter `Win32Fonts`). `ScenesApi` trong `client.ts` là interface để test thay bản giả; `pickAndSetImage` mở hộp thoại của `tauri-plugin-dialog`, quyền `dialog:allow-open` chỉ cấp cho cửa sổ settings. Tray tới Task 19 mới có, nên bản debug mở sẵn cửa sổ cài đặt lúc khởi động.
 
 **Interfaces:**
 - Produces:
@@ -417,7 +429,7 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - Command (bước đầu): `get_scene_book`, `add_instance`, `remove_instance`, `set_instance_enabled`, `update_instance_values`, `set_instance_image`, `list_plugins`, `list_system_fonts` (dùng `EnumFontFamiliesExW` trong `infrastructure/win32/fonts.rs`, đã loại trùng)
   - `ScenesTab` (tối giản): danh sách instance của cảnh đang dùng, nút thêm từ plugin đã cài, bật/tắt, xóa, chọn để sửa bằng `SettingsForm`. Mọi thay đổi áp dụng ngay.
 
-- [ ] **Step 1:** Viết các test sau:
+- [x] **Step 1:** Viết các test sau:
   - `renders_control_per_type_from_registry`
   - `unsupported_setting_shows_notice_keeps_default`
   - `range_respects_step`
@@ -427,9 +439,9 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `image_calls_onPickImage`
   - `error_code_translated`
   - `add_remove_toggle_instance_calls_api`
-- [ ] **Step 2:** Run `npm test -- settings` → FAIL. Implement. Run lại → PASS.
-- [ ] **Step 3:** Kiểm tra thủ công: thêm hoặc bớt instance debug và đổi setting thì taskbar cập nhật ngay; chọn ảnh thì plugin debug vẽ ra được.
-- [ ] **Step 4:** Commit `feat(settings): minimal scenes tab and generated form`. **Dừng ở đây để Nhat QA M1.**
+- [x] **Step 2:** Run `npm test -- settings` → FAIL. Implement. Run lại → PASS.
+- [x] **Step 3:** Kiểm tra thủ công: thêm hoặc bớt instance debug và đổi setting thì taskbar cập nhật ngay; chọn ảnh thì plugin debug vẽ ra được.
+- [x] **Step 4:** Commit `feat(settings): minimal scenes tab and generated form`. **Dừng ở đây để Nhat QA M1.**
 
 ### Task 10: VisibilityPolicy, OverlayCoordinator, watcher Win32
 
@@ -437,6 +449,8 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 - Create: `domain/display/visibility_policy.rs`, `application/overlay_coordinator.rs`, `infrastructure/win32/win_events.rs`
 - Modify: `infrastructure/win32/system_probe.rs` (thêm `snapshot()`)
 - Test: mod tests trong domain; `overlay_coordinator.rs` (probe giả, surface giả, publisher giả)
+- Ghi chú từ review M1: trong `lib.rs::setup`, `app.manage(state)` ngay sau `composition::build` (giữ `Arc` cho phần sau), để lệnh `get_resolved_scene` gọi sớm không lỗi vì chưa có state.
+- Ghi chú từ review Task 6: (1) chuyển hẳn việc đặt và hiện overlay từ `lib.rs::place_overlay` sang coordinator; lần đầu `probe.taskbar()` trả `None` (Explorer chưa sẵn sàng khi autostart) thì phải thử lại, có test `places_overlay_on_first_refresh`; (2) gọi `OverlaySurface` ngoài mọi khóa: `SetWindowPos`/`ShowWindow` từ thread khác gửi message đồng bộ sang thread UI, giữ khóa thì có thể deadlock; cân nhắc `SWP_ASYNCWINDOWPOS` hoặc `run_on_main_thread`; (3) đặt lại vị trí sau `WM_DPICHANGED` khi overlay đổi sang màn có DPI khác, thêm mục QA.
 
 **Interfaces:**
 - Produces:

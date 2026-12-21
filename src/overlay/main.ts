@@ -1,0 +1,52 @@
+// Overlay: nơi chạy các iframe plugin. Lấy cảnh và trạng thái ban đầu bằng lệnh,
+// sau đó cập nhật theo event `scene-changed` / `overlay-state`.
+import type { OverlayState, ResolvedScene } from "../shared/bindings";
+import { IframeChannel } from "./adapters/IframeChannel";
+import { TauriHostBridge } from "./adapters/TauriHostBridge";
+import { OVERLAY_READY } from "./constants";
+import { RuntimeManager } from "./domain/RuntimeManager";
+import { MessageRouter } from "./MessageRouter";
+
+const stage = document.getElementById("stage");
+if (stage) {
+  const bridge = new TauriHostBridge();
+  const manager = new RuntimeManager(
+    stage,
+    bridge,
+    (f) => new IframeChannel(f),
+  );
+  const router = new MessageRouter(manager, bridge);
+  window.addEventListener("message", (ev) => router.handle(ev));
+
+  let scene: ResolvedScene | null = null;
+  let state: OverlayState | null = null;
+  const render = () => {
+    if (!scene || !state) return;
+    try {
+      manager.apply(scene, state);
+    } catch (e) {
+      console.error("[overlay] apply lỗi", e);
+    }
+  };
+  // Nghe trước rồi mới hỏi, để không lỡ event nào ở giữa. Event tới sau thì mới hơn.
+  void Promise.all([
+    bridge.onScene((s) => {
+      scene = s;
+      render();
+    }),
+    bridge.onOverlayState((s) => {
+      state = s;
+      render();
+    }),
+  ])
+    .then(() =>
+      Promise.all([bridge.initialScene(), bridge.initialOverlayState()]),
+    )
+    .then(([s, o]) => {
+      scene ??= s;
+      state ??= o;
+      render();
+    })
+    .catch((e) => console.error("[overlay] không lấy được cảnh ban đầu", e));
+  stage.setAttribute("data-state", OVERLAY_READY);
+}

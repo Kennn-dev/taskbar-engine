@@ -15,7 +15,7 @@ description: Use when touching anything plugins can observe — src/shared/proto
    - Không được: đổi tên, xóa, hay đổi ý nghĩa của thứ đã có.
 3. **Bất biến bảo mật**, không có ngoại lệ:
    - iframe chỉ có `sandbox="allow-scripts"`;
-   - CSP mặc định `connect-src 'none'`, chỉ mở cho domain khai báo trong `permissions.network`;
+   - CSP `connect-src` chỉ có origin riêng của plugin (đọc file trong gói, spec mục 7, đổi 2026-12-20) và domain khai báo trong `permissions.network`; không bao giờ có origin plugin khác hay `*`;
    - không có script từ nguồn ngoài;
    - `MessageRouter` chỉ nhận tin từ đúng `contentWindow` và đúng định dạng `{ td: 1, kind }`;
    - plugin không nhận phím, không có Tauri IPC, không đọc ổ đĩa;
@@ -41,3 +41,5 @@ description: Use when touching anything plugins can observe — src/shared/proto
 | Đổi `init.instanceId` thành `init.id` | Giữ nguyên; spec là hợp đồng |
 | Mở `connect-src *` cho tiện debug | Khai báo domain trong manifest của plugin debug |
 | Sửa spec trực tiếp | Hook chặn → dùng `/spec-change` |
+| Gửi `destroy` rồi gỡ iframe ngay cùng tick; plugin không kịp nhận (review Task 7) | Gửi `destroy`, ẩn và cắt kênh, gỡ iframe sau một khoảng ân hạn |
+| Bỏ qua `load` lần hai của iframe (plugin tự điều hướng), vẫn coi `contentWindow` là của instance (review Task 4 và Task 7) | `load` lần hai → `fail("navigated")` |

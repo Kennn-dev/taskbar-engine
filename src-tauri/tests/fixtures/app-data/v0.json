@@ -1,0 +1,26 @@
+{
+  "scenes": [
+    {
+      "id": "0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b",
+      "name": "Mặc định",
+      "instances": []
+    },
+    {
+      "id": "0c0c0c0c-0c0c-4c0c-8c0c-0c0c0c0c0c0c",
+      "name": "Đêm",
+      "instances": [
+        {
+          "id": "67e55044-10b1-426f-9247-bb680e5fe0c8",
+          "pluginId": "nhat.snow",
+          "enabled": true,
+          "interactive": false,
+          "layout": { "kind": "region", "from": 0.1, "to": 0.5, "heightRatio": 2.0 },
+          "opacity": 0.8,
+          "values": { "speed": 4, "flake": { "kind": "userFile", "path": "a.png" } }
+        }
+      ]
+    }
+  ],
+  "activeScene": "0c0c0c0c-0c0c-4c0c-8c0c-0c0c0c0c0c0c",
+  "settings": { "allowClicks": false, "language": "en" }
+}
