@@ -258,6 +258,16 @@ mod import_error_tests {
     use crate::application::ports::ImportError;
 
     #[test]
+    fn file_too_large_message_matches_limit() {
+        // Câu lỗi (Rust và i18n.ts) ghi "20 MB": đổi hằng thì phải sửa cả câu.
+        use crate::domain::scene::asset_ref::MAX_USER_IMAGE_BYTES;
+        assert_eq!(MAX_USER_IMAGE_BYTES, 20 * 1024 * 1024);
+        assert!(AppErrorCode::FileTooLarge
+            .message(Lang::Vi)
+            .contains("20 MB"));
+    }
+
+    #[test]
     fn import_errors_map_to_codes() {
         let e: AppError = ImportError::TooLarge { max_bytes: 5 }.into();
         assert_eq!(e.code, AppErrorCode::FileTooLarge);

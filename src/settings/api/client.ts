@@ -58,6 +58,18 @@ async function call<T>(p: Promise<T>): Promise<T> {
   }
 }
 
+let writeTail: Promise<unknown> = Promise.resolve();
+
+/**
+ * Lệnh ghi chạy trên thread pool phía Rust nên không giữ thứ tự gọi. Gửi nối tiếp
+ * ở đây để lần gõ sau không bị lần gõ trước ghi đè (review M1 vòng 2).
+ */
+function serial<T>(op: () => Promise<T>): Promise<T> {
+  const run = writeTail.then(op, op);
+  writeTail = run.catch(() => undefined);
+  return run;
+}
+
 /** Những gì tab Cảnh cần; test thay bằng bản giả. */
 export interface ScenesApi {
   getSceneBook(): Promise<SceneBook>;
@@ -77,15 +89,15 @@ export const tauriScenesApi: ScenesApi = {
   getSceneBook: () => call(commands.getSceneBook()),
   listPlugins: () => call(commands.listPlugins()),
   listSystemFonts: () => call(commands.listSystemFonts()),
-  addInstance: (pluginId) => call(commands.addInstance(pluginId)),
+  addInstance: (pluginId) => serial(() => call(commands.addInstance(pluginId))),
   removeInstance: async (id) => {
-    await call(commands.removeInstance(id));
+    await serial(() => call(commands.removeInstance(id)));
   },
   setInstanceEnabled: async (id, enabled) => {
-    await call(commands.setInstanceEnabled(id, enabled));
+    await serial(() => call(commands.setInstanceEnabled(id, enabled)));
   },
   updateInstanceValues: async (id, patch) => {
-    await call(commands.updateInstanceValues(id, patch));
+    await serial(() => call(commands.updateInstanceValues(id, patch)));
   },
   pickAndSetImage: async (id, key) => {
     // Danh sách đuôi lấy từ Rust (một nguồn với phần kiểm ở `set_instance_image`).
@@ -96,7 +108,7 @@ export const tauriScenesApi: ScenesApi = {
       filters: [{ name: "Image", extensions }],
     });
     if (typeof path !== "string") return;
-    await call(commands.setInstanceImage(id, key, path));
+    await serial(() => call(commands.setInstanceImage(id, key, path)));
   },
   onChanged: (cb) => {
     const offs = [listen("scene-changed", cb), listen("catalog-changed", cb)];

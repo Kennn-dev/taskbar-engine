@@ -214,6 +214,50 @@ describe("SettingsForm", () => {
     expect(input.value).toBe("việt");
   });
 
+  it("number_partial_input_not_sent", () => {
+    const { onChange } = setup({ values: { count: 3 } });
+    const input = field("count", "input");
+    input.focus();
+    fireEvent.change(input, { target: { value: "" } });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("blur_resyncs_to_value_from_rust", () => {
+    const props = {
+      defs,
+      lang: "vi" as const,
+      fonts: [],
+      onChange: vi.fn(),
+      onPickImage: vi.fn(),
+    };
+    const { rerender } = render(
+      <SettingsForm {...props} values={{ count: 3 }} />,
+    );
+    const input = field("count", "input");
+    input.focus();
+    fireEvent.change(input, { target: { value: "99" } });
+    // Rust kẹp về max = 10: đang gõ thì giữ chữ của người dùng, rời ô thì theo Rust.
+    rerender(<SettingsForm {...props} values={{ count: 10 }} />);
+    expect(input.value).toBe("99");
+    fireEvent.blur(input);
+    expect(input.value).toBe("10");
+  });
+
+  it("external_change_applies_when_not_focused", () => {
+    const props = {
+      defs,
+      lang: "vi" as const,
+      fonts: [],
+      onChange: vi.fn(),
+      onPickImage: vi.fn(),
+    };
+    const { rerender } = render(
+      <SettingsForm {...props} values={{ label: "a" }} />,
+    );
+    rerender(<SettingsForm {...props} values={{ label: "từ Rust" }} />);
+    expect(field("label", "input").value).toBe("từ Rust");
+  });
+
   it("image_calls_onPickImage", () => {
     const { onPickImage, onChange } = setup({
       values: { pic: { kind: "userFile", path: "abc.png" } },

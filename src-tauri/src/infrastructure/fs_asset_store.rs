@@ -12,7 +12,9 @@ use crate::application::ports::{AssetStore, ImportError, StorageError};
 use crate::domain::scene::asset_ref::MAX_USER_IMAGE_BYTES;
 use crate::domain::shared::ids::InstanceId;
 
-/// Đuôi file người dùng được chọn (khớp `is_passive_media` của protocol).
+/// Đuôi file adapter chịu copy (khớp `is_passive_media` của protocol), gồm cả font và
+/// media cho các loại tùy chỉnh sau này. Không phải danh sách cho `image`: loại nào
+/// nhận đuôi nào là việc của application (`IMAGE_EXTENSIONS` trong domain).
 const ALLOWED_EXT: [&str; 14] = [
     "png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico", "woff", "woff2", "ttf", "otf",
     "mp3", "mp4",

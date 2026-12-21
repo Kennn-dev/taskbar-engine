@@ -1,13 +1,13 @@
 # Progress — sổ bàn giao giữa các session AI
 
 ## Trạng thái hiện tại
-- **Mốc:** M1 ⏳ · **Task kế tiếp:** `/milestone M1` (Task 2–9 xong) · **Nhánh:** `m1`
+- **Mốc:** M1 ⏸ chờ Nhat QA (docs/qa/M1.md) rồi merge PR · **Task kế tiếp:** Task 10 (M2) sau khi M1 merge · **Nhánh:** `m1`
 - **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. QA M1 (docs/qa/M1.md): 6.2 bấm thật nút Start/khay; 9.1–9.3 nhìn bằng mắt và chọn ảnh qua hộp thoại thật.
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
 
-### 2026-12-21 · /milestone M1 — review toàn nhánh · ⏳ đang chạy
+### 2026-12-21 · /milestone M1 — review toàn nhánh · ✅ xong, chờ Nhat QA
 - Review vòng 1: **FAIL**, 1 cao + 3 trung bình + 8 thấp.
   - Cao: ô chữ trong form mất ký tự khi gõ (giá trị lấy thẳng từ Rust). Đã sửa: ô có bản nháp, chờ bộ gõ ghép xong mới gửi; test `text_keeps_typed_value_before_roundtrip`, `ime_composition_sends_only_final_text`.
   - TB: hộp thoại ảnh có svg mà Rust từ chối, báo nhầm "lỗi file". Đã sửa: đuôi ảnh một nguồn trong domain (`IMAGE_EXTENSIONS`, lệnh `image_extensions`), sai đuôi trả `InvalidValue`, ảnh quá 20 MB trả mã mới `FileTooLarge`.
@@ -17,6 +17,7 @@
   - Thấp, chưa làm: 5 mục vào backlog; `app.manage` sớm hơn ghi vào plan Task 10.
 - Khám sức khỏe: check-architecture sạch; clippy `-W dead_code` không có gì; export TS không ai dùng chỉ là kiểu công khai và `PLUGIN_KINDS`/`HOST_KINDS` (giữ, mô tả giao thức). Dependency có bản mới ghi backlog, không nâng.
 - LẶP LẠI: thêm dòng vào `architecture-guard` (danh sách Rust ↔ TS gõ tay) và `task-workflow` (xếp rủi ro, QA gõ phím thật).
+- Review vòng 2: **PASS_WITH_NOTES**. Bản sửa vòng 1 đúng. Lỗi mới (TB): lệnh `async` không giữ thứ tự, lần gõ trước có thể ghi đè lần sau. Đã sửa: client gửi lệnh ghi nối tiếp (`serial`), test `writes_run_in_call_order_one_at_a_time`. Thấp, đã sửa: 3 test cho bản nháp của ô nhập, test khóa "20 MB" với `MAX_USER_IMAGE_BYTES`, ghi chú `ALLOWED_EXT`. Thấp, backlog: khe TOCTOU khi kiểm kích thước. LẶP LẠI: thêm dòng "lệnh async không giữ thứ tự" vào `architecture-guard`.
 
 ### 2026-12-21 · Task 9 — Cài đặt tối giản, form tự sinh · ✅ xong
 - Đã làm: React 18 cho cửa sổ cài đặt: `api/client.ts` (`UiError`, `ScenesApi`), `i18n.ts`, `form/{SettingsForm, controlRegistry}` (9 loại + "chưa hỗ trợ"), `features/scenes/{ScenesTab, InstanceEditor, useScenes}`. Rust: DTO `application/settings_dto.rs`, 8 lệnh (`commands/{scenes,catalog}.rs`), port `FontCatalog` + `win32/fonts.rs`, `tauri-plugin-dialog` (quyền chỉ cho cửa sổ settings). Tổng 154 test Rust, 46 test TS.

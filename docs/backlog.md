@@ -26,3 +26,4 @@ AI chỉ ghi vào đây, **không tự làm**. Nhat chọn mục nào để đư
 | 2026-12-21 | review M1 | `SceneService::resolved()` gọi `mark_failed` (ghi file, publish) bên trong hàm đọc; `status` là `#[serde(skip)]` nên không cần lưu. Tách bước sửa trong bộ nhớ, gom event publish một lần | Task 11 (theo dõi plugin treo) |
 | 2026-12-21 | review M1 | Câu lỗi viết hai nơi (`AppErrorCode::message` và `i18n.ts`): test so khớp, hoặc sinh từ Rust | M2 |
 | 2026-12-21 | review M1 | Debounce việc lưu khi gõ chữ trong form (hiện mỗi phím một lần ghi `app-data.json`, đã chạy trên thread pool) | M2, khi đo hiệu năng |
+| 2026-12-21 | review M1 vòng 2 | `FsAssetStore::import` kiểm kích thước bằng `metadata` rồi mới copy (khe TOCTOU). Chặt hơn: copy qua `take(max + 1)` và báo lỗi khi vượt | Rủi ro thấp: file do người dùng chọn |
