@@ -56,4 +56,5 @@ Script này cũng chạy trong pre-commit và CI.
 
 | Lỗi | Cách tránh |
 |---|---|
+| Gõ lại bằng tay ở TS một danh sách mà Rust cũng giữ (đuôi ảnh, câu lỗi, tên event), rồi hai bên lệch nhau (review M1, 2026-12-21; trước đó chữ ký lệch plan 3 lần) | Hằng dùng chung thì sinh qua specta, hoặc lấy bằng một lệnh (`image_extensions`); nếu chưa làm được thì có test so khớp. `Record<AppErrorCode, …>` ở TS để `tsc` bắt mã thiếu |
 | `lock().expect(...)`/`lock().unwrap()` trong code chạy thật: một panic làm poison mutex, sau đó mọi lời gọi đều panic (review Task 3 và Task 4, 2026-12-20/21) | Dùng `lock().unwrap_or_else(PoisonError::into_inner)` khi dữ liệu sau khóa không thể ở trạng thái dở dang. `expect` chỉ dùng trong test |

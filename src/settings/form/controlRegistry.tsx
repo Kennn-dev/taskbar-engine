@@ -1,5 +1,5 @@
 // Mỗi loại tùy chỉnh (spec mục 4) có một control. Thêm loại mới = thêm một dòng ở đây.
-import type { ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import type { SettingDef, SettingKind } from "../api/client";
 import { pick, t, type Lang } from "../i18n";
 
@@ -20,43 +20,75 @@ const str = (v: unknown, d: string) => (typeof v === "string" ? v : d);
 const num = (v: unknown, d: number) =>
   typeof v === "number" && Number.isFinite(v) ? v : d;
 
+/**
+ * Bản nháp cho ô gõ chữ. Giá trị từ Rust về chậm (IPC + lưu file), nên ô giữ chữ
+ * đang gõ; chỉ nhận lại giá trị từ props khi ô không có focus. Trong lúc bộ gõ
+ * (Telex/Unikey, IME) đang ghép chữ thì chưa gửi, gửi một lần khi ghép xong.
+ */
+function useDraft(external: string, send: (v: string) => void) {
+  const [draft, setDraft] = useState(external);
+  const focused = useRef(false);
+  const composing = useRef(false);
+  useEffect(() => {
+    if (!focused.current) setDraft(external);
+  }, [external]);
+  return {
+    value: draft,
+    onFocus: () => {
+      focused.current = true;
+    },
+    onBlur: () => {
+      focused.current = false;
+      setDraft(external);
+    },
+    onCompositionStart: () => {
+      composing.current = true;
+    },
+    onCompositionEnd: (e: { currentTarget: { value: string } }) => {
+      composing.current = false;
+      send(e.currentTarget.value);
+    },
+    onChange: (e: { target: { value: string } }) => {
+      setDraft(e.target.value);
+      if (!composing.current) send(e.target.value);
+    },
+  };
+}
+
 function TextControl({ def, value, lang, onChange }: ControlProps<"text">) {
   const k = def.kind;
+  const d = useDraft(str(value, k.default), onChange);
   return (
     <input
       type="text"
-      value={str(value, k.default)}
+      {...d}
       maxLength={k.maxLength ?? undefined}
       placeholder={k.placeholder ? pick(k.placeholder, lang, "") : undefined}
-      onChange={(e) => onChange(e.target.value)}
     />
   );
 }
 
 function TextareaControl({ def, value, onChange }: ControlProps<"textarea">) {
+  const d = useDraft(str(value, def.kind.default), onChange);
   return (
-    <textarea
-      value={str(value, def.kind.default)}
-      maxLength={def.kind.maxLength ?? undefined}
-      rows={3}
-      onChange={(e) => onChange(e.target.value)}
-    />
+    <textarea {...d} maxLength={def.kind.maxLength ?? undefined} rows={3} />
   );
 }
 
 function NumberControl({ def, value, onChange }: ControlProps<"number">) {
   const k = def.kind;
+  // Ô số cũng cần nháp: gõ "1." hay xóa hết tạm thời không phải số hợp lệ.
+  const d = useDraft(String(num(value, k.default)), (s) => {
+    const n = Number(s);
+    if (s.trim() !== "" && Number.isFinite(n)) onChange(n);
+  });
   return (
     <input
       type="number"
-      value={num(value, k.default)}
+      {...d}
       min={k.min ?? undefined}
       max={k.max ?? undefined}
       step={k.step ?? "any"}
-      onChange={(e) => {
-        const n = e.target.valueAsNumber;
-        if (Number.isFinite(n)) onChange(n);
-      }}
     />
   );
 }

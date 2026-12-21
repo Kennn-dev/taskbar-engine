@@ -10,7 +10,11 @@ import { MessageRouter } from "./MessageRouter";
 const stage = document.getElementById("stage");
 if (stage) {
   const bridge = new TauriHostBridge();
-  const manager = new RuntimeManager(stage, bridge, (f) => new IframeChannel(f));
+  const manager = new RuntimeManager(
+    stage,
+    bridge,
+    (f) => new IframeChannel(f),
+  );
   const router = new MessageRouter(manager, bridge);
   window.addEventListener("message", (ev) => router.handle(ev));
 
@@ -24,16 +28,20 @@ if (stage) {
       console.error("[overlay] apply lỗi", e);
     }
   };
-  void bridge.onScene((s) => {
-    scene = s;
-    render();
-  });
-  void bridge.onOverlayState((s) => {
-    state = s;
-    render();
-  });
   // Nghe trước rồi mới hỏi, để không lỡ event nào ở giữa. Event tới sau thì mới hơn.
-  void Promise.all([bridge.initialScene(), bridge.initialOverlayState()])
+  void Promise.all([
+    bridge.onScene((s) => {
+      scene = s;
+      render();
+    }),
+    bridge.onOverlayState((s) => {
+      state = s;
+      render();
+    }),
+  ])
+    .then(() =>
+      Promise.all([bridge.initialScene(), bridge.initialOverlayState()]),
+    )
     .then(([s, o]) => {
       scene ??= s;
       state ??= o;

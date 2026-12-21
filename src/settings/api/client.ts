@@ -88,15 +88,12 @@ export const tauriScenesApi: ScenesApi = {
     await call(commands.updateInstanceValues(id, patch));
   },
   pickAndSetImage: async (id, key) => {
+    // Danh sách đuôi lấy từ Rust (một nguồn với phần kiểm ở `set_instance_image`).
+    const extensions = await call(commands.imageExtensions());
     const path = await open({
       multiple: false,
       directory: false,
-      filters: [
-        {
-          name: "Image",
-          extensions: ["png", "jpg", "jpeg", "gif", "webp", "svg"],
-        },
-      ],
+      filters: [{ name: "Image", extensions }],
     });
     if (typeof path !== "string") return;
     await call(commands.setInstanceImage(id, key, path));

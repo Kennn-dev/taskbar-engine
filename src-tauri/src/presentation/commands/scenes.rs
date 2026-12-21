@@ -1,4 +1,5 @@
 //! Command cho tab Cảnh (Task 9, bước đầu). Chỉ đổi DTO ↔ lời gọi use case.
+//! Lệnh có ghi file chạy trên thread pool (`async`), không chặn main thread.
 
 use std::path::PathBuf;
 
@@ -15,18 +16,18 @@ pub fn get_scene_book(state: State<'_, AppState>) -> SceneBookDto {
 }
 
 /// Thêm plugin lên trên cùng cảnh đang chạy. Trả id instance mới.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn add_instance(state: State<'_, AppState>, plugin_id: String) -> Result<String, AppError> {
     let id = state.scenes.add_instance(&PluginId::parse(&plugin_id)?)?;
     Ok(id.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn remove_instance(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
     state.scenes.remove_instance(&InstanceId::parse(&id)?)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_instance_enabled(
     state: State<'_, AppState>,
     id: String,
@@ -36,7 +37,7 @@ pub fn set_instance_enabled(
 }
 
 /// Đổi một vài giá trị; giá trị được kẹp theo schema của plugin.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn update_instance_values(
     state: State<'_, AppState>,
     id: String,
@@ -48,7 +49,7 @@ pub fn update_instance_values(
 }
 
 /// Copy ảnh người dùng chọn (đường dẫn từ hộp thoại mở file) vào dữ liệu instance.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_instance_image(
     state: State<'_, AppState>,
     id: String,

@@ -25,6 +25,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             scenes::set_instance_image,
             catalog::list_plugins,
             catalog::list_system_fonts,
+            catalog::image_extensions,
         ])
         .events(collect_events![])
 }

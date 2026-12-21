@@ -61,6 +61,15 @@ pub enum PackageError {
 #[error("lỗi lưu trữ: {0}")]
 pub struct StorageError(pub String);
 
+/// Lỗi khi copy file người dùng chọn vào dữ liệu instance.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum ImportError {
+    #[error("file lớn hơn {max_bytes} byte")]
+    TooLarge { max_bytes: u64 },
+    #[error(transparent)]
+    Storage(#[from] StorageError),
+}
+
 pub trait PackageReader: Send + Sync {
     /// Giải nén zip vào một thư mục staging mới. Lỗi thì không để lại gì.
     fn stage(&self, zip: &Path) -> Result<StagedPackage, PackageError>;
@@ -128,7 +137,8 @@ pub trait SceneRepository: Send + Sync {
 /// Thư mục dữ liệu riêng của từng instance (ảnh người dùng chọn, storage của plugin).
 pub trait AssetStore: Send + Sync {
     /// Copy file người dùng chọn vào thư mục của instance, trả tên file mới.
-    fn import(&self, instance: &InstanceId, src: &Path) -> Result<String, StorageError>;
+    /// File lớn hơn trần của adapter thì trả `TooLarge` và không copy.
+    fn import(&self, instance: &InstanceId, src: &Path) -> Result<String, ImportError>;
     /// Xóa một file của instance. Không có thì bỏ qua.
     fn delete(&self, instance: &InstanceId, file: &str);
     /// Xóa cả thư mục dữ liệu của instance (ảnh và storage).

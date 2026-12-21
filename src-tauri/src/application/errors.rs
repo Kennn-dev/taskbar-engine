@@ -30,10 +30,11 @@ pub enum AppErrorCode {
     OriginPoolExhausted,
     RendererKillFailed,
     Io,
+    FileTooLarge,
 }
 
 impl AppErrorCode {
-    pub const ALL: [AppErrorCode; 18] = [
+    pub const ALL: [AppErrorCode; 19] = [
         Self::ZipUnsafePath,
         Self::ZipTooLarge,
         Self::ZipTooManyFiles,
@@ -52,6 +53,7 @@ impl AppErrorCode {
         Self::OriginPoolExhausted,
         Self::RendererKillFailed,
         Self::Io,
+        Self::FileTooLarge,
     ];
 
     /// Câu báo lỗi cho người dùng. UI settings có bản dịch riêng theo `code`;
@@ -116,6 +118,10 @@ impl AppErrorCode {
                 "Could not stop the hung plugin.",
             ),
             Io => ("Lỗi đọc hoặc ghi file.", "File read or write error."),
+            FileTooLarge => (
+                "File quá lớn (ảnh tối đa 20 MB).",
+                "The file is too large (20 MB max for images).",
+            ),
         };
         match lang {
             Lang::Vi => vi,
@@ -230,9 +236,33 @@ impl From<ParseError> for AppError {
     }
 }
 
+impl From<crate::application::ports::ImportError> for AppError {
+    fn from(e: crate::application::ports::ImportError) -> Self {
+        use crate::application::ports::ImportError;
+        match e {
+            ImportError::TooLarge { .. } => Self::with(AppErrorCode::FileTooLarge, e.to_string()),
+            ImportError::Storage(s) => s.into(),
+        }
+    }
+}
+
 impl From<StorageError> for AppError {
     fn from(e: StorageError) -> Self {
         Self::with(AppErrorCode::Io, e.0)
+    }
+}
+
+#[cfg(test)]
+mod import_error_tests {
+    use super::*;
+    use crate::application::ports::ImportError;
+
+    #[test]
+    fn import_errors_map_to_codes() {
+        let e: AppError = ImportError::TooLarge { max_bytes: 5 }.into();
+        assert_eq!(e.code, AppErrorCode::FileTooLarge);
+        let e: AppError = ImportError::Storage(StorageError("x".into())).into();
+        assert_eq!(e.code, AppErrorCode::Io);
     }
 }
 

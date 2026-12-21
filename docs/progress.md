@@ -7,11 +7,22 @@
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
 
+### 2026-12-21 · /milestone M1 — review toàn nhánh · ⏳ đang chạy
+- Review vòng 1: **FAIL**, 1 cao + 3 trung bình + 8 thấp.
+  - Cao: ô chữ trong form mất ký tự khi gõ (giá trị lấy thẳng từ Rust). Đã sửa: ô có bản nháp, chờ bộ gõ ghép xong mới gửi; test `text_keeps_typed_value_before_roundtrip`, `ime_composition_sends_only_final_text`.
+  - TB: hộp thoại ảnh có svg mà Rust từ chối, báo nhầm "lỗi file". Đã sửa: đuôi ảnh một nguồn trong domain (`IMAGE_EXTENSIONS`, lệnh `image_extensions`), sai đuôi trả `InvalidValue`, ảnh quá 20 MB trả mã mới `FileTooLarge`.
+  - TB: lệnh ghi file chạy trên main thread. Đã sửa: các lệnh đó và `list_system_fonts` là `#[tauri::command(async)]` (thread pool).
+  - TB: Task 9 tự xếp rủi ro thấp. Đã ghi lại trong mục Task 9.
+  - Thấp, đã sửa: `setLang` theo cảnh; overlay chờ `listen` xong mới hỏi trạng thái ban đầu; test lỗi qua `tauriScenesApi`.
+  - Thấp, chưa làm: 5 mục vào backlog; `app.manage` sớm hơn ghi vào plan Task 10.
+- Khám sức khỏe: check-architecture sạch; clippy `-W dead_code` không có gì; export TS không ai dùng chỉ là kiểu công khai và `PLUGIN_KINDS`/`HOST_KINDS` (giữ, mô tả giao thức). Dependency có bản mới ghi backlog, không nâng.
+- LẶP LẠI: thêm dòng vào `architecture-guard` (danh sách Rust ↔ TS gõ tay) và `task-workflow` (xếp rủi ro, QA gõ phím thật).
+
 ### 2026-12-21 · Task 9 — Cài đặt tối giản, form tự sinh · ✅ xong
 - Đã làm: React 18 cho cửa sổ cài đặt: `api/client.ts` (`UiError`, `ScenesApi`), `i18n.ts`, `form/{SettingsForm, controlRegistry}` (9 loại + "chưa hỗ trợ"), `features/scenes/{ScenesTab, InstanceEditor, useScenes}`. Rust: DTO `application/settings_dto.rs`, 8 lệnh (`commands/{scenes,catalog}.rs`), port `FontCatalog` + `win32/fonts.rs`, `tauri-plugin-dialog` (quyền chỉ cho cửa sổ settings). Tổng 154 test Rust, 46 test TS.
 - Chạy thật qua CDP: thêm instance debug → overlay có lớp mới; đổi nhãn/chế độ → plugin nhận ngay; đặt ảnh → URL `/u/<instance>/…`; tắt → lớp biến mất; gỡ → thư mục instance bị xóa.
 - Quyết định: bản debug mở sẵn cửa sổ cài đặt vì tray tới Task 19 (ghi trong plan).
-- Review: không cần — rủi ro thấp.
+- Review: lúc đầu tự xếp thấp, sai: Task 9 thêm crate (`tauri-plugin-dialog`), quyền IPC và lệnh nhận đường dẫn file, nên là **Cao**. Review milestone M1 tính là review của Task 9 (xem mục /milestone M1).
 - Cần Nhat: QA M1 mục 9.1–9.3 bằng mắt.
 - Session sau bắt đầu từ: `/milestone M1`.
 

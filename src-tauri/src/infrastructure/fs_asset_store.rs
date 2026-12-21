@@ -8,7 +8,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::application::ports::{AssetStore, StorageError};
+use crate::application::ports::{AssetStore, ImportError, StorageError};
+use crate::domain::scene::asset_ref::MAX_USER_IMAGE_BYTES;
 use crate::domain::shared::ids::InstanceId;
 
 /// Đuôi file người dùng được chọn (khớp `is_passive_media` của protocol).
@@ -19,11 +20,16 @@ const ALLOWED_EXT: [&str; 14] = [
 
 pub struct FsAssetStore {
     root: PathBuf,
+    max_bytes: u64,
 }
 
 impl FsAssetStore {
     pub fn new(root: PathBuf) -> Self {
-        Self { root }
+        Self::with_limit(root, MAX_USER_IMAGE_BYTES)
+    }
+
+    pub fn with_limit(root: PathBuf, max_bytes: u64) -> Self {
+        Self { root, max_bytes }
     }
 
     /// Thư mục file người dùng của instance (`ProtocolLookup::user_files_dir`).
@@ -42,13 +48,21 @@ fn plain_name(name: &str) -> bool {
 }
 
 impl AssetStore for FsAssetStore {
-    fn import(&self, instance: &InstanceId, src: &Path) -> Result<String, StorageError> {
+    fn import(&self, instance: &InstanceId, src: &Path) -> Result<String, ImportError> {
         let ext = src
             .extension()
             .and_then(|e| e.to_str())
             .map(str::to_ascii_lowercase)
             .filter(|e| ALLOWED_EXT.contains(&e.as_str()))
             .ok_or_else(|| StorageError(format!("loại file không hỗ trợ: {}", src.display())))?;
+        let len = fs::metadata(src)
+            .map_err(|e| StorageError(e.to_string()))?
+            .len();
+        if len > self.max_bytes {
+            return Err(ImportError::TooLarge {
+                max_bytes: self.max_bytes,
+            });
+        }
         let dir = self.files_dir(instance);
         fs::create_dir_all(&dir).map_err(|e| StorageError(e.to_string()))?;
         let name = format!("{}.{ext}", uuid::Uuid::new_v4().simple());
@@ -74,6 +88,19 @@ mod tests {
 
     fn iid() -> InstanceId {
         InstanceId::from_uuid(uuid::Uuid::from_bytes([7; 16]))
+    }
+
+    #[test]
+    fn import_rejects_file_over_limit_and_leaves_nothing() {
+        let tmp = TempDir::new("assets-big");
+        let src = tmp.path().join("big.png");
+        fs::write(&src, vec![0u8; 11]).unwrap();
+        let store = FsAssetStore::with_limit(tmp.path().join("inst"), 10);
+        assert_eq!(
+            store.import(&iid(), &src).unwrap_err(),
+            ImportError::TooLarge { max_bytes: 10 }
+        );
+        assert!(!store.files_dir(&iid()).exists());
     }
 
     #[test]

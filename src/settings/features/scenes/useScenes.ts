@@ -6,6 +6,7 @@ import {
   type SceneBook,
   type ScenesApi,
 } from "../../api/client";
+import { setLang } from "../../i18n";
 
 export interface ScenesState {
   book: SceneBook | null;
@@ -26,6 +27,8 @@ export function useScenes(api: ScenesApi): ScenesState {
   const reload = useCallback(async () => {
     try {
       const [b, p] = await Promise.all([api.getSceneBook(), api.listPlugins()]);
+      // Câu lỗi (`toUiError`) và chuỗi chung dùng đúng ngôn ngữ người dùng chọn.
+      setLang(b.language === "en" ? "en" : "vi");
       setBook(b);
       setPlugins(p);
     } catch (e) {

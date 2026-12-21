@@ -10,12 +10,14 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use serde_json::{Map, Value};
 
 use super::errors::{AppError, AppErrorCode};
+#[cfg(test)]
+use super::ports::ImportError;
 use super::ports::{AssetStore, AssetUrls, EventPublisher, PluginLookup, SceneRepository};
 use super::scene_resolver::{ResolvedScene, SceneResolver};
 use crate::domain::catalog::capabilities::KnownCapabilities;
 use crate::domain::catalog::plugin::Plugin;
 use crate::domain::events::DomainEvent;
-use crate::domain::scene::asset_ref::AssetRef;
+use crate::domain::scene::asset_ref::{is_image_file_name, AssetRef};
 use crate::domain::scene::global_settings::GlobalSettings;
 use crate::domain::scene::instance::Opacity;
 use crate::domain::scene::layout::Layout;
@@ -206,6 +208,13 @@ impl SceneService {
         src: &Path,
     ) -> Result<AssetRef, AppError> {
         let plugin = self.plugin_of(id)?;
+        let name = src.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if !is_image_file_name(name) {
+            return Err(AppError::with(
+                AppErrorCode::InvalidValue,
+                format!("không phải file ảnh: {name}"),
+            ));
+        }
         let file = self.deps.assets.import(id, src)?;
         let new_ref = AssetRef::UserFile(file.clone());
         let r = new_ref.clone();
@@ -355,7 +364,7 @@ mod tests {
         next: Mutex<u32>,
     }
     impl AssetStore for Assets {
-        fn import(&self, i: &InstanceId, src: &Path) -> Result<String, StorageError> {
+        fn import(&self, i: &InstanceId, src: &Path) -> Result<String, ImportError> {
             let mut n = self.next.lock().unwrap();
             *n += 1;
             let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("bin");
@@ -483,6 +492,24 @@ mod tests {
             .unwrap_err();
         assert_eq!(err.code, AppErrorCode::InvalidValue);
         assert_eq!(f.assets.files.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn set_instance_image_rejects_non_image_extension() {
+        let f = fx();
+        let id = f.svc.add_instance(&snow_id()).unwrap();
+        for bad in ["evil.svg", "clip.mp4", "noext"] {
+            let e = f
+                .svc
+                .set_instance_image(&id, "flake", Path::new(bad))
+                .unwrap_err();
+            assert_eq!(e.code, AppErrorCode::InvalidValue, "{bad}");
+        }
+        assert!(f.assets.files.lock().unwrap().is_empty());
+        assert!(f
+            .svc
+            .set_instance_image(&id, "flake", Path::new("Mèo.WEBP"))
+            .is_ok());
     }
 
     #[test]

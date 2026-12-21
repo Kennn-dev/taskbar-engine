@@ -63,6 +63,10 @@ const errors: Record<AppErrorCode | "Unknown", [string, string]> = {
     "Could not stop the hung plugin.",
   ],
   Io: ["Lỗi đọc hoặc ghi file.", "File read or write error."],
+  FileTooLarge: [
+    "File quá lớn (ảnh tối đa 20 MB).",
+    "The file is too large (20 MB max for images).",
+  ],
   Unknown: ["Đã có lỗi không mong đợi.", "Something went wrong."],
 };
 

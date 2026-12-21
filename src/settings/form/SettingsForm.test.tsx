@@ -190,6 +190,30 @@ describe("SettingsForm", () => {
     expect(onChange).toHaveBeenLastCalledWith("font", "Arial");
   });
 
+  it("text_keeps_typed_value_before_roundtrip", () => {
+    // Rust chưa trả giá trị mới (props không đổi): ô vẫn phải giữ chữ đang gõ.
+    const { onChange } = setup({ values: { label: "" } });
+    const input = field("label", "input");
+    input.focus();
+    fireEvent.change(input, { target: { value: "a" } });
+    fireEvent.change(input, { target: { value: "ab" } });
+    expect(input.value).toBe("ab");
+    expect(onChange).toHaveBeenLastCalledWith("label", "ab");
+  });
+
+  it("ime_composition_sends_only_final_text", () => {
+    const { onChange } = setup({ values: { label: "" } });
+    const input = field("label", "input");
+    input.focus();
+    fireEvent.compositionStart(input);
+    fireEvent.change(input, { target: { value: "vie" } });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: "việt" } });
+    fireEvent.compositionEnd(input);
+    expect(onChange).toHaveBeenLastCalledWith("label", "việt");
+    expect(input.value).toBe("việt");
+  });
+
   it("image_calls_onPickImage", () => {
     const { onPickImage, onChange } = setup({
       values: { pic: { kind: "userFile", path: "abc.png" } },

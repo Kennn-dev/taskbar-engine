@@ -20,3 +20,9 @@ AI chỉ ghi vào đây, **không tự làm**. Nhat chọn mục nào để đư
 | 2026-12-21 | review Task 7 | Kiểm 0 px hở giữa instance ratio 1 và taskbar trên màn DPR lẻ (1,25) | Kiểm khi QA M1 |
 | 2026-12-21 | review Task 6 | Taskbar ở cạnh trên/trái/phải: overlay hiện chỉ trùng taskbar, không tràn (có test). Bố trí và hướng tràn theo `uEdge` | Ngoài plan; cân nhắc sau M3 |
 | 2026-12-21 | review Task 6 | Reviewer đề xuất `SetLayeredWindowAttributes(255, LWA_ALPHA)` cho cửa sổ layered. Không làm: overlay đã hiện đúng trên máy thật, đặt alpha có thể làm mất trong suốt từng điểm ảnh của WebView2 | Xem lại nếu QA trên máy khác thấy overlay không hiện |
+| 2026-12-21 | /milestone M1 | Dependency có bản mới (không tự nâng): react/react-dom 19.3, @types/react(-dom) 19, vite 8.4.5, tokio 1.55, plist 1.11 | Nâng sau M1; React 19 cần kiểm lại testing-library |
+| 2026-12-21 | review M1 | App manifest (`tauri_build` `AppManifest::commands`) để lệnh settings chỉ cấp cho cửa sổ settings, lệnh overlay chỉ cho overlay (phòng khi main frame overlay dính XSS) | Trước M3 (bộ cài) |
+| 2026-12-21 | review M1 | Khai báo event bằng `tauri_specta::Event` để tên và payload `scene-changed`/`catalog-changed`/`overlay-state` có trong `bindings.ts` | Khi làm Task 10 (thêm event overlay) |
+| 2026-12-21 | review M1 | `SceneService::resolved()` gọi `mark_failed` (ghi file, publish) bên trong hàm đọc; `status` là `#[serde(skip)]` nên không cần lưu. Tách bước sửa trong bộ nhớ, gom event publish một lần | Task 11 (theo dõi plugin treo) |
+| 2026-12-21 | review M1 | Câu lỗi viết hai nơi (`AppErrorCode::message` và `i18n.ts`): test so khớp, hoặc sinh từ Rust | M2 |
+| 2026-12-21 | review M1 | Debounce việc lưu khi gõ chữ trong form (hiện mỗi phím một lần ghi `app-data.json`, đã chạy trên thread pool) | M2, khi đo hiệu năng |

@@ -21,6 +21,8 @@ export const commands = {
 	setInstanceImage: (id: string, key: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_instance_image", { id, key, path }, options),
 	listPlugins: (options?: InvokeOptions) => __TAURI_INVOKE<PluginDto_Serialize[]>("list_plugins", undefined, options),
 	listSystemFonts: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("list_system_fonts", undefined, options),
+	/** Đuôi file dùng được cho tùy chỉnh `image` (bộ lọc của hộp thoại chọn ảnh). */
+	imageExtensions: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("image_extensions", undefined, options),
 };
 
 /** Built-in Tauri events */
@@ -62,7 +64,7 @@ export const tauriEvents = {
 /* Types */
 export type AppError = AppError_Serialize | AppError_Deserialize;
 
-export type AppErrorCode = "ZipUnsafePath" | "ZipTooLarge" | "ZipTooManyFiles" | "ManifestNotAtRoot" | "ManifestInvalid" | "PluginNeedsNewerApp" | "VersionNotHigher" | "PluginNotFound" | "PluginIdConflict" | "PreviewNotFound" | "SceneNotFound" | "InstanceNotFound" | "InvalidValue" | "LastSceneCannotBeDeleted" | "StorageQuotaExceeded" | "OriginPoolExhausted" | "RendererKillFailed" | "Io";
+export type AppErrorCode = "ZipUnsafePath" | "ZipTooLarge" | "ZipTooManyFiles" | "ManifestNotAtRoot" | "ManifestInvalid" | "PluginNeedsNewerApp" | "VersionNotHigher" | "PluginNotFound" | "PluginIdConflict" | "PreviewNotFound" | "SceneNotFound" | "InstanceNotFound" | "InvalidValue" | "LastSceneCannotBeDeleted" | "StorageQuotaExceeded" | "OriginPoolExhausted" | "RendererKillFailed" | "Io" | "FileTooLarge";
 
 export type AppError_Deserialize = {
 	code: AppErrorCode,
