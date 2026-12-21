@@ -106,10 +106,8 @@ impl OverlayCoordinator {
         let Some(snap) = self.probe.snapshot(&global) else {
             // Explorer chưa sẵn sàng: giữ tín hiệu, poll 500 ms thử lại.
             let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
-            last.pending = Signal {
-                foreground: false,
-                ..sig
-            };
+            // Giữ cả `foreground`: lần sau đặt lại topmost (chỉ một SetWindowPos async).
+            last.pending = sig;
             if !last.missing {
                 last.missing = true;
                 drop(last);

@@ -103,6 +103,8 @@ pub struct ForegroundInfo {
     pub monitor: ScreenRect,
     /// Đang phóng to (`IsZoomed`).
     pub zoomed: bool,
+    /// Có thanh tiêu đề (`WS_CAPTION`): cửa sổ app thường, không phải popup không viền.
+    pub has_caption: bool,
     pub cloaked: bool,
     /// Shell (Alt-Tab, Task View, desktop, taskbar) hoặc của chính app.
     pub ignored: bool,
@@ -111,8 +113,9 @@ pub struct ForegroundInfo {
 /// `true` nếu overlay trên màn `monitor` phải nhường cho app toàn màn hình.
 /// - Chế độ trình chiếu: luôn đúng.
 /// - Busy / D3D: chỉ khi foreground nằm trên màn có taskbar (game ở màn phụ thì thôi).
-/// - Còn lại: foreground phủ kín màn và **không** đang phóng to. Khi taskbar tự ẩn,
-///   cửa sổ phóng to bình thường cũng phủ kín màn; nó không phải toàn màn hình.
+/// - Còn lại: foreground phủ kín màn, trừ cửa sổ app thường đang phóng to (có thanh
+///   tiêu đề): khi taskbar tự ẩn nó cũng phủ kín màn nhưng không phải toàn màn hình.
+///   Popup không viền phóng to (game borderless) vẫn tính là toàn màn hình.
 pub fn is_fullscreen(
     quns: NotificationState,
     fg: Option<&ForegroundInfo>,
@@ -129,7 +132,7 @@ pub fn is_fullscreen(
     }
     match quns {
         NotificationState::Busy | NotificationState::D3dFullscreen => true,
-        _ => !fg.zoomed && covers_monitor(&fg.rect, monitor),
+        _ => !(fg.zoomed && fg.has_caption) && covers_monitor(&fg.rect, monitor),
     }
 }
 
@@ -401,9 +404,20 @@ mod tests {
             rect,
             monitor: MON,
             zoomed: false,
+            has_caption: false,
             cloaked: false,
             ignored: false,
         }
+    }
+
+    #[test]
+    fn maximized_borderless_popup_is_fullscreen() {
+        // Game "borderless windowed" phóng to một cửa sổ WS_POPUP: không có thanh tiêu đề.
+        let f = ForegroundInfo {
+            zoomed: true,
+            ..fg(MON)
+        };
+        assert!(is_fullscreen(NotificationState::Normal, Some(&f), &MON));
     }
 
     #[test]
@@ -411,6 +425,7 @@ mod tests {
         // Taskbar tự ẩn: work area = cả màn hình, cửa sổ phóng to phủ kín màn.
         let f = ForegroundInfo {
             zoomed: true,
+            has_caption: true,
             ..fg(MON)
         };
         assert!(!is_fullscreen(NotificationState::Normal, Some(&f), &MON));

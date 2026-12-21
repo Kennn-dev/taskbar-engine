@@ -19,7 +19,7 @@ export const RULES = [
     msg: "application/ không biết adapter hay Tauri. Khai báo trait trong application/ports.rs, để infrastructure/ cài đặt." },
   { id: "ports-in-ports-rs", scope: "src-tauri/src/application/", ext: [".rs"],
     skip: ["src-tauri/src/application/ports.rs"],
-    deny: /^\s*pub(\([^)]*\))?\s+trait\s/,
+    deny: /^\s*pub(\([^)]*\))?\s+(unsafe\s+)?trait\s/,
     msg: "Trait port của application/ khai báo trong application/ports.rs." },
   { id: "infra-no-presentation", scope: "src-tauri/src/infrastructure/", ext: [".rs"],
     deny: /use\s+crate::presentation\b/,

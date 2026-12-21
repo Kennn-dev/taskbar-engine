@@ -19,7 +19,8 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, FindWindowW, GetClassNameW, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect,
-    GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, GWL_EXSTYLE, WS_EX_TOOLWINDOW,
+    GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, GWL_EXSTYLE, GWL_STYLE,
+    WS_CAPTION, WS_EX_TOOLWINDOW,
 };
 
 use crate::application::ports::SystemProbe;
@@ -201,16 +202,19 @@ fn foreground_info() -> Option<ForegroundInfo> {
         return None;
     }
     // SAFETY: chỉ đọc; handle đã đóng thì trả monitor gần nhất / FALSE.
-    let (hmon, zoomed) = unsafe {
+    let (hmon, zoomed, style) = unsafe {
         (
             MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST),
             IsZoomed(fg).as_bool(),
+            GetWindowLongPtrW(fg, GWL_STYLE),
         )
     };
+    let caption = WS_CAPTION.0 as isize;
     Some(ForegroundInfo {
         rect: visible_frame(fg)?,
         monitor: monitor_rect(hmon)?,
         zoomed,
+        has_caption: style & caption == caption,
         cloaked: cloaked(fg),
         ignored: is_shell(fg) || own_process(fg),
     })

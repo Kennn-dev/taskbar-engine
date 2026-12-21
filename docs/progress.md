@@ -1,19 +1,19 @@
 # Progress — sổ bàn giao giữa các session AI
 
 ## Trạng thái hiện tại
-- **Mốc:** M2 ⏳ (M1 đã merge, PR #2) · **Task kế tiếp:** Task 10 chờ `/review` và QA tay, rồi Task 11 · **Nhánh:** `m2`
+- **Mốc:** M2 ⏳ (M1 đã merge, PR #2) · **Task kế tiếp:** Task 11 (Task 10 đã review xong, chờ QA tay) · **Nhánh:** `m2`
 - **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–10.7 (phóng to, toàn màn hình, taskbar tự ẩn, khởi động lại Explorer, đổi scale, rút sạc).
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
 
-### 2026-12-22 · Task 10 — VisibilityPolicy, OverlayCoordinator, watcher Win32 · ⏸ chờ review và QA tay
+### 2026-12-22 · Task 10 — VisibilityPolicy, OverlayCoordinator, watcher Win32 · ⏸ chờ QA tay
 - Đã làm: `domain/display/visibility_policy.rs` (`decide`, `is_touching`, `covers_monitor`, `autohide_taskbar_hidden`; 15 test). `application/overlay_coordinator.rs` (làm mới trên thread riêng qua `RefreshQueue`, gọi Win32 ngoài khóa; 9 test). `win32/system_probe.rs::snapshot` (fullscreen, pin, taskbar ẩn, cửa sổ chạm). `win32/win_events.rs` (hook foreground + locationchange gộp 100 ms, cửa sổ ẩn nhận TaskbarCreated/DPI/display/setting/power, poll 500 ms). `GlobalChanged` → làm mới overlay. `app.manage(state)` ngay sau `build` (ghi chú review M1). Tổng 183 test Rust, 53 test TS.
 - Chạy thật trên máy Nhat: coordinator đặt overlay `(0,1000) 1920×80`, thread `win32-events` chạy; Brave phóng to bị nhận là cửa sổ chạm nên phần tràn bị cắt (đúng). Host 0,16% một nhân, RAM 42 MB.
 - Quyết định: chữ ký lệch plan, đã ghi vào plan Task 10.
-- Review vòng 1: FAIL (1 cao, 3 trung bình). Đã sửa: fullscreen nhận nhầm cửa sổ phóng to khi taskbar tự ẩn; QUNS áp cả màn phụ; TaskbarCreated mất khi probe `None`; đổi DPI không đặt lại. Mục thấp: log poll hạ `debug`, `GetMessageW -1`, bỏ qua Alt-Tab/cloak, trait sang `ports.rs` (+ luật script `ports-in-ports-rs`), `handle` private, surface async. LẶP LẠI: thêm dòng vào skill win32-adapter và architecture-guard. 190 test Rust. Review vòng 2: (chờ)
+- Review vòng 1: FAIL (1 cao, 3 trung bình). Đã sửa: fullscreen nhận nhầm cửa sổ phóng to khi taskbar tự ẩn; QUNS áp cả màn phụ; TaskbarCreated mất khi probe `None`; đổi DPI không đặt lại. Mục thấp: log poll hạ `debug`, `GetMessageW -1`, bỏ qua Alt-Tab/cloak, trait sang `ports.rs` (+ luật script `ports-in-ports-rs`), `handle` private, surface async. LẶP LẠI: thêm dòng vào skill win32-adapter và architecture-guard. 190 test Rust. Review vòng 2: PASS_WITH_NOTES. Đã sửa: popup không viền phóng to (game borderless) vẫn là toàn màn hình (`has_caption`); `pending` giữ cả `foreground`; regex luật bắt `pub unsafe trait`. Còn mở (thấp, chờ QA quyết): Busy ở màn taskbar với cửa sổ nhỏ (QA 10.5b); độ trễ 300 ms sau đổi DPI có thể chưa đủ trên máy chậm (QA 10.5; nếu lỗi thì gửi thêm `force_place` từ `ScaleFactorChanged`); `send_after` sinh một thread mỗi message (gộp bằng timer khi rảnh); luật `ports-in-ports-rs` chưa có test.
 - Cần Nhat: docs/qa/M2.md 10.1–10.7 (thêm 10.5b màn phụ, 10.5c Alt-Tab) (thao tác làm gián đoạn màn hình nên để Nhat tự làm).
-- Session sau bắt đầu từ: kết quả `/review` Task 10, rồi Task 11.
+- Session sau bắt đầu từ: Task 11 (nếu QA 10.x của Nhat không báo lỗi).
 
 ### 2026-12-21 · /milestone M1 — review toàn nhánh · ✅ xong, chờ Nhat QA
 - Review vòng 1: **FAIL**, 1 cao + 3 trung bình + 8 thấp.
