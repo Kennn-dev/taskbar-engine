@@ -6,12 +6,14 @@ import type { Later } from "./InstanceRuntime";
 
 export const MAX_HIT_RECTS = 32;
 export const HIT_REPORT_MS = 33;
+/** Số phần tử tối đa được xét trong một tin của plugin. */
+export const MAX_SCANNED = 256;
 
 /** Dữ liệu từ plugin: bỏ rect sai kiểu, không hữu hạn hay rỗng, rồi giữ tối đa 32. */
 export function parseHitRects(data: unknown): HitRectDto[] {
   if (!Array.isArray(data)) return [];
   const out: HitRectDto[] = [];
-  for (const r of data as unknown[]) {
+  for (const r of data.slice(0, MAX_SCANNED) as unknown[]) {
     if (out.length === MAX_HIT_RECTS) break;
     if (typeof r !== "object" || r === null) continue;
     const { x, y, w, h } = r as Record<string, unknown>;

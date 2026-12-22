@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ResolvedScene } from "../../shared/bindings";
-import { HIT_REPORT_MS, MAX_HIT_RECTS, parseHitRects, toOverlayRects } from "./HitRegions";
+import { HIT_REPORT_MS, MAX_HIT_RECTS, MAX_SCANNED, parseHitRects, toOverlayRects } from "./HitRegions";
 import { instanceGeometry } from "./geometry";
 import { RuntimeManager } from "./RuntimeManager";
-import { FakeBridge, FakeChannel, instance, state } from "./testkit";
+import { FakeBridge, FakeChannel, FakeClock, instance, state } from "./testkit";
 
 let container: HTMLElement;
 let bridge: FakeBridge;
 let channels: Map<string, FakeChannel>;
 let manager: RuntimeManager;
+let clock: FakeClock;
 /** Hẹn giờ giả: chạy tay bằng `runTimers`. */
 let timers: Array<{ fn: () => void; ms: number }>;
 
@@ -41,6 +42,7 @@ beforeEach(() => {
   bridge = new FakeBridge();
   channels = new Map();
   timers = [];
+  clock = new FakeClock();
   manager = new RuntimeManager(
     container,
     bridge,
@@ -52,6 +54,7 @@ beforeEach(() => {
     (fn, ms) => {
       timers.push({ fn, ms });
     },
+    clock,
   );
 });
 
@@ -144,6 +147,34 @@ describe("HitRegions", () => {
     expect(last()).toHaveLength(1);
     manager.apply(scene(), state());
     expect(last()).toEqual([]);
+  });
+
+  it("failed_instance_reports_empty", () => {
+    // Mọi đường lỗi phải bỏ vùng ngay, không chờ Rust gửi cảnh mới.
+    const fails: Record<string, () => void> = {
+      errors: () => {
+        for (let i = 0; i < 21; i++) manager.pluginError(manager.get("a")!);
+      },
+      hung: () => clock.advance(8000),
+      navigated: () => frame("a").dispatchEvent(new Event("load")),
+    };
+    for (const [name, fail] of Object.entries(fails)) {
+      manager.apply(scene(), state());
+      manager.apply(scene(instance("a", on)), state());
+      ready("a");
+      manager.setHitRegions(manager.get("a")!, [RECT]);
+      expect(last(), name).toHaveLength(1);
+      fail();
+      expect(manager.get("a")!.state, name).toBe("failed");
+      expect(last(), name).toEqual([]);
+    }
+  });
+
+  it("scan_is_bounded", () => {
+    // Mảng khổng lồ toàn rect hỏng không được làm bận main thread của overlay.
+    const junk: unknown[] = new Array(MAX_SCANNED).fill(null);
+    expect(parseHitRects([...junk, RECT])).toEqual([]);
+    expect(parseHitRects([...junk.slice(1), RECT])).toEqual([RECT]);
   });
 
   it("empty_rects_keep_instance_listed", () => {

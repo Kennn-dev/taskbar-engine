@@ -37,6 +37,8 @@ export class InstanceRuntime {
     private readonly bridge: HostBridge,
     private readonly createChannel: ChannelFactory,
     private readonly later: Later = defaultLater,
+    /** Runtime tự đánh dấu lỗi (không qua manager). */
+    private readonly onSelfFail: () => void = () => {},
   ) {
     this.geom = instanceGeometry(inst.layout, overlay);
   }
@@ -109,6 +111,7 @@ export class InstanceRuntime {
       // nên contentWindow này không còn là của instance. Điều hướng trước lần
       // `load` đầu tiên thì chưa bắt được: backlog, Task 12.
       this.fail("navigated");
+      this.onSelfFail();
       return;
     }
     this.loaded = true;

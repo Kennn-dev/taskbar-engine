@@ -1,11 +1,20 @@
 # Progress — sổ bàn giao giữa các session AI
 
 ## Trạng thái hiện tại
-- **Mốc:** M2 ⏳ (M1 đã merge, PR #2) · **Task kế tiếp:** Task 14 (Task 10 đã review xong, chờ QA tay; Task 11 chờ QA tay 11.x; Task 12, 13, 15, 16 xong trên cloud, đã ở `m2`; còn chờ QA tay 12.1, 13.x, 15.x, 16.x; Task 14 cần máy) · **Nhánh:** `m2`
-- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–10.7 (phóng to, toàn màn hình, taskbar tự ẩn, khởi động lại Explorer, đổi scale, rút sạc).
+- **Mốc:** M2 ⏳ (M1 đã merge, PR #2) · **Task kế tiếp:** `/milestone M2`, rồi Task 17 (M3) · Code Task 10–16 xong hết; còn QA tay docs/qa/M2.md · **Nhánh:** `claude/project-thread-unkyka` (tách từ `m2` @29ee79f, có Task 14; cần gộp vào `m2`)
+- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 mới (click/kéo).
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
+
+### 2026-12-22 · Task 14 — Click/kéo vào decor · ⏸ chờ QA tay
+- Đã làm: `domain/display/interaction_policy.rs` (`pick_target`, `HitRect`), `application/interaction_tracker.rs` (một thread, ngủ khi không có vùng, chỉ đổi style khi target đổi), port `PointerProbe`, `CaptureTargetPublisher`, lệnh `report_hit_regions`, event `capture-target`. Overlay: `HitRegions.ts` (lọc, cắt theo phần nhìn thấy, gộp 33 ms), chỉ iframe target có `pointer-events: auto`. 257 test Rust, 94 test TS.
+- Chạy thật trên máy Nhat (chuột thật qua `mouse_event`): 20/20 click tới plugin debug, kéo 200 px ra ngoài overlay vẫn giữ, nhả thì đi xuyên lại, focus không đổi, `allowClicks = false` thì đi xuyên.
+- Lỗi tìm thấy khi chạy thật: (1) bỏ `WS_EX_TRANSPARENT` mà giữ `WS_EX_LAYERED` thì click vẫn đi xuyên → bật/tắt cả hai; (2) plugin debug đo ô lúc còn `display: none` nên báo rect rỗng → sửa plugin.
+- Quyết định: chữ ký lệch plan (gửi cả danh sách vùng một lần, `HitRegionQueue`, struct `Platform`), đã ghi vào plan. Feature `Win32_UI_Input_KeyboardAndMouse` của crate `windows` có sẵn.
+- Review vòng 1: PASS_WITH_NOTES (1 trung bình, 6 thấp). Đã sửa: thời gian giữ sau khi nhả tính theo đồng hồ (trước đó tin vùng mới làm nó ngắn lại); danh sách không còn target thì nhả ngay; xóa vùng khi trang overlay nạp lại; plugin tự điều hướng thì bỏ vùng ngay; chỉ xét 256 phần tử mỗi tin; test cho mọi đường lỗi. Còn mở: renderer overlay chết (backlog), `GetAsyncKeyState` khi cửa sổ trước chạy quyền admin (QA 14.5b). LẶP LẠI: thêm dòng vào `task-workflow` (test chỗ nối dây) và `win32-adapter`.
+- Cần Nhat: docs/qa/M2.md 14.1–14.6.
+- Session sau bắt đầu từ: `/milestone M2`.
 
 ### 2026-12-22 · Sửa sau QA tự động Task 12/13/15/16 trên Windows · ✅ xong
 - Chạy app thật (bản đã gộp code cloud): storage lưu đúng (`kv.json` `runs` tăng mỗi lần mở); `time`, `cursor`, `audio` (gói 0 khi im lặng), `brightness` (`supported: false` trên máy này) tới plugin debug.

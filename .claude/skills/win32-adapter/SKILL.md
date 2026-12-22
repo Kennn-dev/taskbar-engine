@@ -43,3 +43,5 @@ Code Win32 **khó test và dễ vỡ**, nên giữ nó **mỏng**: đọc dữ l
 | "Fullscreen = phủ kín màn hình" (review Task 10) | Taskbar tự ẩn thì cửa sổ phóng to cũng phủ kín: loại `IsZoomed && WS_CAPTION` (không dựa một cờ: popup không viền phóng to vẫn là game borderless). QA luôn có game borderless và F11 trình duyệt không Chromium. QUNS busy/D3D áp cho mọi màn: chỉ tính khi foreground ở màn có taskbar. Bỏ qua shell (Alt-Tab `XamlExplorerHostIslandWindow`) và cửa sổ cloak |
 | Tín hiệu một lần (TaskbarCreated, đổi DPI) bị bỏ khi probe trả `None` (review Task 10) | Coordinator giữ cờ `pending` tới lần làm mới thành công; đổi DPI thì `force_place` sau khi Tauri tự đặt cỡ |
 | `while GetMessageW(..).as_bool()` (review Task 10) | `GetMessageW` trả -1 khi lỗi, `as_bool()` coi là true và quay vòng 100% CPU: so `0`/`-1` rồi thoát |
+| Bỏ `WS_EX_TRANSPARENT` mà giữ `WS_EX_LAYERED` để bắt chuột (Task 14) | Click vẫn đi xuyên. Bật/tắt cả hai cờ cùng lúc trong `set_click_through` |
+| Thời gian ân hạn đếm theo số vòng lặp, trong khi vòng lặp còn bị tin nhắn đánh thức (review Task 14) | Tính theo thời gian (`Instant`), có test đánh thức sớm |

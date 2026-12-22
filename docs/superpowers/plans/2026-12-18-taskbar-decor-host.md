@@ -587,7 +587,7 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 **Interfaces:**
 - Produces:
   - `InteractionPolicy::pick_target(p, regions: &[InstanceRegions], button_down, current) -> Option<InstanceId>`: đang giữ nút thì giữ nguyên `current` (kể cả `None`: bấm từ ngoài rồi rê vào thì không bắt chuột), trừ khi instance đó không còn trong `regions`; nếu không thì chọn instance nằm trên cùng (cuối danh sách) có rect chứa điểm `p`. `p` và rect là CSS px của overlay (`OverlayGeometry::to_css`).
-  - `InteractionTracker::new(pointer, geometry, surface, publisher).spawn() -> HitRegionQueue`: một thread, ngủ khi không có rect nào và không có target; có thì poll `PointerProbe` (con trỏ + `GetAsyncKeyState`) mỗi 16 ms. Chỉ khi target đổi mới gọi `OverlaySurface::set_click_through` (chỉ lúc vào/ra vùng) và `CaptureTargetPublisher::capture_target` (event `capture-target`). Vừa nhả chuột thì giữ thêm một nhịp để iframe nhận `pointerup`. Không bao giờ `join` thread này từ main thread (`SetWindowPos` gửi message đồng bộ sang main thread).
+  - `InteractionTracker::new(pointer, geometry, surface, publisher).spawn() -> HitRegionQueue`: một thread, ngủ khi không có rect nào và không có target; có thì poll `PointerProbe` (con trỏ + `GetAsyncKeyState`) mỗi 16 ms. Chỉ khi target đổi mới gọi `OverlaySurface::set_click_through` (chỉ lúc vào/ra vùng) và `CaptureTargetPublisher::capture_target` (event `capture-target`). Vừa nhả chuột thì giữ thêm 16 ms (tính theo thời gian) để iframe nhận `pointerup`. Danh sách mới không có target thì nhả ngay; trang overlay bắt đầu nạp lại thì Rust tự xóa mọi vùng. Không bao giờ `join` thread này từ main thread (`SetWindowPos` gửi message đồng bộ sang main thread).
   - Lệnh `report_hit_regions(regions: Vec<InstanceRegionsDto { instance_id, rects }>)`: gửi **cả danh sách** theo thứ tự lớp mỗi lần, đồng bộ để giữ thứ tự.
   - `Win32OverlaySurface::set_click_through` bật/tắt `WS_EX_LAYERED | WS_EX_TRANSPARENT` cùng lúc: giữ `LAYERED` thì click vẫn đi xuyên (đo trên máy Nhat).
   - `HitRegions` (TS): tối đa 32 rect, bỏ rect có `w` hoặc `h` ≤ 0, đổi sang toạ độ overlay, throttle 33 ms. Cắt theo phần nhìn thấy (iframe, và mép taskbar khi không được tràn). Instance có `interactionEnabled = false`, chưa `ready` hoặc đang dừng thì vắng mặt trong danh sách (khác với `rects: []`: plugin tạm không nhận click, đang kéo thì chưa nhả). Iframe mặc định `pointer-events:none`, chỉ target mới được `auto`. Khi `interactionEnabled` đổi thì gửi `interactionChanged`.
@@ -608,13 +608,13 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
     - `toggle_sends_interactionChanged`
     - `non_interactive_plugin_ignored`
 - [x] **Step 2:** Run `cargo test interaction && npm test -- HitRegions` → FAIL. Implement. Run lại → PASS.
-- [ ] **Step 3:** Kiểm tra thủ công bằng ô vuông của plugin debug:
+- [ ] **Step 3:** Kiểm tra thủ công bằng ô vuông của plugin debug (đã đo tự động cả năm mục; còn Nhat bấm tay, docs/qa/M2.md 14.x):
   - kéo được ô vuông;
   - click sát mép ngoài ô vẫn trúng taskbar;
   - nhả chuột bên ngoài ô thì trả lại click xuyên;
   - tắt `allowClicks` thì click đi xuyên qua ô;
   - click vào ô không làm mất focus của cửa sổ đang gõ.
-- [ ] **Step 4:** Commit `feat: toggleable click/drag on decor`.
+- [x] **Step 4:** Commit `feat: toggleable click/drag on decor`.
 
 ### Task 15: Provider âm thanh
 

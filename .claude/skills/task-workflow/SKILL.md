@@ -71,4 +71,5 @@ Khi `/review` hoặc hook bắt được **cùng một loại lỗi lần thứ 
 |---|---|
 | Sửa ADR và plan nhưng quên đồng bộ doc phụ (doc spike, comment trong `architecture.md`) (review Task 0, 2026-12-19) | Khi đổi một ADR, grep mọi doc có link tới ADR đó và sửa cho khớp trước `/handoff` |
 | Đổi chữ ký so với phần Interfaces của plan mà không sửa plan; task sau đọc chữ ký sai (review Task 3, 4 và 7, 2026-12-20/21) | Trước `/handoff`, so code với phần Interfaces; lệch thì sửa plan (cả task nào Consumes nó) trong cùng commit. Chạy `git diff HEAD -- docs/superpowers/plans`: rỗng mà code có thêm file hay method công khai thì **chưa được handoff** |
+| Test chỉ phủ đơn vị con, không phủ chỗ nối dây: xóa lời gọi `touch`/`publish` mà không test nào đỏ (review Task 11 vòng 2 và Task 14, 2026-12-22) | Mỗi lời gọi nối dây cần một test qua đối tượng bên ngoài (manager, composition) sẽ đỏ khi xóa nó |
 | Mục backlog đã gán cho task đang làm nhưng không xử lý, cũng không ghi là dời (review Task 7) | Khi `/next`, grep `docs/backlog.md` theo số task; trước `/handoff`, mỗi mục đó phải xử lý xong hoặc ghi rõ dời sang task nào |

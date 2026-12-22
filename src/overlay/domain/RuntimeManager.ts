@@ -98,7 +98,9 @@ export class RuntimeManager {
   }
 
   private create(inst: ResolvedInstance, state: OverlayState): InstanceRuntime {
-    const rt = new InstanceRuntime(inst, state, this.bridge, this.createChannel, this.later);
+    const rt = new InstanceRuntime(inst, state, this.bridge, this.createChannel, this.later, () =>
+      this.hits.touch(),
+    );
     rt.mount(this.container);
     this.runtimes.set(inst.id, rt);
     this.hungPlugins.delete(inst.pluginId);

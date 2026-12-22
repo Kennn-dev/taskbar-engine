@@ -9,7 +9,7 @@
 
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 
@@ -67,6 +67,8 @@ pub struct InteractionTracker {
     regions: Vec<InstanceRegions>,
     target: Option<InstanceId>,
     was_down: bool,
+    /// Lúc thấy nút vừa được nhả.
+    released_at: Option<Instant>,
 }
 
 impl InteractionTracker {
@@ -84,6 +86,7 @@ impl InteractionTracker {
             regions: Vec::new(),
             target: None,
             was_down: false,
+            released_at: None,
         }
     }
 
@@ -92,8 +95,25 @@ impl InteractionTracker {
         self.target.is_none() && self.regions.iter().all(|r| r.rects.is_empty())
     }
 
-    fn tick(&mut self) {
-        let next = self.pick();
+    /// Nhận danh sách vùng mới. Target không còn trong đó thì nhả ngay, không đợi nhịp
+    /// đọc chuột: trang overlay nạp lại gửi `[]` rồi danh sách mới, và trang mới phải
+    /// được báo target lại từ đầu.
+    fn receive(&mut self, regions: Vec<InstanceRegions>) {
+        self.regions = regions;
+        if self
+            .target
+            .is_some_and(|t| self.regions.iter().all(|r| r.id != t))
+        {
+            self.set_target(None);
+        }
+    }
+
+    fn tick(&mut self, now: Instant) {
+        let next = self.pick(now);
+        self.set_target(next);
+    }
+
+    fn set_target(&mut self, next: Option<InstanceId>) {
         if next == self.target {
             return;
         }
@@ -113,14 +133,22 @@ impl InteractionTracker {
         self.target = next;
     }
 
-    fn pick(&mut self) -> Option<InstanceId> {
+    fn pick(&mut self, now: Instant) -> Option<InstanceId> {
         let (Some(p), Some(g)) = (self.pointer.pointer(), self.geometry.geometry()) else {
             self.was_down = false;
+            self.released_at = None;
             return None;
         };
-        // Vừa nhả thì coi như còn giữ thêm một nhịp, để `pointerup` kịp tới iframe.
-        let held = p.button_down || self.was_down;
+        // Vừa nhả thì coi như còn giữ thêm một nhịp, để `pointerup` kịp tới iframe. Tính
+        // theo thời gian: vùng mới tới cũng đánh thức thread, sớm hơn nhịp 16 ms.
+        if self.was_down && !p.button_down {
+            self.released_at = Some(now);
+        }
         self.was_down = p.button_down;
+        let grace = self
+            .released_at
+            .is_some_and(|t| now.saturating_duration_since(t) < POLL);
+        let held = p.button_down || grace;
         let (x, y) = g.to_css((p.x, p.y));
         InteractionPolicy::pick_target(Point { x, y }, &self.regions, held, self.target.as_ref())
     }
@@ -146,13 +174,15 @@ fn run(mut t: InteractionTracker, rx: &Receiver<Vec<InstanceRegions>>) {
             rx.recv_timeout(POLL)
         };
         match next {
-            // Chỉ bản mới nhất có nghĩa.
-            Ok(first) => t.regions = rx.try_iter().last().unwrap_or(first),
+            Ok(first) => {
+                t.receive(first);
+                rx.try_iter().for_each(|r| t.receive(r));
+            }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
         }
         if !t.idle() {
-            t.tick();
+            t.tick(Instant::now());
         }
     }
 }
@@ -270,6 +300,12 @@ mod tests {
         (t, pointer, log)
     }
 
+    /// Thời điểm của nhịp poll kế tiếp.
+    fn now(clock: &mut Instant) -> Instant {
+        *clock += POLL;
+        *clock
+    }
+
     fn released() -> Vec<Call> {
         vec![Call::ClickThrough(true), Call::Target(None)]
     }
@@ -277,69 +313,115 @@ mod tests {
     #[test]
     fn toggles_only_when_target_changes() {
         let (mut t, p, log) = fx();
+        let mut clock = Instant::now();
         t.regions = one(1);
         p.set(140, 1510, false);
-        t.tick();
+        t.tick(now(&mut clock));
         assert_eq!(log.take(), vec![], "ngoài vùng: không gọi gì");
         p.set(160, 1510, false);
-        t.tick();
+        t.tick(now(&mut clock));
         // Báo overlay trước khi bắt chuột, để click đầu tiên tới đúng iframe.
         assert_eq!(
             log.take(),
             vec![Call::Target(Some(id(1))), Call::ClickThrough(false)]
         );
         for _ in 0..10 {
-            t.tick();
+            t.tick(now(&mut clock));
         }
         assert_eq!(log.take(), vec![], "đứng yên trong vùng: không bật/tắt lại");
         p.set(140, 1510, false);
-        t.tick();
+        t.tick(now(&mut clock));
         assert_eq!(log.take(), released());
     }
 
     #[test]
     fn moving_between_instances_keeps_capture() {
         let (mut t, p, log) = fx();
-        t.regions = one(1);
+        let mut clock = Instant::now();
+        let both = |top: u8, below: u8| [one(below), one(top)].concat();
+        t.regions = both(1, 2);
         p.set(160, 1510, false);
-        t.tick();
+        t.tick(now(&mut clock));
         log.take();
-        t.regions = one(2);
-        t.tick();
+        t.receive(both(2, 1));
+        t.tick(now(&mut clock));
         assert_eq!(log.take(), vec![Call::Target(Some(id(2)))]);
     }
 
     #[test]
     fn drag_holds_until_one_tick_after_release() {
         let (mut t, p, log) = fx();
+        let mut clock = Instant::now();
         t.regions = one(1);
         p.set(160, 1510, false);
-        t.tick();
+        t.tick(now(&mut clock));
         p.set(160, 1510, true);
-        t.tick();
+        t.tick(now(&mut clock));
         log.take();
         p.set(900, 200, true);
-        t.tick();
+        t.tick(now(&mut clock));
         // Nhả: giữ thêm một nhịp để overlay nhận nốt `pointerup`.
         p.set(900, 200, false);
-        t.tick();
+        t.tick(now(&mut clock));
         assert_eq!(log.take(), vec![]);
-        t.tick();
+        t.tick(now(&mut clock));
         assert_eq!(log.take(), released());
+    }
+
+    #[test]
+    fn region_updates_do_not_shorten_release_grace() {
+        let (mut t, p, log) = fx();
+        let mut clock = Instant::now();
+        t.receive(one(1));
+        p.set(160, 1510, false);
+        t.tick(now(&mut clock));
+        p.set(900, 200, true);
+        t.tick(now(&mut clock));
+        log.take();
+        p.set(900, 200, false);
+        let up = now(&mut clock);
+        t.tick(up);
+        // Vùng mới tới ngay sau khi nhả đánh thức thread sớm: vẫn phải giữ đủ một nhịp.
+        for ms in [1, 2, 15] {
+            t.receive(one(1));
+            t.tick(up + Duration::from_millis(ms));
+            assert_eq!(log.take(), vec![], "sau {ms} ms");
+        }
+        t.tick(up + POLL);
+        assert_eq!(log.take(), released());
+    }
+
+    #[test]
+    fn list_without_target_releases_at_once() {
+        // Trang overlay nạp lại gửi `[]` rồi `[1]` dồn vào nhau: trang mới chưa biết ai
+        // là target nên phải được báo lại.
+        let (mut t, p, log) = fx();
+        let mut clock = Instant::now();
+        t.receive(one(1));
+        p.set(160, 1510, false);
+        t.tick(now(&mut clock));
+        log.take();
+        t.receive(Vec::new());
+        t.receive(one(1));
+        assert_eq!(log.take(), released());
+        t.tick(now(&mut clock));
+        assert_eq!(
+            log.take(),
+            vec![Call::Target(Some(id(1))), Call::ClickThrough(false)]
+        );
     }
 
     #[test]
     fn removed_instance_releases_even_while_dragging() {
         let (mut t, p, log) = fx();
+        let mut clock = Instant::now();
         t.regions = one(1);
         p.set(160, 1510, false);
-        t.tick();
+        t.tick(now(&mut clock));
         p.set(160, 1510, true);
-        t.tick();
+        t.tick(now(&mut clock));
         log.take();
-        t.regions = Vec::new();
-        assert!(!t.idle(), "còn target thì còn phải chạy");
-        t.tick();
+        t.receive(Vec::new());
         assert_eq!(log.take(), released());
         assert!(t.idle());
     }
@@ -347,12 +429,13 @@ mod tests {
     #[test]
     fn unreadable_pointer_releases() {
         let (mut t, p, log) = fx();
+        let mut clock = Instant::now();
         t.regions = one(1);
         p.set(160, 1510, false);
-        t.tick();
+        t.tick(now(&mut clock));
         log.take();
         *p.state.lock().unwrap() = None;
-        t.tick();
+        t.tick(now(&mut clock));
         assert_eq!(log.take(), released());
     }
 
