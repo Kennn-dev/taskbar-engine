@@ -41,7 +41,7 @@ export class MessageRouter {
         this.manager.pluginError(rt);
         return;
       case "hitRegions":
-        this.bridge.reportHitRegions(rt.id, m.data);
+        this.manager.setHitRegions(rt, m.data);
         return;
       case "storageGet":
       case "storageSet":

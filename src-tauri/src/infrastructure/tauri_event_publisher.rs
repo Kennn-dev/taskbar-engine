@@ -7,9 +7,12 @@ use std::sync::{Arc, OnceLock};
 use serde_json::Value;
 
 use crate::application::overlay_state::OverlayState;
-use crate::application::ports::{EventPublisher, OverlayStatePublisher, SignalSink};
+use crate::application::ports::{
+    CaptureTargetPublisher, EventPublisher, OverlayStatePublisher, SignalSink,
+};
 use crate::application::scene_resolver::ResolvedScene;
 use crate::domain::events::DomainEvent;
+use crate::domain::shared::ids::InstanceId;
 use crate::domain::signal::name::SignalName;
 
 /// Nơi phát event ra frontend. Bản thật bọc `AppHandle`; test dùng bản giả.
@@ -86,6 +89,15 @@ impl OverlayStatePublisher for TauriEventPublisher {
             Ok(v) => self.sink.emit("overlay-state", v),
             Err(e) => tracing::error!(error = %e, "không serialize được OverlayState"),
         }
+    }
+}
+
+impl CaptureTargetPublisher for TauriEventPublisher {
+    fn capture_target(&self, id: Option<&InstanceId>) {
+        self.sink.emit(
+            "capture-target",
+            serde_json::json!({ "instanceId": id.map(ToString::to_string) }),
+        );
     }
 }
 

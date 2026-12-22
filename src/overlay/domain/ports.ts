@@ -1,4 +1,5 @@
 // Cổng ra ngoài của overlay/domain. Cài đặt thật nằm ở overlay/adapters/.
+import type { InstanceRegionsDto } from "../../shared/bindings";
 import type { TdMessage } from "../../shared/protocol";
 
 /** Kênh tới một iframe plugin. */
@@ -7,8 +8,6 @@ export interface PluginChannel {
   /** `contentWindow` của iframe, để router nhận đúng nguồn tin. */
   source(): MessageEventSource | null;
 }
-
-export type HitRect = { x: number; y: number; w: number; h: number };
 
 /** Những gì overlay cần từ host Rust. */
 export interface HostBridge {
@@ -23,7 +22,8 @@ export interface HostBridge {
    */
   pluginHung(pluginId: string): Promise<void>;
   reportSubscriptions(names: string[]): void;
-  reportHitRegions(instanceId: string, rects: unknown): void;
+  /** Mọi vùng nhận click hiện có, toạ độ overlay, theo thứ tự lớp (cuối là trên cùng). */
+  reportHitRegions(regions: InstanceRegionsDto[]): void;
 }
 
 export type ChannelFactory = (iframe: HTMLIFrameElement) => PluginChannel;

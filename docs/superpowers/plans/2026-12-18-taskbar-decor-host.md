@@ -581,16 +581,18 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 
 **Files:**
 - Create: `domain/display/interaction_policy.rs`, `application/interaction_tracker.rs`, `src/overlay/domain/HitRegions.ts`
-- Modify: `MessageRouter.ts` (nhận `hitRegions`), `RuntimeManager.ts`, `presentation/commands/overlay.rs` (`report_hit_regions`)
+- Modify: `MessageRouter.ts` (nhận `hitRegions`), `InstanceRuntime.ts`, `RuntimeManager.ts`, `TauriHostBridge.ts`, `presentation/commands/overlay.rs` (`report_hit_regions`), `application/ports.rs`, `composition.rs` (struct `Platform` gom adapter hệ điều hành), `win32/{cursor,overlay_surface}.rs`, `tauri_event_publisher.rs`
 - Test: mod tests; `HitRegions.test.ts`
 
 **Interfaces:**
 - Produces:
-  - `InteractionPolicy::pick_target(p, regions: &[InstanceRegions], button_down, current) -> Option<InstanceId>`: đang kéo thì giữ nguyên `current`; nếu không thì chọn instance nằm trên cùng có rect chứa điểm `p`.
-  - `InteractionTracker`: chỉ chạy khi có ít nhất một region; poll con trỏ và `GetAsyncKeyState` mỗi 16 ms; khi target đổi thì gọi `OverlaySurface::set_click_through(target.is_none())` và publish `capture-target`.
-  - `HitRegions` (TS): tối đa 32 rect, bỏ rect có `w` hoặc `h` ≤ 0, đổi sang toạ độ overlay, throttle 33 ms. Instance có `interactionEnabled = false` luôn báo `[]`. Iframe mặc định `pointer-events:none`, chỉ target mới được `auto`. Khi `interactionEnabled` đổi thì gửi `interactionChanged`.
+  - `InteractionPolicy::pick_target(p, regions: &[InstanceRegions], button_down, current) -> Option<InstanceId>`: đang giữ nút thì giữ nguyên `current` (kể cả `None`: bấm từ ngoài rồi rê vào thì không bắt chuột), trừ khi instance đó không còn trong `regions`; nếu không thì chọn instance nằm trên cùng (cuối danh sách) có rect chứa điểm `p`. `p` và rect là CSS px của overlay (`OverlayGeometry::to_css`).
+  - `InteractionTracker::new(pointer, geometry, surface, publisher).spawn() -> HitRegionQueue`: một thread, ngủ khi không có rect nào và không có target; có thì poll `PointerProbe` (con trỏ + `GetAsyncKeyState`) mỗi 16 ms. Chỉ khi target đổi mới gọi `OverlaySurface::set_click_through` (chỉ lúc vào/ra vùng) và `CaptureTargetPublisher::capture_target` (event `capture-target`). Vừa nhả chuột thì giữ thêm một nhịp để iframe nhận `pointerup`. Không bao giờ `join` thread này từ main thread (`SetWindowPos` gửi message đồng bộ sang main thread).
+  - Lệnh `report_hit_regions(regions: Vec<InstanceRegionsDto { instance_id, rects }>)`: gửi **cả danh sách** theo thứ tự lớp mỗi lần, đồng bộ để giữ thứ tự.
+  - `Win32OverlaySurface::set_click_through` bật/tắt `WS_EX_LAYERED | WS_EX_TRANSPARENT` cùng lúc: giữ `LAYERED` thì click vẫn đi xuyên (đo trên máy Nhat).
+  - `HitRegions` (TS): tối đa 32 rect, bỏ rect có `w` hoặc `h` ≤ 0, đổi sang toạ độ overlay, throttle 33 ms. Cắt theo phần nhìn thấy (iframe, và mép taskbar khi không được tràn). Instance có `interactionEnabled = false`, chưa `ready` hoặc đang dừng thì vắng mặt trong danh sách (khác với `rects: []`: plugin tạm không nhận click, đang kéo thì chưa nhả). Iframe mặc định `pointer-events:none`, chỉ target mới được `auto`. Khi `interactionEnabled` đổi thì gửi `interactionChanged`.
 
-- [ ] **Step 1:** Viết các test sau:
+- [x] **Step 1:** Viết các test sau:
   - Rust:
     - `no_regions_no_target`
     - `inside_targets`
@@ -605,7 +607,7 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
     - `pointer_events_only_target`
     - `toggle_sends_interactionChanged`
     - `non_interactive_plugin_ignored`
-- [ ] **Step 2:** Run `cargo test interaction && npm test -- HitRegions` → FAIL. Implement. Run lại → PASS.
+- [x] **Step 2:** Run `cargo test interaction && npm test -- HitRegions` → FAIL. Implement. Run lại → PASS.
 - [ ] **Step 3:** Kiểm tra thủ công bằng ô vuông của plugin debug:
   - kéo được ô vuông;
   - click sát mép ngoài ô vẫn trúng taskbar;

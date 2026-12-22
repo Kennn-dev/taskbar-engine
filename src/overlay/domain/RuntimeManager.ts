@@ -1,6 +1,7 @@
 // Giữ các InstanceRuntime khớp với ResolvedScene; phát tín hiệu cho đúng instance.
-import type { OverlayState, ResolvedInstance, ResolvedScene } from "../../shared/bindings";
-import { InstanceRuntime, type Later } from "./InstanceRuntime";
+import type { InstanceRegionsDto, OverlayState, ResolvedInstance, ResolvedScene } from "../../shared/bindings";
+import { HitRegionReporter } from "./HitRegions";
+import { defaultLater, InstanceRuntime, type Later } from "./InstanceRuntime";
 import type { ChannelFactory, HostBridge } from "./ports";
 import { realClock, SPEC_LIMITS, Watchdog, type Clock, type FailReason } from "./Watchdog";
 
@@ -22,12 +23,15 @@ export class RuntimeManager {
    * instance sẵn sàng (hay chạy lại) sau lần gửi đó phải được gửi bù.
    */
   private readonly latest = new Map<string, unknown>();
+  private readonly hits: HitRegionReporter;
+  /** Instance được host chọn nhận chuột (event `capture-target`). */
+  private captureTarget: string | null = null;
 
   constructor(
     private readonly container: HTMLElement,
     private readonly bridge: HostBridge,
     private readonly createChannel: ChannelFactory,
-    private readonly later?: Later,
+    private readonly later: Later = defaultLater,
     clock: Clock = realClock,
   ) {
     this.watchdog = new Watchdog({
@@ -35,6 +39,11 @@ export class RuntimeManager {
       ...SPEC_LIMITS,
       onFail: (rt, reason) => this.onWatchdogFail(rt.id, reason),
     });
+    this.hits = new HitRegionReporter(
+      () => this.hitRegions(),
+      (regions) => bridge.reportHitRegions(regions),
+      later,
+    );
   }
 
   /** Đồng bộ theo `id`: thêm, gỡ, cập nhật tại chỗ (không nạp lại iframe nếu không cần). */
@@ -85,6 +94,7 @@ export class RuntimeManager {
     }
     // Thứ tự lớp bằng z-index: di chuyển iframe trong DOM sẽ làm nó nạp lại.
     rt.setZIndex(index + 1);
+    rt.setCaptured(rt.id === this.captureTarget);
   }
 
   private create(inst: ResolvedInstance, state: OverlayState): InstanceRuntime {
@@ -142,6 +152,7 @@ export class RuntimeManager {
       const release = () => group.forEach((r) => r.releaseFrame());
       this.bridge.pluginHung(plugin).then(release, release);
     }
+    this.hits.touch();
     this.publishSubscriptions();
   }
 
@@ -155,6 +166,27 @@ export class RuntimeManager {
         this.replay(rt);
       }
     }
+    // Cũng là bước cuối của `apply`: hình học, thứ tự lớp, tương tác có thể đã đổi.
+    this.hits.touch();
+  }
+
+  /** Plugin báo vùng nhận click (dữ liệu chưa kiểm). */
+  setHitRegions(rt: InstanceRuntime, data: unknown): void {
+    rt.setHitRegions(data);
+    this.hits.touch();
+  }
+
+  /** Host chọn instance nhận chuột; `null` là không ai. */
+  setCaptureTarget(id: string | null): void {
+    this.captureTarget = id;
+    for (const rt of this.runtimes.values()) rt.setCaptured(rt.id === id);
+  }
+
+  private hitRegions(): InstanceRegionsDto[] {
+    return [...this.runtimes.values()]
+      .sort((a, b) => a.zIndex - b.zIndex)
+      .map((rt) => rt.hitRegions())
+      .filter((r) => r !== null);
   }
 
   get(id: string): InstanceRuntime | undefined {
@@ -173,6 +205,7 @@ export class RuntimeManager {
   ready(rt: InstanceRuntime): void {
     rt.onReady();
     this.replay(rt);
+    this.hits.touch();
   }
 
   /** Gửi tín hiệu cho instance đã khai báo nó. `cursor` (toạ độ overlay) được dịch về toạ độ instance. */

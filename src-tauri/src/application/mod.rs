@@ -3,6 +3,7 @@
 pub mod catalog_service;
 pub mod errors;
 pub mod instance_storage;
+pub mod interaction_tracker;
 pub mod overlay_coordinator;
 pub mod overlay_state;
 pub mod ports;

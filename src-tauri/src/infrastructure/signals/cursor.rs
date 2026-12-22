@@ -3,8 +3,6 @@
 
 use serde::Serialize;
 
-use crate::domain::display::geometry::ScreenRect;
-
 /// Một lần đọc chuột: toạ độ CSS của overlay và thời điểm (ms).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Sample {
@@ -35,19 +33,6 @@ pub fn velocity(prev: Sample, cur: Sample) -> (f64, f64) {
     }
     let dt = (cur.t_ms - prev.t_ms) as f64 / 1000.0;
     ((cur.x - prev.x) / dt, (cur.y - prev.y) / dt)
-}
-
-/// Điểm màn hình (pixel vật lý) → toạ độ CSS tính từ góc trên-trái overlay.
-pub fn to_css(pt: (i32, i32), overlay: &ScreenRect, dpr: f64) -> (f64, f64) {
-    let dpr = if dpr.is_finite() && dpr > 0.0 {
-        dpr
-    } else {
-        1.0
-    };
-    (
-        f64::from(pt.0 - overlay.x) / dpr,
-        f64::from(pt.1 - overlay.y) / dpr,
-    )
 }
 
 /// Payload từ lần đọc trước (nếu có) và lần đọc này. `size` là kích thước CSS của overlay.
@@ -116,7 +101,7 @@ impl crate::application::ports::SignalProvider for CursorProvider {
                 ) else {
                     return;
                 };
-                let (x, y) = to_css(pt, &g.screen, g.dpr);
+                let (x, y) = g.to_css(pt);
                 let cur = Sample {
                     x,
                     y,
@@ -160,18 +145,6 @@ mod tests {
     fn signal_velocity_zero_dt_safe() {
         assert_eq!(velocity(s(0.0, 0.0, 1000), s(10.0, 5.0, 1000)), (0.0, 0.0));
         assert_eq!(velocity(s(0.0, 0.0, 1000), s(10.0, 5.0, 900)), (0.0, 0.0));
-    }
-
-    #[test]
-    fn signal_to_css_scales() {
-        let r = ScreenRect::new(0, 1000, 1920, 80);
-        assert_eq!(to_css((960, 1040), &r, 1.0), (960.0, 40.0));
-        let r = ScreenRect::new(100, 1500, 2880, 120);
-        assert_eq!(to_css((400, 1560), &r, 1.5), (200.0, 40.0));
-        // Chuột ở trên overlay: y âm.
-        assert_eq!(to_css((400, 1400), &r, 2.0), (150.0, -50.0));
-        // dpr hỏng thì coi như 1.
-        assert_eq!(to_css((101, 1501), &r, 0.0), (1.0, 1.0));
     }
 
     #[test]

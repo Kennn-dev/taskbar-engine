@@ -8,9 +8,11 @@ use std::sync::{Arc, Weak};
 use crate::application::catalog_service::{CatalogDeps, CatalogService};
 use crate::application::errors::AppError;
 use crate::application::instance_storage::InstanceStorage;
+use crate::application::interaction_tracker::InteractionTracker;
 use crate::application::overlay_coordinator::{OverlayCoordinator, RefreshQueue};
 use crate::application::ports::{
-    Clock, EventPublisher, FontCatalog, OverlaySurface, PluginProcessControl, SystemProbe,
+    Clock, EventPublisher, FontCatalog, OverlaySurface, PluginProcessControl, PointerProbe,
+    SystemProbe,
 };
 use crate::application::scene_resolver::ResolvedScene;
 use crate::application::scene_service::{SceneDeps, SceneService};
@@ -29,7 +31,16 @@ use crate::infrastructure::zip_package_reader::{
 };
 use crate::presentation::app_state::{resolve_scene, AppState};
 
-/// Mọi adapter app cần. Bản thật: `on_disk` + `TauriSink` + đồng hồ/probe thật.
+/// Adapter chạm hệ điều hành (Win32, WebView2). Test và Linux dùng bản giả.
+pub struct Platform {
+    pub probe: Arc<dyn SystemProbe>,
+    pub surface: Arc<dyn OverlaySurface>,
+    pub pointer: Arc<dyn PointerProbe>,
+    pub fonts: Arc<dyn FontCatalog>,
+    pub processes: Arc<dyn PluginProcessControl>,
+}
+
+/// Mọi adapter app cần. Bản thật: `on_disk` + `TauriSink` + đồng hồ/`Platform` thật.
 pub struct Adapters {
     pub plugins: Arc<FsPluginRepository>,
     pub reader: Arc<ZipPackageReader>,
@@ -38,10 +49,7 @@ pub struct Adapters {
     pub kv: Arc<JsonKvStore>,
     pub sink: Arc<dyn EventSink>,
     pub clock: Arc<dyn Clock>,
-    pub probe: Arc<dyn SystemProbe>,
-    pub surface: Arc<dyn OverlaySurface>,
-    pub fonts: Arc<dyn FontCatalog>,
-    pub processes: Arc<dyn PluginProcessControl>,
+    pub platform: Platform,
 }
 
 impl Adapters {
@@ -51,10 +59,7 @@ impl Adapters {
         data: &Path,
         sink: Arc<dyn EventSink>,
         clock: Arc<dyn Clock>,
-        probe: Arc<dyn SystemProbe>,
-        surface: Arc<dyn OverlaySurface>,
-        fonts: Arc<dyn FontCatalog>,
-        processes: Arc<dyn PluginProcessControl>,
+        platform: Platform,
     ) -> io::Result<Self> {
         std::fs::create_dir_all(data)?;
         let reader =
@@ -69,10 +74,7 @@ impl Adapters {
             kv: Arc::new(JsonKvStore::new(data.join("instances"))),
             sink,
             clock,
-            probe,
-            surface,
-            fonts,
-            processes,
+            platform,
         })
     }
 }
@@ -80,6 +82,7 @@ impl Adapters {
 /// Dựng service theo thứ tự: publisher (chưa nối) → catalog → scenes → protocol →
 /// nối publisher. Publisher và lookup giữ `Weak` tới service để không tạo vòng `Arc`.
 pub fn build(a: Adapters) -> AppState {
+    let os = a.platform;
     let publisher = Arc::new(TauriEventPublisher::new(a.sink));
     let events: Arc<dyn EventPublisher> = publisher.clone();
     let catalog = Arc::new(CatalogService::new(
@@ -97,7 +100,7 @@ pub fn build(a: Adapters) -> AppState {
         assets: a.assets.clone(),
         plugins: catalog.clone(),
         events,
-        processes: a.processes,
+        processes: os.processes,
     }));
     let storage = Arc::new(InstanceStorage::new(a.kv, scenes.clone()));
     let protocol = Arc::new(PluginProtocol::new(Arc::new(Lookup {
@@ -106,12 +109,14 @@ pub fn build(a: Adapters) -> AppState {
         assets: a.assets,
     })));
     let overlay = Arc::new(OverlayCoordinator::new(
-        a.probe,
-        a.surface,
+        os.probe,
+        os.surface.clone(),
         publisher.clone(),
         scenes.clone(),
     ));
     let overlay_queue = overlay.clone().spawn();
+    let hit_regions =
+        InteractionTracker::new(os.pointer, overlay.clone(), os.surface, publisher.clone()).spawn();
     let mut signals = SignalRegistry::new(a.clock.clone(), publisher.clone());
     register_builtin(
         &mut signals,
@@ -133,8 +138,9 @@ pub fn build(a: Adapters) -> AppState {
         protocol,
         overlay,
         overlay_queue,
-        fonts: a.fonts,
+        fonts: os.fonts,
         signals: Arc::new(signals),
+        hit_regions,
     }
 }
 
@@ -257,10 +263,24 @@ mod tests {
         fn place(&self, _g: &crate::domain::display::geometry::OverlayGeometry) {
             self.0.lock().unwrap().push("place".into());
         }
-        fn set_click_through(&self, _on: bool) {}
+        fn set_click_through(&self, on: bool) {
+            self.0.lock().unwrap().push(format!("through {on}"));
+        }
         fn reassert_topmost(&self) {}
         fn show(&self, v: bool) {
             self.0.lock().unwrap().push(format!("show {v}"));
+        }
+    }
+
+    /// Chuột đứng yên giữa taskbar (960, 1050).
+    struct Pointer;
+    impl PointerProbe for Pointer {
+        fn pointer(&self) -> Option<crate::application::ports::PointerState> {
+            Some(crate::application::ports::PointerState {
+                x: 960,
+                y: 1050,
+                button_down: false,
+            })
         }
     }
 
@@ -288,15 +308,22 @@ mod tests {
     }
 
     fn build_in(tmp: &TempDir, sink: Arc<Sink>) -> AppState {
+        build_with(tmp, sink, Arc::new(Surface::default()))
+    }
+
+    fn build_with(tmp: &TempDir, sink: Arc<Sink>, surface: Arc<Surface>) -> AppState {
         build(
             Adapters::on_disk(
                 tmp.path(),
                 sink,
                 Arc::new(Clock0),
-                Arc::new(Probe),
-                Arc::new(Surface::default()),
-                Arc::new(NoFonts),
-                Arc::new(NoProcs),
+                Platform {
+                    probe: Arc::new(Probe),
+                    surface,
+                    pointer: Arc::new(Pointer),
+                    fonts: Arc::new(NoFonts),
+                    processes: Arc::new(NoProcs),
+                },
             )
             .unwrap(),
         )
@@ -459,6 +486,45 @@ mod tests {
         assert_eq!(got[0]["name"], "time");
         assert!(got[0]["payload"]["iso"].is_string());
         state.signals.stop_all();
+    }
+
+    #[test]
+    fn hit_regions_capture_pointer_and_tell_overlay() {
+        use crate::application::interaction_tracker::{HitRectDto, InstanceRegionsDto};
+        let tmp = TempDir::new("composition-hit");
+        let sink = Arc::new(Sink::default());
+        let surface = Arc::new(Surface::default());
+        let state = build_with(&tmp, sink.clone(), surface.clone());
+        // Tracker lấy vị trí overlay từ coordinator: phải làm mới một lần trước.
+        state.overlay_queue.refresh();
+        wait_overlay_states(&sink, 1);
+        let id = "00000000-0000-4000-8000-000000000001";
+        let top = state.overlay_state().taskbar_top;
+        let dto = InstanceRegionsDto {
+            instance_id: id.into(),
+            rects: vec![HitRectDto {
+                x: 950.0,
+                y: top,
+                w: 20.0,
+                h: 48.0,
+            }],
+        };
+        state.hit_regions.replace(vec![dto.into_domain().unwrap()]);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let through = || {
+            surface
+                .0
+                .lock()
+                .unwrap()
+                .contains(&"through false".to_owned())
+        };
+        while !through() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(through());
+        let events = sink.0.lock().unwrap();
+        let (_, p) = events.iter().find(|(n, _)| n == "capture-target").unwrap();
+        assert_eq!(*p, serde_json::json!({ "instanceId": id }));
     }
 
     #[test]

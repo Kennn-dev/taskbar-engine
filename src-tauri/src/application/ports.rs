@@ -245,6 +245,24 @@ pub trait OverlayGeometrySource: Send + Sync {
     fn geometry(&self) -> Option<OverlayGeometry>;
 }
 
+/// Chuột lúc này: vị trí (pixel vật lý) và có đang giữ nút nào không.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PointerState {
+    pub x: i32,
+    pub y: i32,
+    pub button_down: bool,
+}
+
+/// Đọc chuột cho `InteractionTracker`. `None` khi không đọc được (màn hình khóa, UAC).
+pub trait PointerProbe: Send + Sync {
+    fn pointer(&self) -> Option<PointerState>;
+}
+
+/// Báo trang overlay instance nào được nhận chuột (event `capture-target`).
+pub trait CaptureTargetPublisher: Send + Sync {
+    fn capture_target(&self, id: Option<&InstanceId>);
+}
+
 /// Kết quả giết renderer của một plugin.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KillOutcome {

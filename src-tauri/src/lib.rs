@@ -87,10 +87,13 @@ pub fn run() {
                 &data_dir,
                 sink.clone(),
                 Arc::new(SystemClock),
-                probe(),
-                overlay_surface(app),
-                fonts(),
-                process_port,
+                composition::Platform {
+                    probe: probe(),
+                    surface: overlay_surface(app),
+                    pointer: pointer(),
+                    fonts: fonts(),
+                    processes: process_port,
+                },
             )?;
             // `manage` ngay: lệnh (vd `get_resolved_scene`) gọi sớm không lỗi vì thiếu state.
             app.manage(composition::build(adapters));
@@ -178,6 +181,23 @@ fn probe() -> Arc<dyn crate::application::ports::SystemProbe> {
     }
 }
 
+fn pointer() -> Arc<dyn crate::application::ports::PointerProbe> {
+    #[cfg(windows)]
+    {
+        Arc::new(crate::infrastructure::win32::cursor::Win32Pointer)
+    }
+    #[cfg(not(windows))]
+    {
+        struct NoPointer;
+        impl crate::application::ports::PointerProbe for NoPointer {
+            fn pointer(&self) -> Option<crate::application::ports::PointerState> {
+                None
+            }
+        }
+        Arc::new(NoPointer)
+    }
+}
+
 fn fonts() -> Arc<dyn crate::application::ports::FontCatalog> {
     #[cfg(windows)]
     {
@@ -195,7 +215,7 @@ fn fonts() -> Arc<dyn crate::application::ports::FontCatalog> {
     }
 }
 
-/// Cửa sổ overlay thật (click xuyên qua tới Task 14). Không lấy được HWND thì dùng
+/// Cửa sổ overlay thật, ban đầu click xuyên qua (`InteractionTracker` bật nhận click). Không lấy được HWND thì dùng
 /// bản rỗng: app vẫn chạy, chỉ không đặt được overlay.
 fn overlay_surface(app: &tauri::App) -> Arc<dyn crate::application::ports::OverlaySurface> {
     #[cfg(windows)]

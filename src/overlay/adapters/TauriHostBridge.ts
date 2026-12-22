@@ -1,7 +1,6 @@
-// HostBridge thật, nói chuyện với Rust qua Tauri. Các lệnh chưa có ở mốc này
-// (hit regions: Task 14) được thay bằng hành vi an toàn: chỉ ghi console.
+// HostBridge thật, nói chuyện với Rust qua Tauri.
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { commands, type OverlayState, type ResolvedScene } from "../../shared/bindings";
+import { commands, type InstanceRegionsDto, type OverlayState, type ResolvedScene } from "../../shared/bindings";
 import type { HostBridge } from "../domain/ports";
 
 /** Lỗi Rust (`AppError { code, detail }`) thành `Error` có mã ở đầu, để plugin đọc được. */
@@ -73,7 +72,12 @@ export class TauriHostBridge implements HostBridge {
       console.error("[overlay] không báo được tín hiệu đang cần", e);
     });
   }
-  reportHitRegions(): void {}
+  reportHitRegions(regions: InstanceRegionsDto[]): void {
+    // Lệnh đồng bộ phía Rust nên giữ thứ tự; đã giới hạn nhịp ở HitRegionReporter.
+    commands.reportHitRegions(regions).catch((e: unknown) => {
+      console.error("[overlay] không báo được vùng nhận click", e);
+    });
+  }
 
   initialScene(): Promise<ResolvedScene> {
     return commands.getResolvedScene();
@@ -90,6 +94,10 @@ export class TauriHostBridge implements HostBridge {
     return listen<{ name: string; payload: unknown }>("signal", (e) => {
       if (typeof e.payload?.name === "string") cb(e.payload.name, e.payload.payload);
     });
+  }
+  /** Instance đang được nhận chuột (`null`: click đi xuyên). */
+  onCaptureTarget(cb: (instanceId: string | null) => void): Promise<UnlistenFn> {
+    return listen<{ instanceId: string | null }>("capture-target", (e) => cb(e.payload?.instanceId ?? null));
   }
   onOverlayState(cb: (s: OverlayState) => void): Promise<UnlistenFn> {
     return listen<OverlayState>("overlay-state", (e) => cb(e.payload));

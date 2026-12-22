@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use crate::application::catalog_service::CatalogService;
 use crate::application::instance_storage::InstanceStorage;
+use crate::application::interaction_tracker::HitRegionQueue;
 use crate::application::overlay_coordinator::{OverlayCoordinator, RefreshQueue};
 use crate::application::overlay_state::OverlayState;
 use crate::application::ports::FontCatalog;
@@ -27,6 +28,8 @@ pub struct AppState {
     pub fonts: Arc<dyn FontCatalog>,
     /// Tín hiệu cho plugin; overlay báo tập đang cần qua `report_subscriptions`.
     pub signals: Arc<SignalRegistry>,
+    /// Vùng nhận click mới từ overlay, cho thread `interaction-tracker`.
+    pub hit_regions: HitRegionQueue,
 }
 
 impl AppState {

@@ -1,5 +1,5 @@
 // Dữ liệu và bản giả dùng chung cho test overlay (không dùng ở code chạy thật).
-import type { OverlayState, ResolvedInstance } from "../../shared/bindings";
+import type { InstanceRegionsDto, OverlayState, ResolvedInstance } from "../../shared/bindings";
 import type { TdMessage } from "../../shared/protocol";
 import type { HostBridge, PluginChannel } from "./ports";
 
@@ -52,7 +52,7 @@ export class FakeBridge implements HostBridge {
   failed: Array<[string, string]> = [];
   hung: string[] = [];
   subs: string[][] = [];
-  regions: Array<[string, unknown]> = [];
+  regions: InstanceRegionsDto[][] = [];
   async storageGet(id: string, key: string) {
     return this.store.get(`${id}/${key}`);
   }
@@ -75,8 +75,8 @@ export class FakeBridge implements HostBridge {
   reportSubscriptions(names: string[]) {
     this.subs.push(names);
   }
-  reportHitRegions(id: string, rects: unknown) {
-    this.regions.push([id, rects]);
+  reportHitRegions(regions: InstanceRegionsDto[]) {
+    this.regions.push(regions);
   }
 }
 

@@ -25,7 +25,7 @@ impl Win32OverlaySurface {
     pub fn new(hwnd: isize) -> Self {
         let s = Self { hwnd };
         s.update_ex_style(
-            (WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE).0 as isize,
+            (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE).0 as isize,
             // Tauri đặt APPWINDOW; overlay không được có nút trên taskbar.
             WS_EX_APPWINDOW.0 as isize,
         );
@@ -97,7 +97,9 @@ impl OverlaySurface for Win32OverlaySurface {
     }
 
     fn set_click_through(&self, on: bool) {
-        let t = WS_EX_TRANSPARENT.0 as isize;
+        // Đổi cả hai cờ cùng lúc (như `set_ignore_cursor_events` của Tauri). Chỉ bỏ
+        // TRANSPARENT mà giữ LAYERED thì click vẫn đi xuyên (đo trên máy thật, Task 14).
+        let t = (WS_EX_LAYERED | WS_EX_TRANSPARENT).0 as isize;
         if on {
             self.update_ex_style(t, 0);
         } else {

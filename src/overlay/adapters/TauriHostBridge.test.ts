@@ -4,6 +4,7 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("../../shared/bindings", () => ({
   commands: {
     reportSubscriptions: vi.fn(),
+    reportHitRegions: vi.fn(),
     storageGet: vi.fn(),
     storageSet: vi.fn(),
     storageRemove: vi.fn(),
@@ -122,5 +123,37 @@ describe("TauriHostBridge signals", () => {
     handler!({ payload: { name: "time", payload: { hour: 9 } } });
     handler!({ payload: { nope: 1 } }); // sai dạng: bỏ qua
     expect(got).toEqual([["time", { hour: 9 }]]);
+  });
+});
+
+describe("TauriHostBridge hit regions", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("report_hit_regions_calls_rust_and_logs_errors", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(commands.reportHitRegions).mockRejectedValue(new Error("x"));
+    const regions = [{ instanceId: "a", rects: [{ x: 1, y: 2, w: 3, h: 4 }] }];
+    new TauriHostBridge().reportHitRegions(regions);
+    expect(commands.reportHitRegions).toHaveBeenCalledWith(regions);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
+  });
+
+  it("on_capture_target_forwards_id_or_null", async () => {
+    let handler: ((e: { payload: unknown }) => void) | undefined;
+    vi.mocked(listen).mockImplementation(async (name, cb) => {
+      expect(name).toBe("capture-target");
+      handler = cb as unknown as (e: { payload: unknown }) => void;
+      return () => {};
+    });
+    const got: Array<string | null> = [];
+    await new TauriHostBridge().onCaptureTarget((id) => got.push(id));
+    handler!({ payload: { instanceId: "a" } });
+    handler!({ payload: { instanceId: null } });
+    handler!({ payload: null });
+    expect(got).toEqual(["a", null, null]);
   });
 });

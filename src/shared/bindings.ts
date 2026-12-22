@@ -24,6 +24,11 @@ export const commands = {
 	 */
 	reportSubscriptions: (names: string[], options?: InvokeOptions) => __TAURI_INVOKE<void>("report_subscriptions", { names }, options),
 	/**
+	 * Toàn bộ vùng nhận click hiện có (thứ tự lớp, cuối là trên cùng). Đồng bộ để giữ thứ
+	 * tự; chỉ gửi vào hàng đợi nên không chặn main thread.
+	 */
+	reportHitRegions: (regions: InstanceRegionsDto[], options?: InvokeOptions) => __TAURI_INVOKE<null>("report_hit_regions", { regions }, options),
+	/**
 	 * Watchdog của overlay gỡ một instance (lỗi quá nhiều, tự điều hướng…). Async: có
 	 * ghi file cảnh, không chạy trên main thread; thứ tự không quan trọng.
 	 */
@@ -101,6 +106,14 @@ export type AppError_Serialize = {
 	detail: string | null,
 };
 
+/**  Một vùng, CSS px của overlay. */
+export type HitRectDto = {
+	x: number,
+	y: number,
+	w: number,
+	h: number,
+};
+
 export type InstanceDto = {
 	id: string,
 	pluginId: string,
@@ -109,6 +122,12 @@ export type InstanceDto = {
 	status: string,
 	/**  Giá trị đang lưu. Ảnh là `{ kind: "bundled" | "userFile", path }`. */
 	values: { [key in string]: unknown },
+};
+
+/**  Vùng của một instance, overlay gửi lên (`report_hit_regions`). */
+export type InstanceRegionsDto = {
+	instanceId: string,
+	rects: HitRectDto[],
 };
 
 /**  Giá trị JSON tùy ý đi qua lệnh Tauri (`unknown` ở TS). */

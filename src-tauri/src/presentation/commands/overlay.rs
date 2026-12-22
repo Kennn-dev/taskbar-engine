@@ -6,7 +6,7 @@ use tauri::State;
 
 use crate::application::errors::AppError;
 use crate::application::instance_storage::{JsonValue, StorageGetResult};
-
+use crate::application::interaction_tracker::InstanceRegionsDto;
 use crate::application::overlay_state::OverlayState;
 use crate::application::scene_resolver::ResolvedScene;
 use crate::domain::shared::ids::{InstanceId, PluginId};
@@ -67,6 +67,21 @@ pub fn storage_remove(
 #[tauri::command]
 pub fn report_subscriptions(state: State<'_, AppState>, names: Vec<String>) {
     state.signals.apply(&SubscriptionSet::from_names(names));
+}
+
+/// Toàn bộ vùng nhận click hiện có (thứ tự lớp, cuối là trên cùng). Đồng bộ để giữ thứ
+/// tự; chỉ gửi vào hàng đợi nên không chặn main thread.
+#[tauri::command]
+pub fn report_hit_regions(
+    state: State<'_, AppState>,
+    regions: Vec<InstanceRegionsDto>,
+) -> Result<(), AppError> {
+    let regions = regions
+        .into_iter()
+        .map(InstanceRegionsDto::into_domain)
+        .collect::<Result<Vec<_>, _>>()?;
+    state.hit_regions.replace(regions);
+    Ok(())
 }
 
 /// Watchdog của overlay gỡ một instance (lỗi quá nhiều, tự điều hướng…). Async: có
