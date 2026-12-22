@@ -12,14 +12,17 @@ use serde_json::{Map, Value};
 use super::errors::{AppError, AppErrorCode};
 #[cfg(test)]
 use super::ports::ImportError;
-use super::ports::{AssetStore, AssetUrls, EventPublisher, PluginLookup, SceneRepository};
+use super::ports::{
+    AssetStore, AssetUrls, EventPublisher, KillOutcome, PluginLookup, PluginProcessControl,
+    SceneRepository,
+};
 use super::scene_resolver::{ResolvedScene, SceneResolver};
 use crate::domain::catalog::capabilities::KnownCapabilities;
 use crate::domain::catalog::plugin::Plugin;
 use crate::domain::events::DomainEvent;
 use crate::domain::scene::asset_ref::{is_image_file_name, AssetRef};
 use crate::domain::scene::global_settings::GlobalSettings;
-use crate::domain::scene::instance::Opacity;
+use crate::domain::scene::instance::{InstanceStatus, Opacity};
 use crate::domain::scene::layout::Layout;
 use crate::domain::scene::scene::{Scene, SceneError, SceneName};
 use crate::domain::scene::scene_book::SceneBook;
@@ -30,6 +33,7 @@ pub struct SceneDeps {
     pub assets: Arc<dyn AssetStore>,
     pub plugins: Arc<dyn PluginLookup>,
     pub events: Arc<dyn EventPublisher>,
+    pub processes: Arc<dyn PluginProcessControl>,
 }
 
 pub struct SceneService {
@@ -186,6 +190,53 @@ impl SceneService {
         )
     }
 
+    /// Plugin treo (watchdog, ADR 0007): giết renderer của nó **ngoài khóa**, rồi đánh
+    /// dấu mọi instance của plugin là lỗi. Giết không được thì vẫn đánh dấu và ghi log.
+    pub fn plugin_hung(&self, plugin: &PluginId) -> Result<(), AppError> {
+        match self.deps.processes.kill_renderer_of(plugin) {
+            Ok(KillOutcome {
+                killed,
+                skipped_shared,
+            }) => {
+                tracing::warn!(%plugin, ?killed, "plugin treo: đã giết renderer");
+                if skipped_shared {
+                    tracing::warn!(%plugin, "renderer dùng chung với frame khác, không giết");
+                }
+            }
+            Err(e) => tracing::warn!(%plugin, error = ?e, "plugin treo: không giết được renderer"),
+        }
+        // Chỉ instance đang chạy (cảnh active, đang bật). Instance tắt hay ở cảnh khác
+        // không treo, bật lại phải chạy được.
+        let running = |b: &SceneBook| -> Vec<InstanceId> {
+            b.active_scene()
+                .instances()
+                .iter()
+                .filter(|i| {
+                    i.plugin_id() == plugin && i.enabled() && i.status() != InstanceStatus::Failed
+                })
+                .map(|i| *i.id())
+                .collect()
+        };
+        if running(&self.snapshot()).is_empty() {
+            return Ok(());
+        }
+        let failed = self.mutate(&[], |b| {
+            let ids = running(b);
+            let s = b.active_scene_mut();
+            for id in &ids {
+                s.mark_failed(id)?;
+            }
+            Ok(ids)
+        })?;
+        if !failed.is_empty() {
+            for id in failed {
+                self.deps.events.publish(DomainEvent::InstanceFailed(id));
+            }
+            self.deps.events.publish(DomainEvent::SceneChanged);
+        }
+        Ok(())
+    }
+
     pub fn retry(&self, id: &InstanceId) -> Result<(), AppError> {
         self.with_instance_scene(id, |s| s.retry(id))
     }
@@ -308,6 +359,18 @@ fn scene_with<'a>(b: &'a mut SceneBook, id: &InstanceId) -> Result<&'a mut Scene
     b.scene_mut(&sid).ok_or(SceneError::InstanceNotFound)
 }
 
+impl super::ports::InstanceLookup for SceneService {
+    fn exists(&self, id: &InstanceId) -> bool {
+        self.instance_owner(id).is_some()
+    }
+}
+
+impl super::ports::GlobalSettingsSource for SceneService {
+    fn global(&self) -> GlobalSettings {
+        SceneService::global(self)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -411,29 +474,55 @@ mod tests {
         }
     }
 
+    /// Port giết renderer giả: ghi lại lời gọi và lúc đó khóa service có rảnh không.
+    #[derive(Default)]
+    struct Procs {
+        svc: OnceLock<Arc<SceneService>>,
+        calls: Mutex<Vec<(PluginId, bool)>>,
+        fail: AtomicBool,
+    }
+    impl PluginProcessControl for Procs {
+        fn kill_renderer_of(&self, plugin: &PluginId) -> Result<KillOutcome, AppError> {
+            let lock_free = self.svc.get().is_none_or(|s| s.book.try_lock().is_ok());
+            self.calls.lock().unwrap().push((plugin.clone(), lock_free));
+            if self.fail.load(Ordering::SeqCst) {
+                return Err(AppError::new(AppErrorCode::RendererKillFailed));
+            }
+            Ok(KillOutcome {
+                killed: vec![42],
+                skipped_shared: false,
+            })
+        }
+    }
+
     struct Fx {
         svc: Arc<SceneService>,
         repo: Arc<Repo>,
         assets: Arc<Assets>,
         events: Arc<Reentrant>,
+        procs: Arc<Procs>,
     }
 
     fn fx() -> Fx {
         let repo = Arc::new(Repo::default());
         let assets = Arc::new(Assets::default());
         let events = Arc::new(Reentrant::default());
+        let procs = Arc::new(Procs::default());
         let svc = Arc::new(SceneService::new(SceneDeps {
             repo: repo.clone(),
             assets: assets.clone(),
             plugins: Arc::new(Plugins(vec![snow()])),
             events: events.clone(),
+            processes: procs.clone(),
         }));
         let _ = events.svc.set(svc.clone());
+        let _ = procs.svc.set(svc.clone());
         Fx {
             svc,
             repo,
             assets,
             events,
+            procs,
         }
     }
 
@@ -568,5 +657,67 @@ mod tests {
         f.svc.mark_failed(&id).unwrap();
         let seen = f.events.seen.lock().unwrap();
         assert!(seen.contains(&(DomainEvent::InstanceFailed(id), 1)));
+    }
+
+    fn statuses(f: &Fx) -> Vec<InstanceStatus> {
+        f.svc
+            .snapshot()
+            .active_scene()
+            .instances()
+            .iter()
+            .map(|i| i.status())
+            .collect()
+    }
+
+    #[test]
+    fn plugin_hung_kills_then_marks_all_instances_failed() {
+        let f = fx();
+        let a = f.svc.add_instance(&snow_id()).unwrap();
+        let b = f.svc.add_instance(&snow_id()).unwrap();
+        f.events.seen.lock().unwrap().clear();
+        f.svc.plugin_hung(&snow_id()).unwrap();
+        assert_eq!(f.procs.calls.lock().unwrap().len(), 1);
+        assert_eq!(statuses(&f), vec![InstanceStatus::Failed; 2]);
+        let seen: Vec<DomainEvent> = f
+            .events
+            .seen
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(e, _)| e.clone())
+            .collect();
+        assert!(seen.contains(&DomainEvent::InstanceFailed(a)));
+        assert!(seen.contains(&DomainEvent::InstanceFailed(b)));
+        assert!(seen.contains(&DomainEvent::SceneChanged));
+    }
+
+    #[test]
+    fn plugin_hung_marks_only_running_instances() {
+        // Instance tắt không chạy nên không treo; bật lại phải chạy bình thường.
+        let f = fx();
+        f.svc.add_instance(&snow_id()).unwrap();
+        let off = f.svc.add_instance(&snow_id()).unwrap();
+        f.svc.set_enabled(&off, false).unwrap();
+        f.svc.plugin_hung(&snow_id()).unwrap();
+        let st = statuses(&f);
+        assert_eq!(st[0], InstanceStatus::Failed);
+        assert_ne!(st[1], InstanceStatus::Failed);
+    }
+
+    #[test]
+    fn kill_error_still_marks_failed() {
+        let f = fx();
+        f.svc.add_instance(&snow_id()).unwrap();
+        f.procs.fail.store(true, Ordering::SeqCst);
+        f.svc.plugin_hung(&snow_id()).unwrap();
+        assert_eq!(statuses(&f), vec![InstanceStatus::Failed]);
+    }
+
+    #[test]
+    fn no_lock_held_while_killing() {
+        let f = fx();
+        f.svc.add_instance(&snow_id()).unwrap();
+        f.svc.plugin_hung(&snow_id()).unwrap();
+        assert_eq!(*f.procs.calls.lock().unwrap(), vec![(snow_id(), true)]);
     }
 }

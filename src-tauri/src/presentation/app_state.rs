@@ -3,20 +3,36 @@
 use std::sync::Arc;
 
 use crate::application::catalog_service::CatalogService;
-use crate::application::overlay_state::{self, OverlayState};
-use crate::application::ports::{FontCatalog, SystemProbe};
+use crate::application::instance_storage::InstanceStorage;
+use crate::application::interaction_tracker::HitRegionQueue;
+use crate::application::overlay_coordinator::{OverlayCoordinator, RefreshQueue};
+use crate::application::overlay_state::OverlayState;
+use crate::application::ports::FontCatalog;
 use crate::application::scene_resolver::ResolvedScene;
 use crate::application::scene_service::SceneService;
+use crate::application::signal_registry::{SignalRegistry, SubscriptionQueue};
+use crate::domain::signal::subscription::SubscriptionSet;
 use crate::infrastructure::plugin_protocol::PluginProtocol;
 
 pub struct AppState {
     pub catalog: Arc<CatalogService>,
     pub scenes: Arc<SceneService>,
+    /// `decor.storage` của plugin.
+    pub storage: Arc<InstanceStorage>,
     /// Cũng được `manage` riêng (`Arc<PluginProtocol>`) cho handler `tdpN`.
     /// Pool origin dùng chung lấy qua `protocol.pool()`.
     pub protocol: Arc<PluginProtocol>,
-    pub probe: Arc<dyn SystemProbe>,
+    /// Chỉ đọc `state()`. Làm mới luôn qua `overlay_queue`, không gọi Win32 từ lệnh.
+    pub overlay: Arc<OverlayCoordinator>,
+    /// Gửi tín hiệu làm mới overlay (chạy trên thread `overlay-coordinator`).
+    pub overlay_queue: RefreshQueue,
     pub fonts: Arc<dyn FontCatalog>,
+    /// Danh sách tín hiệu app biết. Bật/tắt luôn qua `subscriptions`.
+    pub signals: Arc<SignalRegistry>,
+    /// Tập tín hiệu overlay đang cần (`report_subscriptions`), cho thread `signal-registry`.
+    pub subscriptions: SubscriptionQueue,
+    /// Vùng nhận click mới từ overlay, cho thread `interaction-tracker`.
+    pub hit_regions: HitRegionQueue,
 }
 
 impl AppState {
@@ -25,7 +41,14 @@ impl AppState {
     }
 
     pub fn overlay_state(&self) -> OverlayState {
-        overlay_state::current(self.probe.as_ref(), &self.scenes.global())
+        self.overlay.state()
+    }
+
+    /// Trang overlay bắt đầu nạp (lại): bỏ mọi thứ trang cũ đã báo lên. Trang mới tự báo
+    /// lại; nếu nó hỏng thì click vẫn xuống taskbar và không provider nào chạy thừa.
+    pub fn overlay_page_started(&self) {
+        self.hit_regions.replace(Vec::new());
+        self.subscriptions.replace(SubscriptionSet::default());
     }
 }
 

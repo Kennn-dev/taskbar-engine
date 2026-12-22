@@ -1,11 +1,84 @@
 # Progress — sổ bàn giao giữa các session AI
 
 ## Trạng thái hiện tại
-- **Mốc:** M1 ⏸ chờ Nhat QA (docs/qa/M1.md) rồi merge PR · **Task kế tiếp:** Task 10 (M2) sau khi M1 merge · **Nhánh:** `m1`
-- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. QA M1 (docs/qa/M1.md): 6.2 bấm thật nút Start/khay; 9.1–9.3 nhìn bằng mắt và chọn ảnh qua hộp thoại thật.
+- **Mốc:** M2 ⏳ (M1 đã merge, PR #2) · **Task kế tiếp:** `/milestone M2`, rồi Task 17 (M3) · Code Task 10–16 xong hết; còn QA tay docs/qa/M2.md · **Nhánh:** `claude/project-thread-unkyka` (tách từ `m2` @29ee79f, có Task 14; cần gộp vào `m2`)
+- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 (click/kéo) và 15.5–15.7 (âm thanh) mới.
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
+
+### 2026-12-22 · /milestone M2 — review cả nhánh, sửa lỗi · ⏸ chờ QA tay
+- Review vòng 1: **FAIL** (1 cao, 6 trung bình, 5 thấp). Đã sửa 7 mục cao và trung bình:
+  - (cao) `audio` kẹt ở mức cuối khi trình phát đóng, và không sống lại khi stream chết mà thiết bị không đổi → `audio_loop.rs`;
+  - `report_subscriptions` chờ thread provider kết thúc ngay trên main thread → `SubscriptionQueue`;
+  - đo khoảng thời gian bằng giờ hệ thống → `SystemClock` đơn điệu;
+  - overlay nạp lại trang để sót đăng ký tín hiệu → `AppState::overlay_page_started()`;
+  - gỡ instance đúng lúc đang ghi storage làm thư mục sống lại → `KvStore::discard`;
+  - overlay đang dừng mà provider vẫn chạy → `subscriptions()` trả `[]`;
+  - vòng lặp provider không có test → `OnChange`, `cursor::Motion`.
+- Review vòng 2: **PASS_WITH_NOTES** (0 cao, 1 trung bình, 5 thấp). Đã sửa, test đỏ trước: chạy lại sau khi dừng không phát giá trị tín hiệu cũ; ghi storage lỗi đúng lúc gỡ instance không để sót file. Thêm test cho phân loại lỗi cpal và hàng đợi không chặn. Hai mục thấp vào backlog. Reviewer coi QA 15.5 và 15.6 là điều kiện trước khi merge vào `main`.
+- Mục thấp vòng 1: `adding-a-signal.md` đã sửa, log lặp khi không có thiết bị âm thanh đã hết, ba mục còn lại vào backlog.
+- Test của đợt sửa vòng 1 viết cùng lúc với code, chưa thấy đỏ trước (lệch quy tắc TDD).
+- Chạy thật: `cursor`, `time`, `system`, `brightness` tới plugin trước và sau khi nạp lại overlay; CPU host khoảng 1% một nhân lúc im lặng, 4% lúc có âm thanh (bản debug). `audio` đúng cả lúc im lặng lẫn lúc có âm thanh (đối chiếu đồng hồ âm lượng Windows, khoảng 32 gói/giây). **Chưa kiểm**: đóng trình phát, đổi định dạng, đổi thiết bị (QA 15.3, 15.5–15.7).
+- LẶP LẠI: thêm dòng vào skill `task-workflow`, `signal-provider`, `architecture-guard`.
+- Khám sức khỏe: check-architecture sạch, không có code chết. Dependency có bản mới như đã ghi ở M1.
+- Cần Nhat: QA docs/qa/M2.md; đồng ý gộp vào `m2` và mở PR `m2` → `main`.
+
+### 2026-12-22 · Task 14 — Click/kéo vào decor · ⏸ chờ QA tay
+- Đã làm: `domain/display/interaction_policy.rs` (`pick_target`, `HitRect`), `application/interaction_tracker.rs` (một thread, ngủ khi không có vùng, chỉ đổi style khi target đổi), port `PointerProbe`, `CaptureTargetPublisher`, lệnh `report_hit_regions`, event `capture-target`. Overlay: `HitRegions.ts` (lọc, cắt theo phần nhìn thấy, gộp 33 ms), chỉ iframe target có `pointer-events: auto`. 257 test Rust, 94 test TS.
+- Chạy thật trên máy Nhat (chuột thật qua `mouse_event`): 20/20 click tới plugin debug, kéo 200 px ra ngoài overlay vẫn giữ, nhả thì đi xuyên lại, focus không đổi, `allowClicks = false` thì đi xuyên.
+- Lỗi tìm thấy khi chạy thật: (1) bỏ `WS_EX_TRANSPARENT` mà giữ `WS_EX_LAYERED` thì click vẫn đi xuyên → bật/tắt cả hai; (2) plugin debug đo ô lúc còn `display: none` nên báo rect rỗng → sửa plugin.
+- Quyết định: chữ ký lệch plan (gửi cả danh sách vùng một lần, `HitRegionQueue`, struct `Platform`), đã ghi vào plan. Feature `Win32_UI_Input_KeyboardAndMouse` của crate `windows` có sẵn.
+- Review vòng 1: PASS_WITH_NOTES (1 trung bình, 6 thấp). Đã sửa: thời gian giữ sau khi nhả tính theo đồng hồ (trước đó tin vùng mới làm nó ngắn lại); danh sách không còn target thì nhả ngay; xóa vùng khi trang overlay nạp lại; plugin tự điều hướng thì bỏ vùng ngay; chỉ xét 256 phần tử mỗi tin; test cho mọi đường lỗi. Còn mở: renderer overlay chết (backlog), `GetAsyncKeyState` khi cửa sổ trước chạy quyền admin (QA 14.5b). LẶP LẠI: thêm dòng vào `task-workflow` (test chỗ nối dây) và `win32-adapter`.
+- Cần Nhat: docs/qa/M2.md 14.1–14.6.
+- Session sau bắt đầu từ: `/milestone M2`.
+
+### 2026-12-22 · Sửa sau QA tự động Task 12/13/15/16 trên Windows · ✅ xong
+- Chạy app thật (bản đã gộp code cloud): storage lưu đúng (`kv.json` `runs` tăng mỗi lần mở); `time`, `cursor`, `audio` (gói 0 khi im lặng), `brightness` (`supported: false` trên máy này) tới plugin debug.
+- Lỗi tìm thấy: `system` (và `brightness`) chỉ gửi khi đổi, lần gửi đầu tới lúc instance chưa `ready` nên bị bỏ, plugin không bao giờ nhận. Sửa (commit 997b348): `RuntimeManager` nhớ giá trị mới nhất từng tín hiệu, gửi bù khi instance `ready` (`MessageRouter` gọi `manager.ready`) và khi chạy lại sau pause. Test `ready_instance_gets_latest_value_of_each_signal`, `resumed_instance_gets_values_missed_while_paused`. Kiểm lại trên app thật: đủ 5 tín hiệu.
+- Review: không cần — rủi ro thấp (TS, có test).
+- Cần Nhat: phần nhìn bằng mắt của 12.1, 13.x, 15.x, 16.x (kết quả đo đã ghi vào docs/qa/M2.md).
+
+### 2026-12-22 · Task 11 — Watchdog và lỗi instance · ⏸ chờ QA tay
+- Đã làm: `overlay/domain/Watchdog.ts` (ping 1 s, treo sau 5 s, hơn 20 lỗi/phút); `RuntimeManager` gom treo theo plugin (báo `pluginHung` một lần, cả nhóm `failed`), lỗi là cấp instance. Rust: port `PluginProcessControl`, `win32/webview_processes.rs` (hàm thuần `renderers_to_kill`, hỏi WebView2 qua `with_webview`, chờ 3 s, giết bằng handle), `SceneService::plugin_hung` (giết ngoài khóa rồi đánh dấu), lệnh `instance_failed`, `plugin_hung`. Thêm crate `webview2-com` 0.39, `windows-core` 0.62 (ADR 0007). Plugin hỏng `plugins-dev/bad-{loop,errors,fetch}`. 199 test Rust, 65 test TS.
+- Chạy thật: bad-loop bị giết đúng renderer, bad-errors bị gỡ, bad-fetch bị CSP chặn cả mạng ngoài lẫn file plugin khác, plugin debug vẫn chạy.
+- Quyết định: iframe treo chỉ ẩn tới khi Rust giết xong (gỡ trước thì WebView2 không còn thấy frame, `killed=[]`); ghi vào plan Task 11.
+- Review vòng 1: FAIL. Cao: watchdog báo treo nhầm khi đồng hồ nhảy (sleep/wake, overlay ẩn lâu bị bóp timer) → sửa: tick cách tick trước quá `2 × pingMs` thì tính giờ lại, `setPaused(false)` gọi `watchdog.touch`; test `clock_gap_does_not_fail`, `resume_resets_timer`. Thấp đã sửa: `plugin_hung` chỉ đánh dấu instance đang chạy (cảnh active, đang bật), không ghi file khi không có gì (`plugin_hung_marks_only_running_instances`); `instance_failed` chạy async, cắt `reason` 64 ký tự. Trung bình (instance kẹt `loading`) và thấp còn lại ghi vào backlog. LẶP LẠI: thêm dòng "clock gap" vào bảng lỗi của skill plugin-contract.
+- Review vòng 2: PASS_WITH_NOTES. Đã sửa: ngưỡng gap nâng lên `timeoutMs − pingMs` (overlay giật vài giây không che treo thật), test `hang_after_gap_still_fails`. Còn mở (thấp): chưa có test mức manager cho `touch` khi resume; chưa có test `plugin_hung` bỏ qua cảnh không active và không `save` khi không có gì; race nhỏ snapshot → mutate có thể ghi file thừa. LẶP LẠI: test chỉ phủ đơn vị con mà không phủ chỗ nối dây (lần 1, chưa thêm vào skill).
+- Cần Nhat: docs/qa/M2.md 11.1–11.5.
+- Session sau bắt đầu từ: Task 14.
+
+### 2026-12-22 · Task 15 + 16 — Provider âm thanh và độ sáng · ⏸ chờ kiểm trên Windows (làm trên cloud)
+- Làm ở đâu: session cloud Linux, máy Nhat tắt. Code Windows chỉ được kiểm bằng `cargo clippy --target x86_64-pc-windows-msvc` (biên dịch, chưa chạy thật).
+- Đã làm: `infrastructure/signals/audio.rs` (`compute_frame`: FFT 1024, Hann, 32 dải log 20 Hz–16 kHz, −70..0 dB → 0..1; `should_emit`; `mixdown`; `AudioProvider` loopback cpal trên thread riêng, mở lại khi đổi thiết bị mặc định; 6 test). `infrastructure/signals/brightness.rs` (`payload_from`; `BrightnessProvider` đọc WMI mỗi giây, gửi khi đổi; 2 test). Mỗi provider có hàm `descriptor()` tự do; `signals::builtin_known()` cho catalog (hết lệch plan `v1_defaults` của Task 13); ngoài Windows các tín hiệu chỉ-Windows đăng ký bản không gửi gì. Crate `realfft` 3, `cpal` 0.18 và `wmi` 0.18 (cả ba có trong Tech Stack; `cpal`/`wmi` chỉ `cfg(windows)`). Tổng 228 test Rust (Linux), 61 test TS.
+- Quyết định (đã ghi vào plan): độ sáng đọc định kỳ thay vì `WmiMonitorBrightnessEvent` (để `stop` dừng ngay); catalog dùng `builtin_known()` thay vì `registry.known()` (thứ tự dựng), test `builtin_known_matches_registry` giữ khớp. Task 15 và 16 gộp một commit.
+- Chưa làm: QA tay docs/qa/M2.md 15.1–15.4, 16.1–16.2.
+- Review: không cần theo bảng rủi ro; QA tay là bắt buộc trước khi đóng M2 vì code Windows chưa chạy thật.
+- Session sau bắt đầu từ: Task 11 rồi Task 14 trên máy Nhat; chạy `npm run tauri dev` một lần để QA 12.1, 13.x, 15.x, 16.x.
+
+### 2026-12-22 · Task 13 — Registry tín hiệu, provider cursor / time / system · ⏸ chờ kiểm trên Windows (làm trên cloud)
+- Làm ở đâu: session cloud Linux, máy Nhat tắt. Code Windows (`cursor`, `system`, `win32/{cursor,theme}.rs`) chỉ được kiểm bằng `cargo clippy --target x86_64-pc-windows-msvc` (biên dịch, chưa chạy thật).
+- Đã làm: `domain/signal/{descriptor, subscription}.rs`; `application/signal_registry.rs` (`SignalRegistry`, `SignalEmitter` throttle); port `SignalProvider`, `SignalSink`, `OverlayGeometrySource`; `infrastructure/signals/{ticker, time, cursor, system, mod}.rs`; `win32/{cursor, theme}.rs`; lệnh `report_subscriptions` (đồng bộ), `list_signal_descriptors`; `AppState.signals`; overlay nghe event `signal` và gọi `reportSubscriptions` thật. Crate `chrono` (có trong Tech Stack), feature `Win32_System_Registry` của `windows`. `docs/adding-a-signal.md`. Tổng 219 test Rust (Linux), 61 test TS.
+- Quyết định (đã ghi vào plan): `CatalogService` vẫn `v1_defaults` tới Task 16 (plugin debug bắt buộc `audio`/`brightness`); `SignalSink` thay cho `EventPublisher`; `system` poll 2 s thay vì `WM_SETTINGCHANGE`; định dạng `time`: `weekday` 0 = Chủ nhật, `timezone` `+07:00` (spec chưa nói rõ: backlog, cần `/spec-change` để ghi vào spec).
+- Chưa làm: QA tay Step 4 (docs/qa/M2.md 13.1–13.3). Chưa dừng provider khi app thoát (process thoát thì thread chết theo).
+- Review: không cần — rủi ro thấp (theo bảng), nhưng code Windows chưa chạy thật nên QA 13.x là bắt buộc trước khi đóng M2.
+- Session sau bắt đầu từ: Task 11 trên máy Nhat; chạy `npm run tauri dev` một lần để làm QA 12.1 và 13.x.
+
+### 2026-12-22 · Task 12 — Storage của instance · ✅ xong (làm trên cloud, nhánh `m2-task12`)
+- Làm ở đâu: session cloud trên Linux, vì máy Nhat đang tắt; Task 12 không đụng Win32. Build Linux cần `src-tauri/icons/icon.png` (chỉ tạo tạm, không commit). Nhánh riêng `m2-task12` tách từ `m2` @9a5ad0d để không đè việc Task 11 trên máy; merge vào `m2` trước khi làm tiếp.
+- Đã làm: `application/instance_storage.rs` (`InstanceStorage`, quota `STORAGE_QUOTA_BYTES`, DTO `JsonValue`, `StorageGetResult`; 6 test), port `KvStore` + `InstanceLookup` (SceneService cài đặt), `infrastructure/json_kv_store.rs` (`instances/<id>/storage/kv.json`, `schema_version`, `.bak` khi hỏng; 6 test), lệnh `storage_get/set/remove` (async), `AppState.storage`, test composition (còn sau khi khởi động lại, mất khi gỡ instance). TS: `TauriHostBridge` gọi lệnh thật, hàng đợi nối tiếp theo instance, lỗi thành `Error("Code: detail")`; 5 test. Tổng 203 test Rust (trên Linux, thiếu test chỉ-Windows), 58 test TS.
+- Quyết định: chữ ký lệch plan (get trả `Result`, thêm `InstanceLookup`, đường dẫn `storage/kv.json` theo `FsAssetStore`), đã sửa plan. `get` trả `{found, value}` để plugin phân biệt `null` đã lưu với chưa có key.
+- Chưa kiểm: chạy thật trên Windows (plugin debug hiện `storage ok N`, N tăng mỗi lần mở lại app) — thêm vào QA M2 mục 12.1. Clippy trên Linux không kiểm code `cfg(windows)` (Task 12 không đụng).
+- Review: không cần — rủi ro thấp.
+- Session sau bắt đầu từ: merge `m2-task12` vào `m2`, rồi Task 11.
+
+### 2026-12-22 · Task 10 — VisibilityPolicy, OverlayCoordinator, watcher Win32 · ⏸ chờ QA tay
+- Đã làm: `domain/display/visibility_policy.rs` (`decide`, `is_touching`, `covers_monitor`, `autohide_taskbar_hidden`; 15 test). `application/overlay_coordinator.rs` (làm mới trên thread riêng qua `RefreshQueue`, gọi Win32 ngoài khóa; 9 test). `win32/system_probe.rs::snapshot` (fullscreen, pin, taskbar ẩn, cửa sổ chạm). `win32/win_events.rs` (hook foreground + locationchange gộp 100 ms, cửa sổ ẩn nhận TaskbarCreated/DPI/display/setting/power, poll 500 ms). `GlobalChanged` → làm mới overlay. `app.manage(state)` ngay sau `build` (ghi chú review M1). Tổng 183 test Rust, 53 test TS.
+- Chạy thật trên máy Nhat: coordinator đặt overlay `(0,1000) 1920×80`, thread `win32-events` chạy; Brave phóng to bị nhận là cửa sổ chạm nên phần tràn bị cắt (đúng). Host 0,16% một nhân, RAM 42 MB.
+- Quyết định: chữ ký lệch plan, đã ghi vào plan Task 10.
+- Review vòng 1: FAIL (1 cao, 3 trung bình). Đã sửa: fullscreen nhận nhầm cửa sổ phóng to khi taskbar tự ẩn; QUNS áp cả màn phụ; TaskbarCreated mất khi probe `None`; đổi DPI không đặt lại. Mục thấp: log poll hạ `debug`, `GetMessageW -1`, bỏ qua Alt-Tab/cloak, trait sang `ports.rs` (+ luật script `ports-in-ports-rs`), `handle` private, surface async. LẶP LẠI: thêm dòng vào skill win32-adapter và architecture-guard. 190 test Rust. Review vòng 2: PASS_WITH_NOTES. Đã sửa: popup không viền phóng to (game borderless) vẫn là toàn màn hình (`has_caption`); `pending` giữ cả `foreground`; regex luật bắt `pub unsafe trait`. Còn mở (thấp, chờ QA quyết): Busy ở màn taskbar với cửa sổ nhỏ (QA 10.5b); độ trễ 300 ms sau đổi DPI có thể chưa đủ trên máy chậm (QA 10.5; nếu lỗi thì gửi thêm `force_place` từ `ScaleFactorChanged`); `send_after` sinh một thread mỗi message (gộp bằng timer khi rảnh); luật `ports-in-ports-rs` chưa có test.
+- Cần Nhat: docs/qa/M2.md 10.1–10.7 (thêm 10.5b màn phụ, 10.5c Alt-Tab) (thao tác làm gián đoạn màn hình nên để Nhat tự làm).
+- Session sau bắt đầu từ: Task 11 (nếu QA 10.x của Nhat không báo lỗi).
 
 ### 2026-12-21 · /milestone M1 — review toàn nhánh · ✅ xong, chờ Nhat QA
 - Review vòng 1: **FAIL**, 1 cao + 3 trung bình + 8 thấp.

@@ -6,9 +6,14 @@ use std::sync::{Arc, OnceLock};
 
 use serde_json::Value;
 
-use crate::application::ports::EventPublisher;
+use crate::application::overlay_state::OverlayState;
+use crate::application::ports::{
+    CaptureTargetPublisher, EventPublisher, OverlayStatePublisher, SignalSink,
+};
 use crate::application::scene_resolver::ResolvedScene;
 use crate::domain::events::DomainEvent;
+use crate::domain::shared::ids::InstanceId;
+use crate::domain::signal::name::SignalName;
 
 /// Nơi phát event ra frontend. Bản thật bọc `AppHandle`; test dùng bản giả.
 pub trait EventSink: Send + Sync {
@@ -20,6 +25,8 @@ pub trait SceneFeed: Send + Sync {
     fn resolved_scene(&self) -> Option<ResolvedScene>;
     /// Danh sách plugin đổi: cảnh phải đối chiếu lại (thêm key mới, đánh dấu thiếu).
     fn catalog_changed(&self);
+    /// Cài đặt chung đổi: overlay phải làm mới (ẩn/hiện, tràn, tỉ lệ).
+    fn global_changed(&self);
 }
 
 pub struct TauriEventPublisher {
@@ -56,8 +63,14 @@ impl TauriEventPublisher {
 impl EventPublisher for TauriEventPublisher {
     fn publish(&self, event: DomainEvent) {
         match event {
+            DomainEvent::SceneChanged => self.emit_scene(),
             // Đổi ngôn ngữ cũng đổi `locale` của instance.
-            DomainEvent::SceneChanged | DomainEvent::GlobalChanged => self.emit_scene(),
+            DomainEvent::GlobalChanged => {
+                self.emit_scene();
+                if let Some(f) = self.feed.get() {
+                    f.global_changed();
+                }
+            }
             DomainEvent::CatalogChanged => {
                 self.sink.emit("catalog-changed", Value::Null);
                 if let Some(f) = self.feed.get() {
@@ -67,6 +80,33 @@ impl EventPublisher for TauriEventPublisher {
             // Overlay sẽ nhận `scene-changed` ngay sau đó (instance không còn trong cảnh).
             DomainEvent::InstanceFailed(id) => tracing::warn!(instance = %id, "instance lỗi"),
         }
+    }
+}
+
+impl OverlayStatePublisher for TauriEventPublisher {
+    fn overlay_state(&self, s: &OverlayState) {
+        match serde_json::to_value(s) {
+            Ok(v) => self.sink.emit("overlay-state", v),
+            Err(e) => tracing::error!(error = %e, "không serialize được OverlayState"),
+        }
+    }
+}
+
+impl CaptureTargetPublisher for TauriEventPublisher {
+    fn capture_target(&self, id: Option<&InstanceId>) {
+        self.sink.emit(
+            "capture-target",
+            serde_json::json!({ "instanceId": id.map(ToString::to_string) }),
+        );
+    }
+}
+
+impl SignalSink for TauriEventPublisher {
+    fn signal(&self, name: &SignalName, payload: Value) {
+        self.sink.emit(
+            "signal",
+            serde_json::json!({ "name": name.as_str(), "payload": payload }),
+        );
     }
 }
 

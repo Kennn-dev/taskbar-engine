@@ -7,43 +7,59 @@ use std::sync::{Arc, Weak};
 
 use crate::application::catalog_service::{CatalogDeps, CatalogService};
 use crate::application::errors::AppError;
-use crate::application::ports::{Clock, EventPublisher, FontCatalog, SystemProbe};
+use crate::application::instance_storage::InstanceStorage;
+use crate::application::interaction_tracker::InteractionTracker;
+use crate::application::overlay_coordinator::{OverlayCoordinator, RefreshQueue};
+use crate::application::ports::{
+    Clock, EventPublisher, FontCatalog, OverlaySurface, PluginProcessControl, PointerProbe,
+    SystemProbe,
+};
 use crate::application::scene_resolver::ResolvedScene;
 use crate::application::scene_service::{SceneDeps, SceneService};
-use crate::domain::catalog::capabilities::KnownCapabilities;
+use crate::application::signal_registry::SignalRegistry;
 use crate::domain::catalog::manifest::Manifest;
 use crate::domain::shared::ids::{InstanceId, PluginId};
 use crate::infrastructure::fs_asset_store::FsAssetStore;
 use crate::infrastructure::fs_plugin_repository::FsPluginRepository;
+use crate::infrastructure::json_kv_store::JsonKvStore;
 use crate::infrastructure::json_scene_repository::JsonSceneRepository;
 use crate::infrastructure::plugin_protocol::{PluginProtocol, ProtocolLookup};
+use crate::infrastructure::signals::{builtin_known, register_builtin, BuiltinDeps};
 use crate::infrastructure::tauri_event_publisher::{EventSink, SceneFeed, TauriEventPublisher};
 use crate::infrastructure::zip_package_reader::{
     ZipPackageReader, ZipPackageWriter, MAX_PACKAGE_BYTES, MAX_PACKAGE_FILES,
 };
 use crate::presentation::app_state::{resolve_scene, AppState};
 
-/// Mọi adapter app cần. Bản thật: `on_disk` + `TauriSink` + đồng hồ/probe thật.
+/// Adapter chạm hệ điều hành (Win32, WebView2). Test và Linux dùng bản giả.
+pub struct Platform {
+    pub probe: Arc<dyn SystemProbe>,
+    pub surface: Arc<dyn OverlaySurface>,
+    pub pointer: Arc<dyn PointerProbe>,
+    pub fonts: Arc<dyn FontCatalog>,
+    pub processes: Arc<dyn PluginProcessControl>,
+}
+
+/// Mọi adapter app cần. Bản thật: `on_disk` + `TauriSink` + đồng hồ/`Platform` thật.
 pub struct Adapters {
     pub plugins: Arc<FsPluginRepository>,
     pub reader: Arc<ZipPackageReader>,
     pub scenes: Arc<JsonSceneRepository>,
     pub assets: Arc<FsAssetStore>,
+    pub kv: Arc<JsonKvStore>,
     pub sink: Arc<dyn EventSink>,
     pub clock: Arc<dyn Clock>,
-    pub probe: Arc<dyn SystemProbe>,
-    pub fonts: Arc<dyn FontCatalog>,
+    pub platform: Platform,
 }
 
 impl Adapters {
     /// Adapter file trong thư mục dữ liệu của app:
-    /// `plugins/`, `staging/`, `instances/<id>/files`, `scenes.json` ở gốc.
+    /// `plugins/`, `staging/`, `instances/<id>/{files,storage}`, `scenes.json` ở gốc.
     pub fn on_disk(
         data: &Path,
         sink: Arc<dyn EventSink>,
         clock: Arc<dyn Clock>,
-        probe: Arc<dyn SystemProbe>,
-        fonts: Arc<dyn FontCatalog>,
+        platform: Platform,
     ) -> io::Result<Self> {
         std::fs::create_dir_all(data)?;
         let reader =
@@ -55,10 +71,10 @@ impl Adapters {
             reader: Arc::new(reader),
             scenes: Arc::new(JsonSceneRepository::new(data)),
             assets: Arc::new(FsAssetStore::new(data.join("instances"))),
+            kv: Arc::new(JsonKvStore::new(data.join("instances"))),
             sink,
             clock,
-            probe,
-            fonts,
+            platform,
         })
     }
 }
@@ -66,16 +82,17 @@ impl Adapters {
 /// Dựng service theo thứ tự: publisher (chưa nối) → catalog → scenes → protocol →
 /// nối publisher. Publisher và lookup giữ `Weak` tới service để không tạo vòng `Arc`.
 pub fn build(a: Adapters) -> AppState {
+    let os = a.platform;
     let publisher = Arc::new(TauriEventPublisher::new(a.sink));
     let events: Arc<dyn EventPublisher> = publisher.clone();
     let catalog = Arc::new(CatalogService::new(
-        KnownCapabilities::v1_defaults(),
+        builtin_known(),
         CatalogDeps {
             repo: a.plugins,
             reader: a.reader,
             writer: Arc::new(ZipPackageWriter),
             events: events.clone(),
-            clock: a.clock,
+            clock: a.clock.clone(),
         },
     ));
     let scenes = Arc::new(SceneService::new(SceneDeps {
@@ -83,23 +100,50 @@ pub fn build(a: Adapters) -> AppState {
         assets: a.assets.clone(),
         plugins: catalog.clone(),
         events,
+        processes: os.processes,
     }));
+    let storage = Arc::new(InstanceStorage::new(a.kv, scenes.clone()));
     let protocol = Arc::new(PluginProtocol::new(Arc::new(Lookup {
         catalog: Arc::downgrade(&catalog),
         scenes: Arc::downgrade(&scenes),
         assets: a.assets,
     })));
+    let overlay = Arc::new(OverlayCoordinator::new(
+        os.probe,
+        os.surface.clone(),
+        publisher.clone(),
+        scenes.clone(),
+    ));
+    let overlay_queue = overlay.clone().spawn();
+    let hit_regions =
+        InteractionTracker::new(os.pointer, overlay.clone(), os.surface, publisher.clone()).spawn();
+    let mut signals = SignalRegistry::new(a.clock.clone(), publisher.clone());
+    register_builtin(
+        &mut signals,
+        &BuiltinDeps {
+            overlay: overlay.clone(),
+            clock: a.clock,
+        },
+    );
+    let signals = Arc::new(signals);
+    let subscriptions = signals.clone().spawn();
     publisher.connect(Arc::new(Feed {
         catalog: Arc::downgrade(&catalog),
         scenes: Arc::downgrade(&scenes),
         protocol: Arc::downgrade(&protocol),
+        overlay: overlay_queue.clone(),
     }));
     AppState {
         catalog,
         scenes,
+        storage,
         protocol,
-        probe: a.probe,
-        fonts: a.fonts,
+        overlay,
+        overlay_queue,
+        fonts: os.fonts,
+        signals,
+        subscriptions,
+        hit_regions,
     }
 }
 
@@ -150,6 +194,7 @@ struct Feed {
     catalog: Weak<CatalogService>,
     scenes: Weak<SceneService>,
     protocol: Weak<PluginProtocol>,
+    overlay: RefreshQueue,
 }
 
 impl SceneFeed for Feed {
@@ -168,6 +213,10 @@ impl SceneFeed for Feed {
                 tracing::warn!(error = ?e, "không đối chiếu được cảnh sau khi catalog đổi");
             }
         }
+    }
+    fn global_changed(&self) {
+        // Chỉ gửi tín hiệu: thread coordinator gọi Win32, người gọi không bị chặn.
+        self.overlay.refresh();
     }
 }
 
@@ -211,6 +260,45 @@ mod tests {
         }
     }
 
+    #[derive(Default)]
+    struct Surface(Mutex<Vec<String>>);
+    impl crate::application::ports::OverlaySurface for Surface {
+        fn place(&self, _g: &crate::domain::display::geometry::OverlayGeometry) {
+            self.0.lock().unwrap().push("place".into());
+        }
+        fn set_click_through(&self, on: bool) {
+            self.0.lock().unwrap().push(format!("through {on}"));
+        }
+        fn reassert_topmost(&self) {}
+        fn show(&self, v: bool) {
+            self.0.lock().unwrap().push(format!("show {v}"));
+        }
+    }
+
+    /// Chuột đứng yên giữa taskbar (960, 1050).
+    struct Pointer;
+    impl PointerProbe for Pointer {
+        fn pointer(&self) -> Option<crate::application::ports::PointerState> {
+            Some(crate::application::ports::PointerState {
+                x: 960,
+                y: 1050,
+                button_down: false,
+            })
+        }
+    }
+
+    struct NoProcs;
+    impl PluginProcessControl for NoProcs {
+        fn kill_renderer_of(
+            &self,
+            _p: &PluginId,
+        ) -> Result<crate::application::ports::KillOutcome, AppError> {
+            Err(AppError::new(
+                crate::application::errors::AppErrorCode::RendererKillFailed,
+            ))
+        }
+    }
+
     struct NoFonts;
     impl crate::application::ports::FontCatalog for NoFonts {
         fn families(&self) -> Vec<String> {
@@ -223,16 +311,65 @@ mod tests {
     }
 
     fn build_in(tmp: &TempDir, sink: Arc<Sink>) -> AppState {
+        build_with(tmp, sink, Arc::new(Surface::default()))
+    }
+
+    fn build_with(tmp: &TempDir, sink: Arc<Sink>, surface: Arc<Surface>) -> AppState {
         build(
             Adapters::on_disk(
                 tmp.path(),
                 sink,
                 Arc::new(Clock0),
-                Arc::new(Probe),
-                Arc::new(NoFonts),
+                Platform {
+                    probe: Arc::new(Probe),
+                    surface,
+                    pointer: Arc::new(Pointer),
+                    fonts: Arc::new(NoFonts),
+                    processes: Arc::new(NoProcs),
+                },
             )
             .unwrap(),
         )
+    }
+
+    /// Chờ tới khi sink có đủ `n` event `overlay-state` (thread coordinator chạy riêng).
+    fn wait_overlay_states(sink: &Sink, n: usize) -> Vec<Value> {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            let got: Vec<Value> = sink
+                .0
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(k, _)| k == "overlay-state")
+                .map(|(_, v)| v.clone())
+                .collect();
+            if got.len() >= n || std::time::Instant::now() > deadline {
+                return got;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn global_change_refreshes_overlay_through_queue() {
+        let tmp = TempDir::new("composition-overlay");
+        let sink = Arc::new(Sink::default());
+        let state = build_in(&tmp, sink.clone());
+        state.overlay_queue.refresh();
+        let first = wait_overlay_states(&sink, 1);
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0]["visible"], true);
+
+        let g = crate::domain::scene::global_settings::GlobalSettings {
+            enabled: false,
+            ..state.scenes.global()
+        };
+        state.scenes.update_global(g).unwrap();
+        let all = wait_overlay_states(&sink, 2);
+        assert_eq!(all.len(), 2, "đổi cài đặt chung phải làm mới overlay");
+        assert_eq!(all[1]["visible"], false);
+        assert!(!state.overlay_state().visible);
     }
 
     #[test]
@@ -281,6 +418,131 @@ mod tests {
             .map(|(_, v)| v.clone())
             .unwrap();
         assert!(csp.contains("connect-src 'self' http://tdp0.localhost"));
+    }
+
+    #[test]
+    fn storage_persists_across_restarts_and_goes_with_instance() {
+        let tmp = TempDir::new("composition-storage");
+        let id = {
+            let state = build_in(&tmp, Arc::new(Sink::default()));
+            dev_bootstrap(&state, &debug_dir()).unwrap();
+            let id = InstanceId::parse(&state.resolved_scene().instances[0].id).unwrap();
+            state.storage.set(&id, "n", serde_json::json!(7)).unwrap();
+            id
+        };
+        let state = build_in(&tmp, Arc::new(Sink::default()));
+        assert_eq!(
+            state.storage.get(&id, "n").unwrap(),
+            Some(serde_json::json!(7))
+        );
+        state.scenes.remove_instance(&id).unwrap();
+        assert!(!tmp.path().join("instances").join(id.to_string()).exists());
+        assert_eq!(
+            state.storage.get(&id, "n").unwrap_err().code,
+            crate::application::errors::AppErrorCode::InstanceNotFound
+        );
+        assert!(!tmp.path().join("instances").join(id.to_string()).exists());
+    }
+
+    #[test]
+    fn builtin_known_matches_registry() {
+        let tmp = TempDir::new("composition-known");
+        let state = build_in(&tmp, Arc::new(Sink::default()));
+        let known = state.signals.known().signals;
+        assert_eq!(known, builtin_known().signals);
+        for n in ["cursor", "time", "audio", "brightness", "system"] {
+            assert!(known.iter().any(|s| s.to_string() == n), "{n}");
+        }
+        assert_eq!(state.catalog.known_capabilities().signals, known);
+    }
+
+    #[test]
+    fn signal_time_reaches_sink_only_when_subscribed() {
+        use crate::domain::signal::subscription::SubscriptionSet;
+        let tmp = TempDir::new("composition-signal");
+        let sink = Arc::new(Sink::default());
+        let state = build_in(&tmp, sink.clone());
+        let names: Vec<String> = state
+            .signals
+            .descriptors()
+            .iter()
+            .map(|d| d.name.to_string())
+            .collect();
+        assert!(names.contains(&"time".to_owned()), "{names:?}");
+        let signals = |sink: &Sink| -> Vec<Value> {
+            sink.0
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(n, _)| n == "signal")
+                .map(|(_, v)| v.clone())
+                .collect()
+        };
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        assert!(signals(&sink).is_empty(), "chưa ai nghe thì không gửi");
+        state
+            .subscriptions
+            .replace(SubscriptionSet::from_names(["time"]));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while signals(&sink).is_empty() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let got = signals(&sink);
+        assert_eq!(got[0]["name"], "time");
+        assert!(got[0]["payload"]["iso"].is_string());
+        // Trang overlay nạp lại: tín hiệu cũ dừng, không chạy mãi khi không ai nghe.
+        state.overlay_page_started();
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let n = signals(&sink).len();
+        std::thread::sleep(std::time::Duration::from_millis(1200));
+        assert_eq!(signals(&sink).len(), n);
+    }
+
+    #[test]
+    fn hit_regions_capture_pointer_and_tell_overlay() {
+        use crate::application::interaction_tracker::{HitRectDto, InstanceRegionsDto};
+        let tmp = TempDir::new("composition-hit");
+        let sink = Arc::new(Sink::default());
+        let surface = Arc::new(Surface::default());
+        let state = build_with(&tmp, sink.clone(), surface.clone());
+        // Tracker lấy vị trí overlay từ coordinator: phải làm mới một lần trước.
+        state.overlay_queue.refresh();
+        wait_overlay_states(&sink, 1);
+        let id = "00000000-0000-4000-8000-000000000001";
+        let top = state.overlay_state().taskbar_top;
+        let dto = InstanceRegionsDto {
+            instance_id: id.into(),
+            rects: vec![HitRectDto {
+                x: 950.0,
+                y: top,
+                w: 20.0,
+                h: 48.0,
+            }],
+        };
+        state.hit_regions.replace(vec![dto.into_domain().unwrap()]);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let through = || {
+            surface
+                .0
+                .lock()
+                .unwrap()
+                .contains(&"through false".to_owned())
+        };
+        while !through() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(through());
+        let events = sink.0.lock().unwrap();
+        let (_, p) = events.iter().find(|(n, _)| n == "capture-target").unwrap();
+        assert_eq!(*p, serde_json::json!({ "instanceId": id }));
+        drop(events);
+        // Trang overlay nạp lại: vùng của trang cũ không được chặn click nữa.
+        state.overlay_page_started();
+        let back = || surface.0.lock().unwrap().last() == Some(&"through true".to_owned());
+        while !back() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(back());
     }
 
     #[test]

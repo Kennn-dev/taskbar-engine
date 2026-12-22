@@ -61,6 +61,15 @@ pub fn run() {
     }
 
     app.plugin(tauri_plugin_dialog::init())
+        .on_page_load(|webview, payload| {
+            if webview.label() == "overlay"
+                && payload.event() == tauri::webview::PageLoadEvent::Started
+            {
+                if let Some(s) = webview.try_state::<presentation::app_state::AppState>() {
+                    s.overlay_page_started();
+                }
+            }
+        })
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             builder.mount_events(app)?;
@@ -71,19 +80,57 @@ pub fn run() {
 
             let data_dir = app.path().app_data_dir()?;
             let sink: Arc<dyn EventSink> = Arc::new(TauriSink(app.handle().clone()));
+            #[cfg(windows)]
+            let processes = Arc::new(
+                crate::infrastructure::win32::webview_processes::WebviewProcesses::new(
+                    app.handle().clone(),
+                ),
+            );
+            #[cfg(windows)]
+            let process_port: Arc<dyn crate::application::ports::PluginProcessControl> =
+                processes.clone();
+            #[cfg(not(windows))]
+            let process_port: Arc<dyn crate::application::ports::PluginProcessControl> =
+                Arc::new(NoProcesses);
             let adapters = composition::Adapters::on_disk(
                 &data_dir,
                 sink.clone(),
                 Arc::new(SystemClock),
-                probe(),
-                fonts(),
+                composition::Platform {
+                    probe: probe(),
+                    surface: overlay_surface(app),
+                    pointer: pointer(),
+                    fonts: fonts(),
+                    processes: process_port,
+                },
             )?;
-            let state = composition::build(adapters);
+            // `manage` ngay: lệnh (vd `get_resolved_scene`) gọi sớm không lỗi vì thiếu state.
+            app.manage(composition::build(adapters));
+            let state = app.state::<presentation::app_state::AppState>();
+            // Watchdog giết renderer theo origin của plugin: adapter cần bể origin dùng chung.
+            #[cfg(windows)]
+            processes.connect(state.protocol.pool().clone());
             // Handler `tdpN` tra đúng kiểu `Arc<PluginProtocol>`; sai kiểu thì trả 503 mãi.
             app.manage(state.protocol.clone());
             #[cfg(debug_assertions)]
             if let Err(e) = composition::dev_bootstrap(&state, &composition::debug_plugin_dir()) {
                 tracing::warn!(error = ?e, "không nạp được plugin gỡ lỗi");
+            }
+            // QA Task 11: `TASKBAR_DEV_PLUGINS=bad-loop,bad-errors` nạp thêm plugin hỏng
+            // có chủ ý từ `plugins-dev/` (chỉ bản debug).
+            #[cfg(debug_assertions)]
+            for name in std::env::var("TASKBAR_DEV_PLUGINS")
+                .unwrap_or_default()
+                .split(',')
+                .map(str::trim)
+                .filter(|n| {
+                    !n.is_empty() && n.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+                })
+            {
+                let dir = composition::debug_plugin_dir().join("..").join(name);
+                if let Err(e) = composition::dev_bootstrap(&state, &dir) {
+                    tracing::warn!(plugin = name, error = ?e, "không nạp được plugin dev");
+                }
             }
             // Tray tới Task 19 mới có; bản debug mở sẵn cửa sổ cài đặt để QA M1.
             #[cfg(debug_assertions)]
@@ -92,14 +139,16 @@ pub fn run() {
                     tracing::warn!(error = ?e, "không mở được cửa sổ cài đặt");
                 }
             }
+            // Thread `win32-events` gửi tín hiệu (foreground, taskbar tạo lại, DPI, pin…);
+            // thread `overlay-coordinator` đặt và hiện overlay. Lần đầu làm mới ngay.
             #[cfg(windows)]
-            place_overlay(app, &state);
+            crate::infrastructure::win32::win_events::spawn(state.overlay_queue.clone());
+            state.overlay_queue.refresh();
             // Overlay cũng tự gọi `get_resolved_scene` lúc khởi động, phòng khi chưa kịp nghe.
             match serde_json::to_value(state.resolved_scene()) {
                 Ok(v) => sink.emit("scene-changed", v),
                 Err(e) => tracing::error!(error = %e, "không serialize được cảnh"),
             }
-            app.manage(state);
             tracing::info!(
                 version = env!("CARGO_PKG_VERSION"),
                 log_dir = %log_dir.display(),
@@ -141,6 +190,23 @@ fn probe() -> Arc<dyn crate::application::ports::SystemProbe> {
     }
 }
 
+fn pointer() -> Arc<dyn crate::application::ports::PointerProbe> {
+    #[cfg(windows)]
+    {
+        Arc::new(crate::infrastructure::win32::cursor::Win32Pointer)
+    }
+    #[cfg(not(windows))]
+    {
+        struct NoPointer;
+        impl crate::application::ports::PointerProbe for NoPointer {
+            fn pointer(&self) -> Option<crate::application::ports::PointerState> {
+                None
+            }
+        }
+        Arc::new(NoPointer)
+    }
+}
+
 fn fonts() -> Arc<dyn crate::application::ports::FontCatalog> {
     #[cfg(windows)]
     {
@@ -158,33 +224,49 @@ fn fonts() -> Arc<dyn crate::application::ports::FontCatalog> {
     }
 }
 
-/// Đặt overlay phủ taskbar lúc khởi động. Task 10 chuyển việc này cho coordinator
-/// (đặt lại khi taskbar, DPI hay cài đặt đổi).
-#[cfg(windows)]
-fn place_overlay(app: &tauri::App, state: &presentation::app_state::AppState) {
-    use crate::application::ports::OverlaySurface;
-    use crate::domain::display::geometry::OverlayLayout;
-    use crate::infrastructure::win32::overlay_surface::Win32OverlaySurface;
-
-    let Some(window) = app.get_webview_window("overlay") else {
-        tracing::warn!("không có cửa sổ overlay");
-        return;
-    };
-    let hwnd = match window.hwnd() {
-        Ok(h) => h.0 as isize,
-        Err(e) => {
-            tracing::warn!(error = %e, "không lấy được HWND overlay");
-            return;
+/// Cửa sổ overlay thật, ban đầu click xuyên qua (`InteractionTracker` bật nhận click). Không lấy được HWND thì dùng
+/// bản rỗng: app vẫn chạy, chỉ không đặt được overlay.
+fn overlay_surface(app: &tauri::App) -> Arc<dyn crate::application::ports::OverlaySurface> {
+    #[cfg(windows)]
+    {
+        use crate::application::ports::OverlaySurface;
+        use crate::infrastructure::win32::overlay_surface::Win32OverlaySurface;
+        match app.get_webview_window("overlay").map(|w| w.hwnd()) {
+            Some(Ok(h)) => {
+                let surface = Win32OverlaySurface::new(h.0 as isize);
+                surface.set_click_through(true);
+                return Arc::new(surface);
+            }
+            Some(Err(e)) => tracing::warn!(error = %e, "không lấy được HWND overlay"),
+            None => tracing::warn!("không có cửa sổ overlay"),
         }
-    };
-    let Some(taskbar) = state.probe.taskbar() else {
-        return;
-    };
-    let global = state.scenes.global();
-    let geometry = OverlayLayout::compute(&taskbar, &global);
-    let surface = Win32OverlaySurface::new(hwnd);
-    surface.set_click_through(true);
-    surface.place(&geometry);
-    surface.show(global.enabled);
-    tracing::info!(?taskbar, ?geometry, "đã đặt overlay");
+    }
+    #[cfg(not(windows))]
+    let _ = app;
+    Arc::new(NoSurface)
+}
+
+struct NoSurface;
+
+impl crate::application::ports::OverlaySurface for NoSurface {
+    fn place(&self, _g: &crate::domain::display::geometry::OverlayGeometry) {}
+    fn set_click_through(&self, _on: bool) {}
+    fn reassert_topmost(&self) {}
+    fn show(&self, _visible: bool) {}
+}
+
+#[cfg(not(windows))]
+struct NoProcesses;
+
+#[cfg(not(windows))]
+impl crate::application::ports::PluginProcessControl for NoProcesses {
+    fn kill_renderer_of(
+        &self,
+        _plugin: &crate::domain::shared::ids::PluginId,
+    ) -> Result<crate::application::ports::KillOutcome, crate::application::errors::AppError> {
+        Ok(crate::application::ports::KillOutcome {
+            killed: Vec::new(),
+            skipped_shared: false,
+        })
+    }
 }

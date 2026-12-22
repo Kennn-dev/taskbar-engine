@@ -2,8 +2,12 @@
 
 pub mod catalog_service;
 pub mod errors;
+pub mod instance_storage;
+pub mod interaction_tracker;
+pub mod overlay_coordinator;
 pub mod overlay_state;
 pub mod ports;
 pub mod scene_resolver;
 pub mod scene_service;
 pub mod settings_dto;
+pub mod signal_registry;

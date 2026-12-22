@@ -17,6 +17,10 @@ export const RULES = [
   { id: "application-no-infra", scope: "src-tauri/src/application/", ext: [".rs"],
     deny: /use\s+crate::(infrastructure|presentation)\b|\b(tauri|windows|windows_sys|cpal|wmi|zip|notify)::|std::fs\b/,
     msg: "application/ không biết adapter hay Tauri. Khai báo trait trong application/ports.rs, để infrastructure/ cài đặt." },
+  { id: "ports-in-ports-rs", scope: "src-tauri/src/application/", ext: [".rs"],
+    skip: ["src-tauri/src/application/ports.rs"],
+    deny: /^\s*pub(\([^)]*\))?\s+(unsafe\s+)?trait\s/,
+    msg: "Trait port của application/ khai báo trong application/ports.rs." },
   { id: "infra-no-presentation", scope: "src-tauri/src/infrastructure/", ext: [".rs"],
     deny: /use\s+crate::presentation\b/,
     msg: "infrastructure/ không phụ thuộc presentation/." },
@@ -53,7 +57,9 @@ function walk(dir, out = []) {
 export function checkFile(path) {
   const r = rel(path);
   if (r === "src/shared/bindings.ts" || !existsSync(path)) return [];
-  const rules = RULES.filter((x) => r.startsWith(x.scope) && x.ext.some((e) => r.endsWith(e)));
+  const rules = RULES.filter(
+    (x) => r.startsWith(x.scope) && x.ext.some((e) => r.endsWith(e)) && !(x.skip ?? []).includes(r),
+  );
   if (!rules.length) return [];
   const out = [];
   let block = false;

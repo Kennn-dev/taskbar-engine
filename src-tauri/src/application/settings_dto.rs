@@ -244,6 +244,25 @@ impl From<&Instance> for InstanceDto {
     }
 }
 
+/// Một tín hiệu app hỗ trợ (lệnh `list_signal_descriptors`), lấy từ registry.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SignalDescriptorDto {
+    pub name: String,
+    pub permission_label: LocalizedDto,
+    pub max_rate_hz: u32,
+}
+
+impl From<&crate::domain::signal::descriptor::SignalDescriptor> for SignalDescriptorDto {
+    fn from(d: &crate::domain::signal::descriptor::SignalDescriptor) -> Self {
+        Self {
+            name: d.name.to_string(),
+            permission_label: LocalizedDto::from(&d.permission_label),
+            max_rate_hz: d.max_rate_hz,
+        }
+    }
+}
+
 /// Các giá trị cần đổi của một instance (`key → giá trị JSON`).
 #[derive(Debug, Clone, PartialEq, Deserialize, specta::Type)]
 #[serde(transparent)]

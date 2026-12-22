@@ -1,21 +1,28 @@
 //! Port: trait mà application cần, infrastructure cài đặt, `lib.rs` cắm vào.
 //!
-//! Port của các task sau (SceneRepository, AssetStore, KvStore, SystemProbe,
-//! OverlaySurface, PluginProcessControl) được thêm vào đây ở đúng task dùng tới
-//! chúng, khi đã có kiểu domain mà chúng nhận và trả.
+//! Port của các task sau (ví dụ `PluginProcessControl`) được thêm vào đây ở đúng task
+//! dùng tới chúng, khi đã có kiểu domain mà chúng nhận và trả.
 
+use serde_json::{Map, Value};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
+use super::errors::AppError;
+use super::overlay_state::OverlayState;
+use super::signal_registry::SignalEmitter;
 use crate::domain::catalog::manifest::{ManifestError, RawManifest};
 use crate::domain::catalog::plugin::Plugin;
 use crate::domain::catalog::plugin::PluginSource;
 use crate::domain::display::geometry::{OverlayGeometry, TaskbarGeometry};
+use crate::domain::display::visibility_policy::SystemSnapshot;
 use crate::domain::events::DomainEvent;
 use crate::domain::scene::asset_ref::AssetRef;
+use crate::domain::scene::global_settings::GlobalSettings;
 use crate::domain::scene::scene_book::SceneBook;
 use crate::domain::shared::ids::{AssetPath, InstanceId, PluginId};
+use crate::domain::signal::descriptor::SignalDescriptor;
+use crate::domain::signal::name::SignalName;
 
 /// Nội dung `instance.json` ở gốc gói (nếu có): preset cho instance đầu tiên.
 /// Task 17 mới đọc chi tiết; ở đây chỉ giữ nguyên JSON.
@@ -166,6 +173,23 @@ pub trait AssetUrls {
 pub trait SystemProbe: Send + Sync {
     /// Taskbar của màn hình chính. `None` khi Explorer chưa sẵn sàng.
     fn taskbar(&self) -> Option<TaskbarGeometry>;
+
+    /// Taskbar và trạng thái quanh nó (fullscreen, pin, cửa sổ chạm overlay).
+    /// `global` cho biết overlay rộng tới đâu (để xét cửa sổ chạm). Mặc định: chỉ taskbar.
+    fn snapshot(&self, _global: &GlobalSettings) -> Option<SystemSnapshot> {
+        self.taskbar().map(|taskbar| SystemSnapshot {
+            taskbar,
+            fullscreen: false,
+            taskbar_hidden: false,
+            on_battery: false,
+            window_touching: false,
+        })
+    }
+}
+
+/// Báo trạng thái overlay cho trang overlay (event `overlay-state`).
+pub trait OverlayStatePublisher: Send + Sync {
+    fn overlay_state(&self, s: &OverlayState);
 }
 
 /// Tên các font family có trên máy (cho tùy chỉnh `font`).
@@ -181,4 +205,79 @@ pub trait OverlaySurface: Send + Sync {
     fn set_click_through(&self, on: bool);
     fn reassert_topmost(&self);
     fn show(&self, visible: bool);
+}
+
+/// Nơi lấy cài đặt chung (`SceneService` trong app thật).
+pub trait GlobalSettingsSource: Send + Sync {
+    fn global(&self) -> GlobalSettings;
+}
+
+/// Storage của plugin (`decor.storage`): mỗi instance một bộ `key → giá trị JSON`.
+pub trait KvStore: Send + Sync {
+    /// Đọc cả bộ của instance. Chưa có file thì trả bộ rỗng. File hỏng được giữ lại
+    /// thành `.bak` và coi như rỗng.
+    fn load(&self, instance: &InstanceId) -> Result<Map<String, Value>, StorageError>;
+    /// Ghi nguyên tử cả bộ (`.tmp` rồi đổi tên).
+    fn save(&self, instance: &InstanceId, data: &Map<String, Value>) -> Result<(), StorageError>;
+    /// Xóa cả bộ của instance (đã bị gỡ). Không có thì bỏ qua.
+    fn discard(&self, instance: &InstanceId);
+}
+
+/// Hỏi instance có còn trong dữ liệu cảnh không (`SceneService` cài đặt).
+pub trait InstanceLookup: Send + Sync {
+    fn exists(&self, id: &InstanceId) -> bool;
+}
+
+/// Nơi phát tín hiệu xuống overlay (event `signal` với `{ name, payload }`).
+pub trait SignalSink: Send + Sync {
+    fn signal(&self, name: &SignalName, payload: Value);
+}
+
+/// Một nguồn tín hiệu (chuột, giờ, hệ thống…). Registry chỉ `start` khi có instance nghe,
+/// và `stop` khi instance cuối cùng thôi nghe. `stop` phải dừng hẳn, không để thread mồ côi.
+pub trait SignalProvider: Send {
+    fn descriptor(&self) -> SignalDescriptor;
+    fn start(&mut self, emit: SignalEmitter);
+    fn stop(&mut self);
+}
+
+/// Vị trí overlay gần nhất (pixel vật lý + tỉ lệ), cho provider cần đổi toạ độ màn hình
+/// sang toạ độ overlay (chuột). `OverlayCoordinator` cài đặt.
+pub trait OverlayGeometrySource: Send + Sync {
+    fn geometry(&self) -> Option<OverlayGeometry>;
+}
+
+/// Chuột lúc này: vị trí (pixel vật lý) và có đang giữ nút nào không.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PointerState {
+    pub x: i32,
+    pub y: i32,
+    pub button_down: bool,
+}
+
+/// Đọc chuột cho `InteractionTracker`. `None` khi không đọc được (màn hình khóa, UAC).
+pub trait PointerProbe: Send + Sync {
+    fn pointer(&self) -> Option<PointerState>;
+}
+
+/// Báo trang overlay instance nào được nhận chuột (event `capture-target`).
+pub trait CaptureTargetPublisher: Send + Sync {
+    fn capture_target(&self, id: Option<&InstanceId>);
+}
+
+/// Kết quả giết renderer của một plugin.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KillOutcome {
+    /// PID đã giết.
+    pub killed: Vec<u32>,
+    /// Có renderer chứa frame của plugin nhưng cũng chứa frame khác (overlay, plugin
+    /// khác), nên không giết.
+    pub skipped_shared: bool,
+}
+
+/// Giết tiến trình renderer của một plugin treo (ADR 0007). Application chỉ biết
+/// `PluginId`; adapter tự tra origin. Có thể chờ tới vài giây: không gọi khi giữ khóa,
+/// không gọi trên main thread.
+pub trait PluginProcessControl: Send + Sync {
+    fn kill_renderer_of(&self, plugin: &PluginId) -> Result<KillOutcome, AppError>;
 }

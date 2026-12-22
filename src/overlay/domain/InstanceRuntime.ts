@@ -1,7 +1,8 @@
 // Vòng đời một iframe plugin. Chuyển trạng thái sai thì ném lỗi (review #10).
-import type { OverlayState, ResolvedInstance } from "../../shared/bindings";
+import type { HitRectDto, InstanceRegionsDto, OverlayState, ResolvedInstance } from "../../shared/bindings";
 import { msg } from "../../shared/protocol";
 import { instanceGeometry, type InstanceGeometry } from "./geometry";
+import { parseHitRects, toOverlayRects } from "./HitRegions";
 import type { ChannelFactory, HostBridge, PluginChannel } from "./ports";
 
 export type RuntimeState = "loading" | "ready" | "paused" | "failed" | "destroyed";
@@ -13,7 +14,7 @@ const SANDBOX = "allow-scripts";
 export const DESTROY_GRACE_MS = 250;
 
 export type Later = (fn: () => void, ms: number) => void;
-const defaultLater: Later = (fn, ms) => {
+export const defaultLater: Later = (fn, ms) => {
   setTimeout(fn, ms);
 };
 
@@ -24,6 +25,11 @@ export class InstanceRuntime {
   private loaded = false;
   private pauseWhenReady = false;
   private geom: InstanceGeometry;
+  private z = 0;
+  /** Đang được host chọn nhận chuột. */
+  private captured = false;
+  /** Vùng plugin báo gần nhất, toạ độ instance. */
+  private hitRects: HitRectDto[] = [];
 
   constructor(
     private inst: ResolvedInstance,
@@ -31,6 +37,8 @@ export class InstanceRuntime {
     private readonly bridge: HostBridge,
     private readonly createChannel: ChannelFactory,
     private readonly later: Later = defaultLater,
+    /** Runtime tự đánh dấu lỗi (không qua manager). */
+    private readonly onSelfFail: () => void = () => {},
   ) {
     this.geom = instanceGeometry(inst.layout, overlay);
   }
@@ -88,6 +96,7 @@ export class InstanceRuntime {
     f.style.background = "transparent";
     f.setAttribute("allowtransparency", "true");
     this.iframe = f;
+    this.applyPointerEvents();
     this.channel = this.createChannel(f);
     this.applyGeometry();
     f.addEventListener("load", () => this.onLoad());
@@ -102,6 +111,7 @@ export class InstanceRuntime {
       // nên contentWindow này không còn là của instance. Điều hướng trước lần
       // `load` đầu tiên thì chưa bắt được: backlog, Task 12.
       this.fail("navigated");
+      this.onSelfFail();
       return;
     }
     this.loaded = true;
@@ -172,7 +182,35 @@ export class InstanceRuntime {
   setInteraction(enabled: boolean): void {
     this.expect(["loading", "ready", "paused"], "đổi tương tác");
     this.inst = { ...this.inst, interactionEnabled: enabled };
+    this.applyPointerEvents();
     if (this._state !== "loading") this.post("interactionChanged", { enabled });
+  }
+
+  /** Plugin báo vùng nhận click. Giữ lại cả khi tương tác đang tắt, để bật lại là có. */
+  setHitRegions(data: unknown): void {
+    this.hitRects = parseHitRects(data);
+  }
+
+  /** Vùng cho host, toạ độ overlay. `null` khi instance không được nhận chuột lúc này. */
+  hitRegions(): InstanceRegionsDto | null {
+    if (this._state !== "ready" || !this.inst.interactionEnabled) return null;
+    return { instanceId: this.id, rects: toOverlayRects(this.hitRects, this.geom) };
+  }
+
+  /** Chỉ iframe đang được host chọn mới nhận sự kiện chuột. */
+  setCaptured(on: boolean): void {
+    this.captured = on;
+    this.applyPointerEvents();
+  }
+
+  private applyPointerEvents(): void {
+    if (!this.iframe) return;
+    this.iframe.style.pointerEvents = this.captured && this.inst.interactionEnabled ? "auto" : "none";
+  }
+
+  /** Watchdog hỏi còn sống không (SDK tự trả `pong`). */
+  ping(): void {
+    if (this._state === "ready") this.post("ping");
   }
 
   deliver(name: string, payload: unknown): void {
@@ -180,11 +218,30 @@ export class InstanceRuntime {
     this.post("signal", { name, payload });
   }
 
-  fail(reason: string): void {
+  /**
+   * Gỡ iframe và đánh dấu lỗi. `report = false` khi host đã được báo theo cách khác
+   * (treo là cấp plugin: `pluginHung` đánh dấu cả nhóm). `hold = true`: chỉ ẩn iframe
+   * và cắt kênh; gỡ hẳn bằng `releaseFrame` (host cần frame còn đó để tìm renderer).
+   */
+  fail(reason: string, report = true, hold = false): void {
     this.expect(["loading", "ready", "paused"], "đánh dấu lỗi");
     this._state = "failed";
-    this.removeIframe();
-    this.bridge.instanceFailed(this.id, reason);
+    if (hold && this.iframe) {
+      this.iframe.style.visibility = "hidden";
+      this.channel = null;
+    } else {
+      this.removeIframe();
+    }
+    if (report) this.bridge.instanceFailed(this.id, reason);
+  }
+
+  /** Gỡ iframe đang giữ sau `fail(…, hold = true)`. */
+  releaseFrame(): void {
+    if (this._state === "failed") this.removeIframe();
+  }
+
+  get alive(): boolean {
+    return this._state === "loading" || this._state === "ready" || this._state === "paused";
   }
 
   destroy(): void {
@@ -204,7 +261,11 @@ export class InstanceRuntime {
     }
   }
 
+  get zIndex(): number {
+    return this.z;
+  }
   setZIndex(z: number): void {
+    this.z = z;
     if (this.iframe) this.iframe.style.zIndex = String(z);
   }
 

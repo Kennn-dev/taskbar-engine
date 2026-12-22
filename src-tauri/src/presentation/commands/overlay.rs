@@ -1,9 +1,16 @@
-//! Command cho cửa sổ overlay. Overlay gọi lúc khởi động, sau đó nghe event.
+//! Command cho cửa sổ overlay: trạng thái ban đầu (gọi lúc khởi động, sau đó nghe
+//! event) và `decor.storage` của plugin.
 
+use serde_json::Value;
 use tauri::State;
 
+use crate::application::errors::AppError;
+use crate::application::instance_storage::{JsonValue, StorageGetResult};
+use crate::application::interaction_tracker::InstanceRegionsDto;
 use crate::application::overlay_state::OverlayState;
 use crate::application::scene_resolver::ResolvedScene;
+use crate::domain::shared::ids::{InstanceId, PluginId};
+use crate::domain::signal::subscription::SubscriptionSet;
 use crate::presentation::app_state::AppState;
 
 #[tauri::command]
@@ -14,4 +21,89 @@ pub fn get_resolved_scene(state: State<'_, AppState>) -> ResolvedScene {
 #[tauri::command]
 pub fn get_overlay_state(state: State<'_, AppState>) -> OverlayState {
     state.overlay_state()
+}
+
+/// `decor.storage.get`. Chạy trên thread pool; overlay gửi lệnh storage nối tiếp
+/// theo từng instance nên thứ tự get/set của plugin được giữ.
+#[tauri::command(async)]
+pub fn storage_get(
+    state: State<'_, AppState>,
+    instance_id: String,
+    key: String,
+) -> Result<StorageGetResult, AppError> {
+    let value = state.storage.get(&InstanceId::parse(&instance_id)?, &key)?;
+    Ok(StorageGetResult {
+        found: value.is_some(),
+        value: value.unwrap_or(Value::Null),
+    })
+}
+
+/// `decor.storage.set`. Vượt 1 MB thì trả `StorageQuotaExceeded`, dữ liệu cũ giữ nguyên.
+#[tauri::command(async)]
+pub fn storage_set(
+    state: State<'_, AppState>,
+    instance_id: String,
+    key: String,
+    value: JsonValue,
+) -> Result<(), AppError> {
+    state
+        .storage
+        .set(&InstanceId::parse(&instance_id)?, &key, value.0)
+}
+
+#[tauri::command(async)]
+pub fn storage_remove(
+    state: State<'_, AppState>,
+    instance_id: String,
+    key: String,
+) -> Result<(), AppError> {
+    state
+        .storage
+        .remove(&InstanceId::parse(&instance_id)?, &key)
+}
+
+/// Overlay báo tập tín hiệu mà các instance đang chạy cần. Registry chỉ chạy provider
+/// có người nghe. Lệnh đồng bộ (không `async`) để hai lần báo liên tiếp giữ đúng thứ tự.
+#[tauri::command]
+pub fn report_subscriptions(state: State<'_, AppState>, names: Vec<String>) {
+    state
+        .subscriptions
+        .replace(SubscriptionSet::from_names(names));
+}
+
+/// Toàn bộ vùng nhận click hiện có (thứ tự lớp, cuối là trên cùng). Đồng bộ để giữ thứ
+/// tự; chỉ gửi vào hàng đợi nên không chặn main thread.
+#[tauri::command]
+pub fn report_hit_regions(
+    state: State<'_, AppState>,
+    regions: Vec<InstanceRegionsDto>,
+) -> Result<(), AppError> {
+    let regions = regions
+        .into_iter()
+        .map(InstanceRegionsDto::into_domain)
+        .collect::<Result<Vec<_>, _>>()?;
+    state.hit_regions.replace(regions);
+    Ok(())
+}
+
+/// Watchdog của overlay gỡ một instance (lỗi quá nhiều, tự điều hướng…). Async: có
+/// ghi file cảnh, không chạy trên main thread; thứ tự không quan trọng.
+#[tauri::command(async)]
+pub fn instance_failed(
+    state: State<'_, AppState>,
+    instance_id: String,
+    reason: String,
+) -> Result<(), AppError> {
+    let id = InstanceId::parse(&instance_id)?;
+    let reason: String = reason.chars().take(64).collect();
+    tracing::warn!(instance = %id, %reason, "overlay báo instance lỗi");
+    state.scenes.mark_failed(&id)
+}
+
+/// Plugin treo (ADR 0007). Async: use case chờ WebView2 tới 3 s, không chạy trên main
+/// thread.
+#[tauri::command(async)]
+pub fn plugin_hung(state: State<'_, AppState>, plugin_id: String) -> Result<(), AppError> {
+    let id = PluginId::parse(&plugin_id)?;
+    state.scenes.plugin_hung(&id)
 }

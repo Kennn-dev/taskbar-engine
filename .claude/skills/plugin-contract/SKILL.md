@@ -38,6 +38,7 @@ description: Use when touching anything plugins can observe — src/shared/proto
 | Sai | Đúng |
 |---|---|
 | Thêm `allow-same-origin` để plugin dùng `localStorage` | Plugin dùng `decor.storage` (spec mục 8) |
+| Timeout tính bằng `now - lastSeen` mà coi mọi tick đều đặn | Máy sleep, cửa sổ ẩn (Chromium bóp timer ~1 lần/phút) làm hai tick cách xa: khoảng trống lớn thì tính giờ lại, không báo treo; có test "clock gap" (`Watchdog.clock_gap_does_not_fail`) |
 | Đổi `init.instanceId` thành `init.id` | Giữ nguyên; spec là hợp đồng |
 | Mở `connect-src *` cho tiện debug | Khai báo domain trong manifest của plugin debug |
 | Sửa spec trực tiếp | Hook chặn → dùng `/spec-change` |

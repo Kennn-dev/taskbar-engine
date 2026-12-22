@@ -56,6 +56,8 @@
   }
 
   function reportBox() {
+    // Hiện ô trước khi đo: phần tử `display: none` có kích thước 0.
+    box.style.display = st.interactive ? "block" : "none";
     if (!st.interactive) return send("hitRegions", []);
     const r = box.getBoundingClientRect();
     send("hitRegions", [{ x: r.left, y: r.top, w: r.width, h: r.height }]);

@@ -67,6 +67,21 @@ pub struct OverlayGeometry {
     pub dpr: f64,
 }
 
+impl OverlayGeometry {
+    /// Điểm màn hình (pixel vật lý) → toạ độ CSS tính từ góc trên-trái overlay.
+    pub fn to_css(&self, pt: (i32, i32)) -> (f64, f64) {
+        let dpr = if self.dpr.is_finite() && self.dpr > 0.0 {
+            self.dpr
+        } else {
+            1.0
+        };
+        (
+            f64::from(pt.0 - self.screen.x) / dpr,
+            f64::from(pt.1 - self.screen.y) / dpr,
+        )
+    }
+}
+
 pub struct OverlayLayout;
 
 impl OverlayLayout {
@@ -170,6 +185,28 @@ mod tests {
         );
         assert_eq!(g.taskbar_top_css, 48.0);
         assert_eq!(g.taskbar_height_css, 48.0);
+    }
+
+    #[test]
+    fn to_css_scales() {
+        let g = |screen, dpr| OverlayGeometry {
+            screen,
+            css: OverlaySizeCss {
+                width: 0.0,
+                height: 0.0,
+            },
+            taskbar_top_css: 0.0,
+            taskbar_height_css: 0.0,
+            dpr,
+        };
+        let r = ScreenRect::new(0, 1000, 1920, 80);
+        assert_eq!(g(r, 1.0).to_css((960, 1040)), (960.0, 40.0));
+        let r = ScreenRect::new(100, 1500, 2880, 120);
+        assert_eq!(g(r, 1.5).to_css((400, 1560)), (200.0, 40.0));
+        // Chuột ở trên overlay: y âm.
+        assert_eq!(g(r, 2.0).to_css((400, 1400)), (150.0, -50.0));
+        // dpr hỏng thì coi như 1.
+        assert_eq!(g(r, 0.0).to_css((101, 1501)), (1.0, 1.0));
     }
 
     #[test]

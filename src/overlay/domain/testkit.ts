@@ -1,5 +1,5 @@
 // Dữ liệu và bản giả dùng chung cho test overlay (không dùng ở code chạy thật).
-import type { OverlayState, ResolvedInstance } from "../../shared/bindings";
+import type { InstanceRegionsDto, OverlayState, ResolvedInstance } from "../../shared/bindings";
 import type { TdMessage } from "../../shared/protocol";
 import type { HostBridge, PluginChannel } from "./ports";
 
@@ -50,8 +50,9 @@ export class FakeBridge implements HostBridge {
   store = new Map<string, unknown>();
   logs: Array<[string, string, unknown[]]> = [];
   failed: Array<[string, string]> = [];
+  hung: string[] = [];
   subs: string[][] = [];
-  regions: Array<[string, unknown]> = [];
+  regions: InstanceRegionsDto[][] = [];
   async storageGet(id: string, key: string) {
     return this.store.get(`${id}/${key}`);
   }
@@ -67,10 +68,46 @@ export class FakeBridge implements HostBridge {
   instanceFailed(id: string, reason: string) {
     this.failed.push([id, reason]);
   }
+  pluginHung(pluginId: string): Promise<void> {
+    this.hung.push(pluginId);
+    return Promise.resolve();
+  }
   reportSubscriptions(names: string[]) {
     this.subs.push(names);
   }
-  reportHitRegions(id: string, rects: unknown) {
-    this.regions.push([id, rects]);
+  reportHitRegions(regions: InstanceRegionsDto[]) {
+    this.regions.push(regions);
+  }
+}
+
+/** Đồng hồ giả: `advance` chạy các hàm `every` đúng theo nhịp. */
+export class FakeClock {
+  private t = 0;
+  private timers: Array<{ fn: () => void; ms: number; next: number; on: boolean }> = [];
+  now(): number {
+    return this.t;
+  }
+  every(fn: () => void, ms: number): () => void {
+    const timer = { fn, ms, next: this.t + ms, on: true };
+    this.timers.push(timer);
+    return () => {
+      timer.on = false;
+    };
+  }
+  /** Thời gian nhảy mà không timer nào chạy (máy sleep, timer bị bóp). */
+  jump(ms: number): void {
+    this.t += ms;
+    for (const x of this.timers) if (x.next < this.t) x.next = this.t;
+  }
+  advance(ms: number): void {
+    const end = this.t + ms;
+    for (;;) {
+      const due = this.timers.filter((x) => x.on && x.next <= end).sort((a, b) => a.next - b.next)[0];
+      if (!due) break;
+      this.t = due.next;
+      due.next += due.ms;
+      due.fn();
+    }
+    this.t = end;
   }
 }

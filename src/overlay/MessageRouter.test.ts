@@ -111,6 +111,9 @@ describe("MessageRouter", () => {
   it("hit_regions_forwarded", () => {
     const w = channels.get("a")!.win;
     router.handle(event(w, { td: 1, kind: "hitRegions", data: [{ x: 1, y: 2, w: 3, h: 4 }] }));
-    expect(bridge.regions).toEqual([["a", [{ x: 1, y: 2, w: 3, h: 4 }]]]);
+    const a = manager.get("a")!;
+    manager.ready(a);
+    a.setInteraction(true);
+    expect(a.hitRegions()?.rects).toEqual([{ x: 1, y: 2, w: 3, h: 4 }]);
   });
 });

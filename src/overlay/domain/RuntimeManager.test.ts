@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ResolvedScene } from "../../shared/bindings";
 import { RuntimeManager } from "./RuntimeManager";
-import { FakeBridge, FakeChannel, instance, state } from "./testkit";
+import { FakeBridge, FakeChannel, FakeClock, instance, state } from "./testkit";
 
 let container: HTMLElement;
 let bridge: FakeBridge;
@@ -163,5 +163,175 @@ describe("RuntimeManager", () => {
     expect(manager.get("a")!.state).toBe("ready");
     expect(manager.byWindow(channels.get("a")!.win)).toBe(manager.get("a"));
     expect(manager.byWindow({} as MessageEventSource)).toBeUndefined();
+  });
+});
+
+describe("RuntimeManager watchdog", () => {
+  let clock: FakeClock;
+
+  beforeEach(() => {
+    clock = new FakeClock();
+    manager = new RuntimeManager(
+      container,
+      bridge,
+      (iframe) => {
+        const c = new FakeChannel();
+        channels.set(iframe.dataset.instanceId!, c);
+        return c;
+      },
+      (fn) => fn(),
+      clock,
+    );
+  });
+
+  it("fail_marks_runtime_failed_and_reports", () => {
+    manager.apply(scene(instance("a")), state());
+    ready("a");
+    const rt = manager.get("a")!;
+    for (let i = 0; i < 21; i++) manager.pluginError(rt);
+    expect(rt.state).toBe("failed");
+    expect(bridge.failed).toEqual([["a", "errors"]]);
+    expect(frame("a")).toBeUndefined();
+  });
+
+  it("hung_reports_plugin_hung_once_for_two_instances", () => {
+    manager.apply(scene(instance("a"), instance("b")), state());
+    ready("a");
+    ready("b");
+    expect(channels.get("a")!.kinds()).not.toContain("ping");
+    clock.advance(1000);
+    expect(channels.get("a")!.kinds()).toContain("ping");
+    clock.advance(5000);
+    expect(bridge.hung).toEqual(["nhat.snow"]);
+    expect(manager.get("a")!.state).toBe("failed");
+    expect(manager.get("b")!.state).toBe("failed");
+    // Treo là cấp plugin: Rust đánh dấu cả nhóm, không gửi thêm instanceFailed.
+    expect(bridge.failed).toEqual([]);
+    clock.advance(10000);
+    expect(bridge.hung).toEqual(["nhat.snow"]);
+  });
+
+  it("hung_of_one_plugin_does_not_touch_other_plugin", () => {
+    manager.apply(
+      scene(
+        instance("a"),
+        instance("b", { pluginId: "dev.debug", entryUrl: "http://tdp1.localhost/p/index.html" }),
+      ),
+      state(),
+    );
+    ready("a");
+    ready("b");
+    const b = manager.get("b")!;
+    for (let i = 0; i < 6; i++) {
+      clock.advance(1000);
+      manager.pong(b);
+    }
+    expect(bridge.hung).toEqual(["nhat.snow"]);
+    expect(manager.get("a")!.state).toBe("failed");
+    expect(b.state).toBe("ready");
+  });
+
+  it("errors_stay_instance_level", () => {
+    manager.apply(scene(instance("a"), instance("b")), state());
+    ready("a");
+    ready("b");
+    const a = manager.get("a")!;
+    for (let i = 0; i < 21; i++) manager.pluginError(a);
+    expect(a.state).toBe("failed");
+    expect(manager.get("b")!.state).toBe("ready");
+    expect(bridge.hung).toEqual([]);
+  });
+
+  it("plugin_reloaded_after_hang_can_report_again", () => {
+    manager.apply(scene(instance("a")), state());
+    ready("a");
+    clock.advance(6000);
+    expect(bridge.hung).toEqual(["nhat.snow"]);
+    // Plugin được nạp lại (entryUrl đổi): instance mới, treo lần nữa thì báo lại.
+    manager.apply(scene(instance("a", { entryUrl: "http://tdp0.localhost/p/index.html?v2" })), state());
+    ready("a");
+    clock.advance(6000);
+    expect(bridge.hung).toEqual(["nhat.snow", "nhat.snow"]);
+  });
+});
+
+describe("RuntimeManager hung frames", () => {
+  it("hung_frames_stay_until_host_answers", async () => {
+    // Rust tra renderer theo frame: iframe phải còn trong DOM tới khi giết xong.
+    let answer!: () => void;
+    bridge.pluginHung = (id: string) => {
+      bridge.hung.push(id);
+      return new Promise<void>((r) => (answer = r));
+    };
+    const clock = new FakeClock();
+    manager = new RuntimeManager(container, bridge, () => new FakeChannel(), (fn) => fn(), clock);
+    manager.apply(scene(instance("a")), state());
+    ready("a");
+    clock.advance(6000);
+    expect(manager.get("a")!.state).toBe("failed");
+    expect(frame("a")).toBeDefined();
+    expect(frame("a").style.visibility).toBe("hidden");
+    answer();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(frame("a")).toBeUndefined();
+  });
+});
+
+describe("RuntimeManager latest signal", () => {
+  function signals(id: string) {
+    return channels
+      .get(id)!
+      .sent.filter((m) => m.kind === "signal")
+      .map((m) => m.data);
+  }
+
+  it("ready_instance_gets_latest_value_of_each_signal", () => {
+    // `system`/`brightness` chỉ gửi khi đổi: instance sẵn sàng sau lần gửi đầu vẫn
+    // phải nhận giá trị hiện tại.
+    manager.apply(scene(instance("a", { signals: ["system", "time"] })), state());
+    manager.broadcastSignal("system", { theme: "dark" });
+    manager.broadcastSignal("audio", { level: 1 });
+    expect(signals("a")).toEqual([]);
+    frame("a").dispatchEvent(new Event("load"));
+    manager.ready(manager.get("a")!);
+    expect(signals("a")).toEqual([{ name: "system", payload: { theme: "dark" } }]);
+  });
+
+  it("paused_overlay_needs_no_signals", () => {
+    // Toàn màn hình, chạy pin: provider (âm thanh, chuột) phải dừng để đỡ tốn CPU.
+    const s = scene(instance("a", { signals: ["audio", "cursor"] }));
+    manager.apply(s, state());
+    manager.apply(s, state({ paused: true }));
+    expect(bridge.subs.at(-1)).toEqual([]);
+    manager.apply(s, state({ visible: false }));
+    manager.apply(s, state());
+    expect(bridge.subs).toEqual([["audio", "cursor"], [], ["audio", "cursor"]]);
+  });
+
+  it("resume_does_not_replay_values_from_before_the_pause", () => {
+    // Provider dừng trong lúc overlay dừng, nên giá trị cũ có thể đã sai từ lâu
+    // (nhạc đã tắt, giờ của 2 tiếng trước). Provider chạy lại sẽ tự gửi giá trị đầu.
+    const s = scene(instance("a", { signals: ["audio"] }));
+    manager.apply(s, state());
+    ready("a");
+    manager.broadcastSignal("audio", { level: 1 });
+    manager.apply(s, state({ paused: true }));
+    // Gói còn trên đường khi provider vừa bị dừng cũng không được nhớ.
+    manager.broadcastSignal("audio", { level: 0.9 });
+    manager.apply(s, state());
+    expect(signals("a")).toEqual([{ name: "audio", payload: { level: 1 } }]);
+    manager.broadcastSignal("audio", { level: 0 });
+    expect(signals("a").at(-1)).toEqual({ name: "audio", payload: { level: 0 } });
+  });
+
+  it("signal_nobody_needs_anymore_is_forgotten", () => {
+    manager.apply(scene(instance("a", { signals: ["system"] })), state());
+    manager.broadcastSignal("system", { theme: "dark" });
+    manager.apply(scene(), state());
+    manager.apply(scene(instance("b", { signals: ["system"] })), state());
+    frame("b").dispatchEvent(new Event("load"));
+    manager.ready(manager.get("b")!);
+    expect(signals("b")).toEqual([]);
   });
 });

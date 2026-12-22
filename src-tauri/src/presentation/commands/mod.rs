@@ -17,6 +17,13 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         .commands(collect_commands![
             overlay::get_resolved_scene,
             overlay::get_overlay_state,
+            overlay::storage_get,
+            overlay::storage_set,
+            overlay::storage_remove,
+            overlay::report_subscriptions,
+            overlay::report_hit_regions,
+            overlay::instance_failed,
+            overlay::plugin_hung,
             scenes::get_scene_book,
             scenes::add_instance,
             scenes::remove_instance,
@@ -26,6 +33,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             catalog::list_plugins,
             catalog::list_system_fonts,
             catalog::image_extensions,
+            catalog::list_signal_descriptors,
         ])
         .events(collect_events![])
 }

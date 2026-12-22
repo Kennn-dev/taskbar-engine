@@ -449,6 +449,13 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 - Create: `domain/display/visibility_policy.rs`, `application/overlay_coordinator.rs`, `infrastructure/win32/win_events.rs`
 - Modify: `infrastructure/win32/system_probe.rs` (thêm `snapshot()`)
 - Test: mod tests trong domain; `overlay_coordinator.rs` (probe giả, surface giả, publisher giả)
+- Ghi chú khi làm (2026-12-22), chữ ký thực tế:
+  - `SystemProbe::snapshot(&GlobalSettings) -> Option<SystemSnapshot>` (probe cần biết overlay rộng tới đâu để xét cửa sổ chạm; mặc định chỉ có taskbar). `None` khi Explorer chưa sẵn sàng thì coordinator bỏ qua, poll 500 ms thử lại.
+  - Domain thêm hàm thuần `is_touching(&WindowInfo, taskbar, overlay)`, `covers_monitor` (fullscreen theo hình học, vì F11 trình duyệt không luôn báo `QUNS_BUSY`), `autohide_taskbar_hidden`.
+  - Port mới `OverlayStatePublisher` (event `overlay-state`, bản thật là `TauriEventPublisher`). `GlobalSettingsSource` (bản thật `SceneService`).
+  - `OverlayCoordinator::handle(Signal { foreground, taskbar_recreated })`; `spawn()` chạy thread `overlay-coordinator` và trả `RefreshQueue`. Mọi nguồn (hook Win32, `GlobalChanged`) chỉ gửi tín hiệu vào hàng đợi, tín hiệu dồn được gộp; không ai gọi Win32 khi giữ khóa, thứ tự lời gọi `SetWindowPos`/`ShowWindow` được giữ.
+  - Sau review Task 10: fullscreen là hàm thuần `is_fullscreen(NotificationState, Option<&ForegroundInfo>, monitor)` (loại cửa sổ phóng to, QUNS chỉ tính ở màn có taskbar). `Signal` thêm `force_place` (đổi DPI/màn hình, gửi trễ 300 ms qua `RefreshQueue::send_after`); tín hiệu một lần gặp probe `None` được giữ (`pending`). `GlobalSettingsSource` chuyển vào `ports.rs`. Surface dùng `SWP_ASYNCWINDOWPOS`/`ShowWindowAsync`.
+  - `lib.rs::place_overlay` bỏ; `AppState` có `overlay` và `overlay_queue` thay cho `probe`. Thêm feature `windows`: `Win32_Graphics_Dwm`, `Win32_System_Power`, `Win32_System_Threading`, `Win32_System_LibraryLoader`, `Win32_UI_Accessibility` (cùng crate, không thêm crate).
 - Ghi chú từ review M1: trong `lib.rs::setup`, `app.manage(state)` ngay sau `composition::build` (giữ `Arc` cho phần sau), để lệnh `get_resolved_scene` gọi sớm không lỗi vì chưa có state.
 - Ghi chú từ review Task 6: (1) chuyển hẳn việc đặt và hiện overlay từ `lib.rs::place_overlay` sang coordinator; lần đầu `probe.taskbar()` trả `None` (Explorer chưa sẵn sàng khi autostart) thì phải thử lại, có test `places_overlay_on_first_refresh`; (2) gọi `OverlaySurface` ngoài mọi khóa: `SetWindowPos`/`ShowWindow` từ thread khác gửi message đồng bộ sang thread UI, giữ khóa thì có thể deadlock; cân nhắc `SWP_ASYNCWINDOWPOS` hoặc `run_on_main_thread`; (3) đặt lại vị trí sau `WM_DPICHANGED` khi overlay đổi sang màn có DPI khác, thêm mục QA.
 
@@ -460,7 +467,7 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `win_events.rs`: hook `EVENT_SYSTEM_FOREGROUND` và `EVENT_OBJECT_LOCATIONCHANGE` (chỉ cửa sổ top-level, throttle 100 ms); hidden window nhận `TaskbarCreated`, `WM_DISPLAYCHANGE`, `WM_DPICHANGED`, `WM_POWERBROADCAST`; poll 500 ms cho `SHQueryUserNotificationState`. Mọi nguồn đều gọi `coordinator.refresh()`.
   - `window_touching`: có cửa sổ visible, không minimize, không cloaked, nằm trên màn hình chính, có `bottom >= taskbar.top - 2`, và giao với rect của overlay. Bỏ qua overlay, `Shell_TrayWnd` và desktop.
 
-- [ ] **Step 1:** Viết các test sau:
+- [x] **Step 1:** Viết các test sau:
   - policy:
     - `disabled_hides`
     - `fullscreen_hides_and_pauses`
@@ -476,9 +483,9 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
     - `taskbar_recreated_replaces_and_reasserts`: probe giả trả rect mới (thuộc Review Focus 1)
     - `dpi_change_republishes_geometry`
     - `global_change_triggers_refresh`
-- [ ] **Step 2:** Run `cargo test visibility overlay_coordinator` → FAIL. Implement. Run lại → PASS.
+- [x] **Step 2:** Run `cargo test visibility overlay_coordinator` → FAIL. Implement. Run lại → PASS.
 - [ ] **Step 3:** Kiểm tra thủ công: YouTube toàn màn hình; phóng to và thu nhỏ VS Code; taskbar tự ẩn; `taskkill /f /im explorer.exe` rồi `start explorer`; đổi scale 100% → 150%. Ở mỗi trường hợp, plugin debug phải nhận đúng `pause` / `resize` / clip.
-- [ ] **Step 4:** Commit `feat: visibility policy and overlay coordinator`.
+- [x] **Step 4:** Commit `feat: visibility policy and overlay coordinator`.
 
 ### Task 11: Watchdog và lỗi instance
 
@@ -502,7 +509,12 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - Lệnh `plugin_hung(pluginId)` là command **async**, chỉ gọi use case.
   - Không có watchdog cấp host (ping overlay): spike cho thấy overlay không treo vì plugin, và reload không cứu được plugin.
 
-- [ ] **Step 1:** Viết các test sau:
+- Ghi chú khi làm (2026-12-22):
+  - `Watchdog` nhận `clock: { now(), every(fn, ms) }` (bản thật `realClock`, test `FakeClock` trong `testkit.ts`); target là interface `Watched { id, state, ping() }`. `RuntimeManager` có tham số thứ 5 `clock` và hai hàm `pong(rt)`, `pluginError(rt)` cho `MessageRouter`.
+  - `HostBridge.pluginHung(pluginId): Promise<void>`. Thử thật cho thấy gỡ iframe trước thì WebView2 không còn liệt kê frame trong renderer, nên không tìm được PID để giết (`killed=[]`). Vì vậy instance treo chuyển `failed` nhưng iframe chỉ **ẩn** (`fail(reason, report, hold)`), và bị gỡ (`releaseFrame`) sau khi `pluginHung` resolve. Có test `hung_frames_stay_until_host_answers`.
+  - Lệnh `instance_failed` (đồng bộ) và `plugin_hung` (async) thêm ở Task này. `WebviewProcesses::connect(pool)` gắn bể origin sau khi dựng `PluginProtocol`. `SceneDeps.processes` là port mới.
+  - Bản debug nạp thêm plugin hỏng bằng biến môi trường `TASKBAR_DEV_PLUGINS=bad-loop,bad-errors,bad-fetch` (tên thư mục trong `plugins-dev/`).
+- [x] **Step 1:** Viết các test sau:
   - `fails_after_5s_without_pong`
   - `pong_resets`
   - `fails_on_21st_error_in_minute`
@@ -514,9 +526,9 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `errors_stay_instance_level`
   - Rust, `scene_service` với port giả: `plugin_hung_kills_then_marks_all_instances_failed`, `kill_error_still_marks_failed`, `no_lock_held_while_killing`
   - Rust, `renderers_to_kill` (hàm thuần): `kills_only_renderer_with_all_frames_in_origin`, `skips_renderer_shared_with_overlay`, `tdp1_is_not_tdp10`, `about_blank_child_counts_as_parent_origin`, `empty_frame_list_not_killed`
-- [ ] **Step 2:** Run `npx vitest run Watchdog RuntimeManager` và `cargo test scene_service webview_processes` → FAIL. Implement. Run lại → PASS.
-- [ ] **Step 3:** Kiểm tra thủ công: `bad-loop` và `bad-errors` bị gỡ, plugin debug vẫn chạy **và không khựng**; tiến trình renderer của `bad-loop` biến mất (Task Manager), CPU về bình thường; `bad-fetch` bị CSP chặn và có lỗi trong log; plugin A không `fetch` được `http://tdp<B>.localhost/p/...` của plugin B; ScenesTab hiện trạng thái `failed`. Nếu được, kiểm lại trên một máy ít RAM (Chromium có thể gom tiến trình khi thiếu bộ nhớ).
-- [ ] **Step 4:** Commit `feat: watchdog`.
+- [x] **Step 2:** Run `npx vitest run Watchdog RuntimeManager` và `cargo test scene_service webview_processes` → FAIL. Implement. Run lại → PASS.
+- [x] **Step 3:** (Claude đo tự động 2026-12-22, phần nhìn bằng mắt trong docs/qa/M2.md 11.x) Kiểm tra thủ công: `bad-loop` và `bad-errors` bị gỡ, plugin debug vẫn chạy **và không khựng**; tiến trình renderer của `bad-loop` biến mất (Task Manager), CPU về bình thường; `bad-fetch` bị CSP chặn và có lỗi trong log; plugin A không `fetch` được `http://tdp<B>.localhost/p/...` của plugin B; ScenesTab hiện trạng thái `failed`. Nếu được, kiểm lại trên một máy ít RAM (Chromium có thể gom tiến trình khi thiếu bộ nhớ).
+- [x] **Step 4:** Commit `feat: watchdog`.
 
 ### Task 12: Storage của instance
 
@@ -526,30 +538,32 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 - Test: mod tests
 
 **Interfaces:**
-- Produces: `InstanceStorage::{get(id, key) -> Option<Value>, set(id, key, value) -> Result<(), AppError>, remove(id, key)}`, kiểm quota 1 048 576 byte, dùng port `KvStore`. Adapter lưu ở `instances/<id>/storage.json`, ghi nguyên tử.
+- Produces: `InstanceStorage::{get(id, key) -> Result<Option<Value>, AppError>, set(id, key, value) -> Result<(), AppError>, remove(id, key) -> Result<(), AppError>}`, kiểm quota 1 048 576 byte (JSON gọn của cả bộ sau khi sửa), dùng port `KvStore` và `InstanceLookup` (id không còn trong cảnh → `InstanceNotFound`, không tạo lại thư mục). Adapter `JsonKvStore` lưu ở `instances/<id>/storage/kv.json` (`{ schema_version: 1, data }`, cùng thư mục với ảnh nên gỡ instance là xóa luôn), ghi nguyên tử, file hỏng → `.bak`. Lệnh `storage_get` trả `StorageGetResult { found, value }`; `TauriHostBridge` gửi lệnh storage nối tiếp theo từng instance. **Thêm ở review M2 (2026-12-22):** `KvStore::discard(id)`; `InstanceStorage` kiểm lại instance sau khi lưu, đã bị gỡ giữa chừng thì xóa file vừa ghi.
 
-- [ ] **Step 1:** Viết các test sau:
+- [x] **Step 1:** Viết các test sau:
   - `roundtrip`
   - `quota_rejects_and_keeps_old` (trả `StorageQuotaExceeded`)
   - `instances_isolated`
-- [ ] **Step 2:** Run `cargo test storage` → FAIL. Implement. Run lại → PASS.
-- [ ] **Step 3:** Commit `feat: instance storage`.
+- [x] **Step 2:** Run `cargo test storage` → FAIL. Implement. Run lại → PASS.
+- [x] **Step 3:** Commit `feat: instance storage`.
 
 ### Task 13: Registry tín hiệu và provider cursor / time / system
 
 **Files:**
 - Create: `domain/signal/{descriptor.rs, subscription.rs}`, `application/signal_registry.rs`, `infrastructure/signals/{mod.rs, cursor.rs, time.rs, system.rs}`, `docs/adding-a-signal.md`
-- Modify: `presentation/commands/overlay.rs` (`report_subscriptions`), `presentation/commands/catalog.rs` (`list_signal_descriptors`), `lib.rs` (gọi `register_builtin(&mut registry)`; `CatalogService` lấy `known_capabilities` từ registry)
+- Modify: `presentation/commands/overlay.rs` (`report_subscriptions`, đồng bộ để giữ thứ tự), `presentation/commands/catalog.rs` (`list_signal_descriptors`), `composition.rs` (dựng registry, gọi `register_builtin(&mut registry, &BuiltinDeps)`). **Lệch plan (2026-12-22):** `CatalogService` vẫn dùng `KnownCapabilities::v1_defaults()` tới Task 16, vì plugin debug bắt buộc `audio`/`brightness` mà provider của chúng chưa có; Task 16 đổi sang `registry.known()`.
+- Create thêm: `infrastructure/signals/ticker.rs` (thread định kỳ, `stop` chờ thread kết thúc), `infrastructure/win32/{cursor.rs, theme.rs}`
 - Test: mod tests
 
 **Interfaces:**
 - Produces:
   - `trait SignalProvider: Send { fn descriptor(&self) -> SignalDescriptor; fn start(&mut self, emit: SignalEmitter); fn stop(&mut self); }` (khai báo trong `application/ports.rs`)
-  - `SignalEmitter`: tự throttle theo `max_rate_hz`, rồi gọi `EventPublisher` với `signal`.
-  - `SignalRegistry::{register, descriptors, known, apply(&SubscriptionSet)}`. Chỉ provider đang có người nghe mới được start.
-  - `cursor::velocity(prev, cur) -> (f64, f64)`, `cursor::to_css(pt, overlay_rect, dpr)`, `time::payload(DateTime<Local>)`, `system::read()`
+  - `SignalEmitter`: tự throttle theo `max_rate_hz` (bỏ lần gửi sớm hơn `1000/max_rate_hz` ms), rồi gọi port `SignalSink` (`TauriEventPublisher` emit `signal` `{ name, payload }`). Không qua `DomainEvent` vì payload là JSON (không `Eq`).
+  - Port `OverlayGeometrySource` (`OverlayCoordinator::geometry()`): provider cursor đổi toạ độ màn hình sang toạ độ overlay.
+  - `SignalRegistry::{register, descriptors, known, apply(&SubscriptionSet)}`. Chỉ provider đang có người nghe mới được start. **Thêm ở review M2 (2026-12-22):** `SignalRegistry::spawn(self) -> SubscriptionQueue`: thread `signal-registry` áp dụng từng tập theo đúng thứ tự, vì `stop()` của provider chờ thread kết thúc nên không được chạy trên main thread. `report_subscriptions` chỉ gửi vào hàng đợi. Overlay nạp lại trang (`PageLoadEvent::Started`) thì host xóa đăng ký và vùng nhận click cũ. Overlay đang dừng thì `RuntimeManager.subscriptions()` trả `[]`, nên provider dừng theo; overlay chỉ nhớ giá trị mới nhất của tín hiệu đang đăng ký, nên chạy lại không phát giá trị cũ. `SystemClock` là đồng hồ đơn điệu.
+  - `cursor::velocity(prev, cur) -> (f64, f64)`, `cursor::to_css(pt, overlay_rect, dpr)`, `time::payload(&DateTime<Tz>)` (`weekday` 0 = Chủ nhật như JS `getDay()`, `timezone` dạng `+07:00`, `iso` RFC 3339 tới giây), `system::payload(light, colorization, on_battery)`, `system::read()` (Windows)
 
-- [ ] **Step 1:** Viết các test sau:
+- [x] **Step 1:** Viết các test sau:
   - `starts_only_subscribed`
   - `stops_when_last_leaves`
   - `emitter_throttles`
@@ -558,25 +572,27 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `velocity_zero_dt_safe`
   - `to_css_scales`
   - `time_payload_fields`
-- [ ] **Step 2:** Run `cargo test signal` → FAIL. Implement. Run lại → PASS.
-- [ ] **Step 3:** Implement provider thật (cursor poll mỗi 16 ms; time mỗi 1 s; system khi có `WM_SETTINGCHANGE` hoặc đổi trạng thái pin). Viết `docs/adding-a-signal.md` (tối đa ~30 dòng).
+- [x] **Step 2:** Run `cargo test signal` → FAIL. Implement. Run lại → PASS.
+- [x] **Step 3:** Implement provider thật (cursor poll mỗi 16 ms; time mỗi 1 s; system ~~khi có `WM_SETTINGCHANGE`~~ đọc lại mỗi 2 s và chỉ gửi khi đổi, cho đơn giản; đổi sang `WM_SETTINGCHANGE` nếu QA thấy chậm). Viết `docs/adding-a-signal.md` (tối đa ~30 dòng).
 - [ ] **Step 4:** Kiểm tra thủ công: số liệu chuột trong plugin debug chạy theo chuột; khi gỡ instance debug thì CPU giảm.
-- [ ] **Step 5:** Commit `feat: extensible signal registry`.
+- [x] **Step 5:** Commit `feat: extensible signal registry`.
 
 ### Task 14: Click/kéo vào decor
 
 **Files:**
 - Create: `domain/display/interaction_policy.rs`, `application/interaction_tracker.rs`, `src/overlay/domain/HitRegions.ts`
-- Modify: `MessageRouter.ts` (nhận `hitRegions`), `RuntimeManager.ts`, `presentation/commands/overlay.rs` (`report_hit_regions`)
+- Modify: `MessageRouter.ts` (nhận `hitRegions`), `InstanceRuntime.ts`, `RuntimeManager.ts`, `TauriHostBridge.ts`, `presentation/commands/overlay.rs` (`report_hit_regions`), `application/ports.rs`, `composition.rs` (struct `Platform` gom adapter hệ điều hành), `win32/{cursor,overlay_surface}.rs`, `tauri_event_publisher.rs`
 - Test: mod tests; `HitRegions.test.ts`
 
 **Interfaces:**
 - Produces:
-  - `InteractionPolicy::pick_target(p, regions: &[InstanceRegions], button_down, current) -> Option<InstanceId>`: đang kéo thì giữ nguyên `current`; nếu không thì chọn instance nằm trên cùng có rect chứa điểm `p`.
-  - `InteractionTracker`: chỉ chạy khi có ít nhất một region; poll con trỏ và `GetAsyncKeyState` mỗi 16 ms; khi target đổi thì gọi `OverlaySurface::set_click_through(target.is_none())` và publish `capture-target`.
-  - `HitRegions` (TS): tối đa 32 rect, bỏ rect có `w` hoặc `h` ≤ 0, đổi sang toạ độ overlay, throttle 33 ms. Instance có `interactionEnabled = false` luôn báo `[]`. Iframe mặc định `pointer-events:none`, chỉ target mới được `auto`. Khi `interactionEnabled` đổi thì gửi `interactionChanged`.
+  - `InteractionPolicy::pick_target(p, regions: &[InstanceRegions], button_down, current) -> Option<InstanceId>`: đang giữ nút thì giữ nguyên `current` (kể cả `None`: bấm từ ngoài rồi rê vào thì không bắt chuột), trừ khi instance đó không còn trong `regions`; nếu không thì chọn instance nằm trên cùng (cuối danh sách) có rect chứa điểm `p`. `p` và rect là CSS px của overlay (`OverlayGeometry::to_css`).
+  - `InteractionTracker::new(pointer, geometry, surface, publisher).spawn() -> HitRegionQueue`: một thread, ngủ khi không có rect nào và không có target; có thì poll `PointerProbe` (con trỏ + `GetAsyncKeyState`) mỗi 16 ms. Chỉ khi target đổi mới gọi `OverlaySurface::set_click_through` (chỉ lúc vào/ra vùng) và `CaptureTargetPublisher::capture_target` (event `capture-target`). Vừa nhả chuột thì giữ thêm 16 ms (tính theo thời gian) để iframe nhận `pointerup`. Danh sách mới không có target thì nhả ngay; trang overlay bắt đầu nạp lại thì Rust tự xóa mọi vùng. Không bao giờ `join` thread này từ main thread (`SetWindowPos` gửi message đồng bộ sang main thread).
+  - Lệnh `report_hit_regions(regions: Vec<InstanceRegionsDto { instance_id, rects }>)`: gửi **cả danh sách** theo thứ tự lớp mỗi lần, đồng bộ để giữ thứ tự.
+  - `Win32OverlaySurface::set_click_through` bật/tắt `WS_EX_LAYERED | WS_EX_TRANSPARENT` cùng lúc: giữ `LAYERED` thì click vẫn đi xuyên (đo trên máy Nhat).
+  - `HitRegions` (TS): tối đa 32 rect, bỏ rect có `w` hoặc `h` ≤ 0, đổi sang toạ độ overlay, throttle 33 ms. Cắt theo phần nhìn thấy (iframe, và mép taskbar khi không được tràn). Instance có `interactionEnabled = false`, chưa `ready` hoặc đang dừng thì vắng mặt trong danh sách (khác với `rects: []`: plugin tạm không nhận click, đang kéo thì chưa nhả). Iframe mặc định `pointer-events:none`, chỉ target mới được `auto`. Khi `interactionEnabled` đổi thì gửi `interactionChanged`.
 
-- [ ] **Step 1:** Viết các test sau:
+- [x] **Step 1:** Viết các test sau:
   - Rust:
     - `no_regions_no_target`
     - `inside_targets`
@@ -591,14 +607,14 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
     - `pointer_events_only_target`
     - `toggle_sends_interactionChanged`
     - `non_interactive_plugin_ignored`
-- [ ] **Step 2:** Run `cargo test interaction && npm test -- HitRegions` → FAIL. Implement. Run lại → PASS.
-- [ ] **Step 3:** Kiểm tra thủ công bằng ô vuông của plugin debug:
+- [x] **Step 2:** Run `cargo test interaction && npm test -- HitRegions` → FAIL. Implement. Run lại → PASS.
+- [ ] **Step 3:** Kiểm tra thủ công bằng ô vuông của plugin debug (đã đo tự động cả năm mục; còn Nhat bấm tay, docs/qa/M2.md 14.x):
   - kéo được ô vuông;
   - click sát mép ngoài ô vẫn trúng taskbar;
   - nhả chuột bên ngoài ô thì trả lại click xuyên;
   - tắt `allowClicks` thì click đi xuyên qua ô;
   - click vào ô không làm mất focus của cửa sổ đang gõ.
-- [ ] **Step 4:** Commit `feat: toggleable click/drag on decor`.
+- [x] **Step 4:** Commit `feat: toggleable click/drag on decor`.
 
 ### Task 15: Provider âm thanh
 
@@ -612,15 +628,19 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `fn should_emit(prev_silent, now_silent) -> bool`
   - `AudioProvider: SignalProvider` (`"audio"`, 60 Hz): cpal WASAPI loopback trên thiết bị output mặc định, tự mở lại stream khi đổi thiết bị.
 
-- [ ] **Step 1:** Viết các test sau:
+- [x] **Step 1:** Viết các test sau:
   - `silence_zero`
   - `sine_1khz_peaks_matching_band`
   - `sine_60hz_low_band`
   - `level_unit_range`
   - `single_zero_frame_on_silence`
-- [ ] **Step 2:** Run `cargo test audio` → FAIL. Implement. Run lại → PASS.
+- [x] **Step 2:** Run `cargo test audio` → FAIL. Implement. Run lại → PASS.
 - [ ] **Step 3:** Kiểm tra thủ công: bật nhạc thì các dải nhảy; tắt nhạc thì nhận một gói toàn 0; rút tai nghe thì stream tự mở lại.
-- [ ] **Step 4:** Commit `feat: audio signal provider`.
+- [x] **Step 4:** Commit `feat: audio signal provider`.
+
+**Lệch plan (2026-12-22, làm trên cloud):** `cpal` 0.18 chỉ khai báo cho `cfg(windows)`; `realfft` 3 dùng chung. Thêm test `audio_mixdown_averages_channels`; tên test có tiền tố `audio_` để `cargo test audio` chọn đúng. Stream do một thread riêng giữ (stream cpal không `Send`); thread kiểm id thiết bị mặc định mỗi 2 s và mở lại khi đổi. Ngoài Windows tín hiệu vẫn được đăng ký nhưng không gửi gì.
+
+**Sửa ở review M2 (2026-12-22):** thêm `infrastructure/signals/audio_loop.rs` (thuần, có test): `SampleBuffer` (100 ms không có mẫu mới thì coi là im lặng, vì WASAPI loopback không giao gói nào khi không ai phát) và `ReopenPolicy` (mở lại khi đổi thiết bị hoặc stream báo lỗi; mở không được thì thử lại thưa dần 2 → 30 giây).
 
 ### Task 16: Provider độ sáng (→ M2)
 
@@ -631,10 +651,14 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 **Interfaces:**
 - Produces: `BrightnessProvider: SignalProvider` (`"brightness"`). Dùng `WmiMonitorBrightness` và `WmiMonitorBrightnessEvent`. Kèm `fn payload_from(Option<u8>) -> BrightnessPayload`.
 
-- [ ] **Step 1:** Viết các test: `none_unsupported`, `value_passthrough`.
-- [ ] **Step 2:** Run `cargo test brightness` → FAIL. Implement. Run lại → PASS.
+- [x] **Step 1:** Viết các test: `none_unsupported`, `value_passthrough`.
+- [x] **Step 2:** Run `cargo test brightness` → FAIL. Implement. Run lại → PASS.
 - [ ] **Step 3:** Kiểm tra thủ công: trên laptop thì giá trị đổi khi chỉnh độ sáng; trên màn hình rời thì nhận `supported:false`.
-- [ ] **Step 4:** Commit `feat: brightness signal provider`. **Dừng ở đây để Nhat QA M2.**
+- [x] **Step 4:** Commit `feat: brightness signal provider`. **Dừng ở đây để Nhat QA M2.**
+
+**Lệch plan (2026-12-22, làm trên cloud):** crate `wmi` 0.18 (chỉ `cfg(windows)`, cùng `windows` 0.62 với app). Không dùng `WmiMonitorBrightnessEvent`: iterator sự kiện của `wmi` chặn tới sự kiện kế nên `stop` không dừng được ngay; thay bằng đọc `WmiMonitorBrightness` mỗi giây trên thread riêng, chỉ gửi khi đổi. Tên test có tiền tố `brightness_`. Catalog đổi sang `signals::builtin_known()` (không phải `registry.known()`: catalog dựng trước registry, vì cursor cần overlay mà overlay cần catalog); test `builtin_known_matches_registry` giữ hai bên khớp nhau. Hết lệch plan của Task 13 về `v1_defaults`.
+
+**Thêm ở review M2 (2026-12-22):** `infrastructure/signals/on_change.rs` (`OnChange`: chỉ gửi khi giá trị đổi), dùng chung cho `system` và `brightness`.
 
 ### Task 17: Tab Plugin — import, gỡ, export
 

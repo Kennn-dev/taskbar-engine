@@ -1,7 +1,9 @@
 // Giữ các InstanceRuntime khớp với ResolvedScene; phát tín hiệu cho đúng instance.
-import type { OverlayState, ResolvedInstance, ResolvedScene } from "../../shared/bindings";
-import { InstanceRuntime, type Later } from "./InstanceRuntime";
+import type { InstanceRegionsDto, OverlayState, ResolvedInstance, ResolvedScene } from "../../shared/bindings";
+import { HitRegionReporter } from "./HitRegions";
+import { defaultLater, InstanceRuntime, type Later } from "./InstanceRuntime";
 import type { ChannelFactory, HostBridge } from "./ports";
+import { realClock, SPEC_LIMITS, Watchdog, type Clock, type FailReason } from "./Watchdog";
 
 type CursorPayload = { x: number; y: number; [k: string]: unknown };
 
@@ -12,14 +14,40 @@ function same(a: unknown, b: unknown): boolean {
 export class RuntimeManager {
   private runtimes = new Map<string, InstanceRuntime>();
   private paused = false;
-  private lastSubs = "";
+  /** Tập đã báo cho host gần nhất. */
+  private subscribed: ReadonlySet<string> = new Set();
+  private readonly watchdog: Watchdog;
+  /** Plugin đã báo treo; bỏ qua báo trùng tới khi plugin được dựng lại. */
+  private readonly hungPlugins = new Set<string>();
+  /**
+   * Giá trị mới nhất của từng tín hiệu. `system`, `brightness` chỉ gửi khi đổi, nên
+   * instance sẵn sàng sau lần gửi đó phải được gửi bù. Chỉ nhớ tín hiệu đang đăng ký:
+   * không ai cần thì provider dừng, giá trị cũ không còn đáng tin, và provider chạy lại
+   * luôn gửi giá trị đầu.
+   */
+  private readonly latest = new Map<string, unknown>();
+  private readonly hits: HitRegionReporter;
+  /** Instance được host chọn nhận chuột (event `capture-target`). */
+  private captureTarget: string | null = null;
 
   constructor(
     private readonly container: HTMLElement,
     private readonly bridge: HostBridge,
     private readonly createChannel: ChannelFactory,
-    private readonly later?: Later,
-  ) {}
+    private readonly later: Later = defaultLater,
+    clock: Clock = realClock,
+  ) {
+    this.watchdog = new Watchdog({
+      clock,
+      ...SPEC_LIMITS,
+      onFail: (rt, reason) => this.onWatchdogFail(rt.id, reason),
+    });
+    this.hits = new HitRegionReporter(
+      () => this.hitRegions(),
+      (regions) => bridge.reportHitRegions(regions),
+      later,
+    );
+  }
 
   /** Đồng bộ theo `id`: thêm, gỡ, cập nhật tại chỗ (không nạp lại iframe nếu không cần). */
   apply(scene: ResolvedScene, state: OverlayState): void {
@@ -69,12 +97,17 @@ export class RuntimeManager {
     }
     // Thứ tự lớp bằng z-index: di chuyển iframe trong DOM sẽ làm nó nạp lại.
     rt.setZIndex(index + 1);
+    rt.setCaptured(rt.id === this.captureTarget);
   }
 
   private create(inst: ResolvedInstance, state: OverlayState): InstanceRuntime {
-    const rt = new InstanceRuntime(inst, state, this.bridge, this.createChannel, this.later);
+    const rt = new InstanceRuntime(inst, state, this.bridge, this.createChannel, this.later, () =>
+      this.hits.touch(),
+    );
     rt.mount(this.container);
     this.runtimes.set(inst.id, rt);
+    this.hungPlugins.delete(inst.pluginId);
+    this.watchdog.track(rt);
     if (this.paused) rt.pause();
     return rt;
   }
@@ -88,15 +121,77 @@ export class RuntimeManager {
   }
 
   private drop(rt: InstanceRuntime): void {
+    this.watchdog.untrack(rt);
     if (rt.state !== "destroyed") rt.destroy();
+  }
+
+  /** Plugin trả lời ping. */
+  pong(rt: InstanceRuntime): void {
+    this.watchdog.pong(rt);
+  }
+
+  /** Plugin báo một lỗi chưa bắt. */
+  pluginError(rt: InstanceRuntime): void {
+    this.watchdog.error(rt);
+  }
+
+  private onWatchdogFail(id: string, reason: FailReason): void {
+    const rt = this.runtimes.get(id);
+    if (!rt?.alive) return;
+    if (reason === "errors") {
+      rt.fail("errors");
+    } else {
+      // Treo là cấp plugin (ADR 0007): mọi instance chung renderer, không biết ai là
+      // thủ phạm. Báo một lần; Rust giết renderer và đánh dấu cả nhóm.
+      const plugin = rt.instance.pluginId;
+      if (this.hungPlugins.has(plugin)) return;
+      this.hungPlugins.add(plugin);
+      const group = [...this.runtimes.values()].filter(
+        (r) => r.instance.pluginId === plugin && r.alive,
+      );
+      for (const r of group) {
+        this.watchdog.untrack(r);
+        r.fail("hung", false, true);
+      }
+      // Host tìm renderer theo frame: giữ iframe (đã ẩn) tới khi giết xong.
+      const release = () => group.forEach((r) => r.releaseFrame());
+      this.bridge.pluginHung(plugin).then(release, release);
+    }
+    this.hits.touch();
+    this.publishSubscriptions();
   }
 
   setPaused(paused: boolean): void {
     this.paused = paused;
     for (const rt of this.runtimes.values()) {
       if (paused && (rt.state === "ready" || (rt.state === "loading" && !rt.pausePending))) rt.pause();
-      if (!paused && (rt.state === "paused" || rt.pausePending)) rt.resume();
+      if (!paused && (rt.state === "paused" || rt.pausePending)) {
+        rt.resume();
+        this.watchdog.touch(rt);
+        this.replay(rt);
+      }
     }
+    // Cũng là bước cuối của `apply`: hình học, thứ tự lớp, tương tác có thể đã đổi.
+    this.hits.touch();
+  }
+
+  /** Plugin báo vùng nhận click (dữ liệu chưa kiểm). */
+  setHitRegions(rt: InstanceRuntime, data: unknown): void {
+    rt.setHitRegions(data);
+    this.hits.touch();
+  }
+
+  /** Host chọn instance nhận chuột; `null` là không ai. */
+  setCaptureTarget(id: string | null): void {
+    this.captureTarget = id;
+    for (const rt of this.runtimes.values()) rt.setCaptured(rt.id === id);
+  }
+
+  private hitRegions(): InstanceRegionsDto[] {
+    return [...this.runtimes.values()]
+      .sort((a, b) => a.zIndex - b.zIndex)
+      .map((rt) => rt.hitRegions())
+      .filter((r) => r !== null);
   }
 
   get(id: string): InstanceRuntime | undefined {
@@ -111,24 +206,43 @@ export class RuntimeManager {
     return undefined;
   }
 
+  /** Plugin báo `ready`: chuyển trạng thái rồi gửi bù giá trị tín hiệu mới nhất. */
+  ready(rt: InstanceRuntime): void {
+    rt.onReady();
+    this.replay(rt);
+    this.hits.touch();
+  }
+
   /** Gửi tín hiệu cho instance đã khai báo nó. `cursor` (toạ độ overlay) được dịch về toạ độ instance. */
   broadcastSignal(name: string, payload: unknown): void {
+    if (this.subscribed.has(name)) this.latest.set(name, payload);
     for (const rt of this.runtimes.values()) {
-      if (!rt.instance.signals.includes(name)) continue;
-      if (name === "cursor" && isCursor(payload)) {
-        const g = rt.geometry;
-        const x = payload.x - g.left;
-        const y = payload.y - g.top;
-        const inside = x >= 0 && y >= 0 && x < g.width && y < g.height;
-        rt.deliver(name, { ...payload, x, y, inside });
-      } else {
-        rt.deliver(name, payload);
-      }
+      if (rt.instance.signals.includes(name)) this.deliverTo(rt, name, payload);
     }
   }
 
-  /** Hợp các tín hiệu mà instance đang chạy cần, sắp xếp. */
+  private deliverTo(rt: InstanceRuntime, name: string, payload: unknown): void {
+    if (name === "cursor" && isCursor(payload)) {
+      const g = rt.geometry;
+      const x = payload.x - g.left;
+      const y = payload.y - g.top;
+      const inside = x >= 0 && y >= 0 && x < g.width && y < g.height;
+      rt.deliver(name, { ...payload, x, y, inside });
+    } else {
+      rt.deliver(name, payload);
+    }
+  }
+
+  private replay(rt: InstanceRuntime): void {
+    if (rt.state !== "ready") return;
+    for (const name of rt.instance.signals) {
+      if (this.latest.has(name)) this.deliverTo(rt, name, this.latest.get(name));
+    }
+  }
+
+  /** Hợp các tín hiệu mà instance đang chạy cần, sắp xếp. Overlay đang dừng thì không cần gì. */
   subscriptions(): string[] {
+    if (this.paused) return [];
     const all = new Set<string>();
     for (const rt of this.runtimes.values()) {
       if (rt.state === "failed" || rt.state === "destroyed") continue;
@@ -139,11 +253,12 @@ export class RuntimeManager {
 
   private publishSubscriptions(): void {
     const subs = this.subscriptions();
-    const key = subs.join(",");
-    if (key !== this.lastSubs) {
-      this.lastSubs = key;
-      this.bridge.reportSubscriptions(subs);
+    if (same(subs, [...this.subscribed])) return;
+    this.subscribed = new Set(subs);
+    for (const name of [...this.latest.keys()]) {
+      if (!this.subscribed.has(name)) this.latest.delete(name);
     }
+    this.bridge.reportSubscriptions(subs);
   }
 }
 
