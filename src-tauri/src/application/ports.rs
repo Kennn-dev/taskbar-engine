@@ -219,6 +219,8 @@ pub trait KvStore: Send + Sync {
     fn load(&self, instance: &InstanceId) -> Result<Map<String, Value>, StorageError>;
     /// Ghi nguyên tử cả bộ (`.tmp` rồi đổi tên).
     fn save(&self, instance: &InstanceId, data: &Map<String, Value>) -> Result<(), StorageError>;
+    /// Xóa cả bộ của instance (đã bị gỡ). Không có thì bỏ qua.
+    fn discard(&self, instance: &InstanceId);
 }
 
 /// Hỏi instance có còn trong dữ liệu cảnh không (`SceneService` cài đặt).

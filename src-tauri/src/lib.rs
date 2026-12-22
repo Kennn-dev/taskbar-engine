@@ -62,13 +62,11 @@ pub fn run() {
 
     app.plugin(tauri_plugin_dialog::init())
         .on_page_load(|webview, payload| {
-            // Trang overlay nạp lại: vùng nhận click của trang cũ không còn đúng. Trang mới
-            // tự báo lại; nếu nó hỏng thì ít nhất click vẫn xuống taskbar.
             if webview.label() == "overlay"
                 && payload.event() == tauri::webview::PageLoadEvent::Started
             {
                 if let Some(s) = webview.try_state::<presentation::app_state::AppState>() {
-                    s.hit_regions.replace(Vec::new());
+                    s.overlay_page_started();
                 }
             }
         })

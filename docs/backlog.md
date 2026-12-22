@@ -37,3 +37,6 @@ AI chỉ ghi vào đây, **không tự làm**. Nhat chọn mục nào để đư
 - (2026-12-22, Task 11, review) `plugin_hung` chờ WebView2 tới 3 s trên một worker async; nếu nhiều plugin treo cùng lúc có thể chiếm worker. Bọc bằng `spawn_blocking`. Khi main thread bận quá 3 s thì instance vẫn `failed` nhưng renderer không bị giết (mới chỉ ghi log).
 - (2026-12-22, Task 14) Chuột phải vào decor có thể hiện menu mặc định của WebView2 (Reload, Back…) nếu plugin không `preventDefault`. Cân nhắc tắt bằng `AreDefaultContextMenusEnabled = false` cho cửa sổ overlay (plugin vẫn nhận `contextmenu`). Xem QA 14.6.
 - (2026-12-22, Task 14, review) Renderer của trang overlay chết thì không ai báo vùng nhận click nữa (và overlay trắng). Bắt `ProcessFailed` của WebView2: xóa vùng, nạp lại trang.
+- (2026-12-22, review M2) `brightness`: kết nối WMI hỏng giữa chừng (dịch vụ WMI khởi động lại) thì không nối lại, giá trị đứng yên tới khi đăng ký lại tín hiệu.
+- (2026-12-22, review M2) Storage: JSON lồng khoảng 126 tầng ghi được nhưng đọc lại thì `serde_json` từ chối (giới hạn đệ quy 128), file bị coi là hỏng và chuyển thành `.bak`. Nên chặn độ sâu lúc `set`.
+- (2026-12-22, review M2) Ghi file nguyên tử chưa `sync_all` trước khi đổi tên: mất điện đúng lúc đó có thể để lại file rỗng.

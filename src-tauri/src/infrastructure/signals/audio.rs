@@ -159,7 +159,7 @@ pub use provider::AudioProvider;
 
 #[cfg(windows)]
 mod provider {
-    use std::collections::VecDeque;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::mpsc::{self, RecvTimeoutError, Sender};
     use std::sync::{Arc, Mutex, PoisonError};
     use std::thread::{self, JoinHandle};
@@ -167,16 +167,18 @@ mod provider {
 
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
+    use super::super::audio_loop::{ReopenPolicy, SampleBuffer};
     use super::*;
     use crate::application::ports::SignalProvider;
     use crate::application::signal_registry::SignalEmitter;
 
-    type Ring = Arc<Mutex<VecDeque<f32>>>;
+    type Ring = Arc<Mutex<SampleBuffer>>;
 
     struct Open {
         _stream: cpal::Stream,
-        id: Option<cpal::DeviceId>,
         rate: u32,
+        /// Stream đã báo lỗi và dừng (thread thu của cpal kết thúc sau lỗi).
+        failed: Arc<AtomicBool>,
     }
 
     /// Mở stream loopback trên thiết bị output mặc định. Không có thiết bị hoặc định dạng
@@ -191,7 +193,20 @@ mod provider {
         let channels = usize::from(supported.channels());
         let rate = supported.sample_rate();
         let config = supported.config();
-        let err = |e: cpal::Error| tracing::warn!(error = %e, "stream âm thanh lỗi");
+        let failed = Arc::new(AtomicBool::new(false));
+        let flag = failed.clone();
+        let err = move |e: cpal::Error| match e.kind() {
+            // Chỉ trục trặc thoáng qua, stream vẫn chạy.
+            cpal::ErrorKind::Xrun
+            | cpal::ErrorKind::RealtimeDenied
+            | cpal::ErrorKind::DeviceChanged => {
+                tracing::debug!(error = %e, "stream âm thanh trục trặc nhẹ");
+            }
+            _ => {
+                tracing::warn!(error = %e, "stream âm thanh lỗi, sẽ mở lại");
+                flag.store(true, Ordering::Relaxed);
+            }
+        };
         let stream = match supported.sample_format() {
             cpal::SampleFormat::F32 => {
                 let ring = ring.clone();
@@ -231,18 +246,17 @@ mod provider {
         }
         Some(Open {
             _stream: stream,
-            id: device.id().ok(),
             rate,
+            failed,
         })
     }
 
     fn push(ring: &Ring, data: &[f32], channels: usize) {
         let mut mono = Vec::with_capacity(data.len() / channels.max(1));
         mixdown(data, channels, &mut mono);
-        let mut r = ring.lock().unwrap_or_else(PoisonError::into_inner);
-        r.extend(mono);
-        let extra = r.len().saturating_sub(FFT_SIZE * 4);
-        r.drain(..extra);
+        ring.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(Instant::now(), &mono);
     }
 
     fn default_output_id() -> Option<cpal::DeviceId> {
@@ -250,7 +264,8 @@ mod provider {
     }
 
     /// Thread riêng giữ `cpal::Stream` (không `Send`), đọc khung mỗi 16 ms, kiểm thiết bị
-    /// mặc định mỗi 2 s và mở lại stream khi đổi (rút tai nghe, đổi loa).
+    /// mặc định mỗi 2 s và mở lại stream khi đổi (rút tai nghe, đổi loa) hoặc khi stream
+    /// chết. Quyết định nằm ở `audio_loop`.
     #[derive(Default)]
     pub struct AudioProvider {
         stop: Option<Sender<()>>,
@@ -268,32 +283,32 @@ mod provider {
             let spawned = thread::Builder::new()
                 .name("signal-audio".into())
                 .spawn(move || {
-                    let ring: Ring = Arc::new(Mutex::new(VecDeque::new()));
-                    let mut current = open(&ring);
-                    let mut checked = Instant::now();
+                    let ring: Ring = Arc::default();
+                    let mut current: Option<Open> = None;
+                    let mut policy = ReopenPolicy::new(Instant::now());
                     let mut prev_silent = false;
                     let mut frame = Vec::with_capacity(FFT_SIZE);
                     while let Err(RecvTimeoutError::Timeout) =
                         rx.recv_timeout(Duration::from_millis(16))
                     {
-                        if checked.elapsed() >= Duration::from_secs(2) {
-                            checked = Instant::now();
-                            let now = default_output_id();
-                            if current.as_ref().map(|o| o.id.clone()) != Some(now) {
-                                tracing::info!("thiết bị âm thanh đổi, mở lại loopback");
+                        let now = Instant::now();
+                        if policy.check_due(now) {
+                            let device = default_output_id();
+                            let failed = current
+                                .as_ref()
+                                .is_some_and(|o| o.failed.load(Ordering::Relaxed));
+                            if policy.should_reopen(now, device.as_ref(), failed) {
                                 drop(current.take());
                                 ring.lock().unwrap_or_else(PoisonError::into_inner).clear();
                                 current = open(&ring);
+                                tracing::info!(open = current.is_some(), "mở loopback âm thanh");
+                                policy.attempted(now, device, current.is_some());
                             }
                         }
                         let rate = current.as_ref().map_or(48_000, |o| o.rate);
-                        frame.clear();
-                        frame.extend(
-                            ring.lock()
-                                .unwrap_or_else(PoisonError::into_inner)
-                                .iter()
-                                .copied(),
-                        );
+                        ring.lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .copy_fresh(now, &mut frame);
                         let p = compute_frame(&frame, rate);
                         let silent = p.is_silent();
                         if should_emit(prev_silent, silent) && emit.send(&p) {

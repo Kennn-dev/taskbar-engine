@@ -47,6 +47,32 @@ pub fn payload(prev: Option<Sample>, cur: Sample, size: (f64, f64)) -> CursorPay
     }
 }
 
+/// Chỉ gửi khi chuột đổi chỗ, và một lần nữa khi vừa dừng (để vận tốc về 0).
+#[derive(Debug, Default)]
+pub struct Motion {
+    prev: Option<Sample>,
+    moving: bool,
+}
+
+impl Motion {
+    /// `send` trả `false` (bị throttle) thì giữ mốc cũ, lần sau gửi bù.
+    pub fn step(
+        &mut self,
+        cur: Sample,
+        size: (f64, f64),
+        send: impl FnOnce(&CursorPayload) -> bool,
+    ) {
+        let changed = self.prev.is_none_or(|p| p.x != cur.x || p.y != cur.y);
+        if changed || self.moving {
+            if !send(&payload(self.prev, cur, size)) {
+                return;
+            }
+            self.moving = changed;
+        }
+        self.prev = Some(cur);
+    }
+}
+
 /// Mô tả tín hiệu `cursor` (dùng chung cho provider thật và bản không hỗ trợ).
 pub fn descriptor() -> crate::domain::signal::descriptor::SignalDescriptor {
     crate::domain::signal::descriptor::SignalDescriptor {
@@ -91,8 +117,7 @@ impl crate::application::ports::SignalProvider for CursorProvider {
     fn start(&mut self, emit: crate::application::signal_registry::SignalEmitter) {
         let overlay = self.overlay.clone();
         let clock = self.clock.clone();
-        let mut prev: Option<Sample> = None;
-        let mut moving = false;
+        let mut motion = Motion::default();
         self.ticker
             .start("cursor", std::time::Duration::from_millis(16), move || {
                 let (Some(g), Some(pt)) = (
@@ -107,16 +132,7 @@ impl crate::application::ports::SignalProvider for CursorProvider {
                     y,
                     t_ms: clock.now_ms(),
                 };
-                let changed = prev.is_none_or(|p| p.x != x || p.y != y);
-                if changed || moving {
-                    let p = payload(prev, cur, (g.css.width, g.css.height));
-                    if emit.send(&p) {
-                        moving = changed;
-                        prev = Some(cur);
-                    }
-                } else {
-                    prev = Some(cur);
-                }
+                motion.step(cur, (g.css.width, g.css.height), |p| emit.send(p));
             });
     }
 
@@ -145,6 +161,34 @@ mod tests {
     fn signal_velocity_zero_dt_safe() {
         assert_eq!(velocity(s(0.0, 0.0, 1000), s(10.0, 5.0, 1000)), (0.0, 0.0));
         assert_eq!(velocity(s(0.0, 0.0, 1000), s(10.0, 5.0, 900)), (0.0, 0.0));
+    }
+
+    #[test]
+    fn signal_cursor_sends_while_moving_then_once_at_rest() {
+        let mut m = Motion::default();
+        let mut sent = Vec::new();
+        for (x, t) in [
+            (0.0, 0),
+            (0.0, 16),
+            (0.0, 32),
+            (8.0, 48),
+            (8.0, 64),
+            (8.0, 80),
+        ] {
+            m.step(s(x, 0.0, t), (100.0, 50.0), |p| {
+                sent.push((t, p.vx));
+                true
+            });
+        }
+        assert_eq!(sent, vec![(0, 0.0), (16, 0.0), (48, 500.0), (64, 0.0)]);
+        // Bị throttle: mốc cũ được giữ nên lần sau vẫn gửi đủ quãng đường.
+        m.step(s(16.0, 0.0, 96), (100.0, 50.0), |_| false);
+        let mut vx = 0.0;
+        m.step(s(24.0, 0.0, 112), (100.0, 50.0), |p| {
+            vx = p.vx;
+            true
+        });
+        assert_eq!(vx, 500.0);
     }
 
     #[test]

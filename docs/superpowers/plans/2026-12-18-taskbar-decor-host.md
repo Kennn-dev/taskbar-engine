@@ -538,7 +538,7 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 - Test: mod tests
 
 **Interfaces:**
-- Produces: `InstanceStorage::{get(id, key) -> Result<Option<Value>, AppError>, set(id, key, value) -> Result<(), AppError>, remove(id, key) -> Result<(), AppError>}`, kiểm quota 1 048 576 byte (JSON gọn của cả bộ sau khi sửa), dùng port `KvStore` và `InstanceLookup` (id không còn trong cảnh → `InstanceNotFound`, không tạo lại thư mục). Adapter `JsonKvStore` lưu ở `instances/<id>/storage/kv.json` (`{ schema_version: 1, data }`, cùng thư mục với ảnh nên gỡ instance là xóa luôn), ghi nguyên tử, file hỏng → `.bak`. Lệnh `storage_get` trả `StorageGetResult { found, value }`; `TauriHostBridge` gửi lệnh storage nối tiếp theo từng instance.
+- Produces: `InstanceStorage::{get(id, key) -> Result<Option<Value>, AppError>, set(id, key, value) -> Result<(), AppError>, remove(id, key) -> Result<(), AppError>}`, kiểm quota 1 048 576 byte (JSON gọn của cả bộ sau khi sửa), dùng port `KvStore` và `InstanceLookup` (id không còn trong cảnh → `InstanceNotFound`, không tạo lại thư mục). Adapter `JsonKvStore` lưu ở `instances/<id>/storage/kv.json` (`{ schema_version: 1, data }`, cùng thư mục với ảnh nên gỡ instance là xóa luôn), ghi nguyên tử, file hỏng → `.bak`. Lệnh `storage_get` trả `StorageGetResult { found, value }`; `TauriHostBridge` gửi lệnh storage nối tiếp theo từng instance. **Thêm ở review M2 (2026-12-22):** `KvStore::discard(id)`; `InstanceStorage` kiểm lại instance sau khi lưu, đã bị gỡ giữa chừng thì xóa file vừa ghi.
 
 - [x] **Step 1:** Viết các test sau:
   - `roundtrip`
@@ -560,7 +560,7 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `trait SignalProvider: Send { fn descriptor(&self) -> SignalDescriptor; fn start(&mut self, emit: SignalEmitter); fn stop(&mut self); }` (khai báo trong `application/ports.rs`)
   - `SignalEmitter`: tự throttle theo `max_rate_hz` (bỏ lần gửi sớm hơn `1000/max_rate_hz` ms), rồi gọi port `SignalSink` (`TauriEventPublisher` emit `signal` `{ name, payload }`). Không qua `DomainEvent` vì payload là JSON (không `Eq`).
   - Port `OverlayGeometrySource` (`OverlayCoordinator::geometry()`): provider cursor đổi toạ độ màn hình sang toạ độ overlay.
-  - `SignalRegistry::{register, descriptors, known, apply(&SubscriptionSet)}`. Chỉ provider đang có người nghe mới được start.
+  - `SignalRegistry::{register, descriptors, known, apply(&SubscriptionSet)}`. Chỉ provider đang có người nghe mới được start. **Thêm ở review M2 (2026-12-22):** `SignalRegistry::spawn(self) -> SubscriptionQueue`: thread `signal-registry` áp dụng từng tập theo đúng thứ tự, vì `stop()` của provider chờ thread kết thúc nên không được chạy trên main thread. `report_subscriptions` chỉ gửi vào hàng đợi. Overlay nạp lại trang (`PageLoadEvent::Started`) thì host xóa đăng ký và vùng nhận click cũ. Overlay đang dừng thì `RuntimeManager.subscriptions()` trả `[]`, nên provider dừng theo. `SystemClock` là đồng hồ đơn điệu.
   - `cursor::velocity(prev, cur) -> (f64, f64)`, `cursor::to_css(pt, overlay_rect, dpr)`, `time::payload(&DateTime<Tz>)` (`weekday` 0 = Chủ nhật như JS `getDay()`, `timezone` dạng `+07:00`, `iso` RFC 3339 tới giây), `system::payload(light, colorization, on_battery)`, `system::read()` (Windows)
 
 - [x] **Step 1:** Viết các test sau:
@@ -640,6 +640,8 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 
 **Lệch plan (2026-12-22, làm trên cloud):** `cpal` 0.18 chỉ khai báo cho `cfg(windows)`; `realfft` 3 dùng chung. Thêm test `audio_mixdown_averages_channels`; tên test có tiền tố `audio_` để `cargo test audio` chọn đúng. Stream do một thread riêng giữ (stream cpal không `Send`); thread kiểm id thiết bị mặc định mỗi 2 s và mở lại khi đổi. Ngoài Windows tín hiệu vẫn được đăng ký nhưng không gửi gì.
 
+**Sửa ở review M2 (2026-12-22):** thêm `infrastructure/signals/audio_loop.rs` (thuần, có test): `SampleBuffer` (100 ms không có mẫu mới thì coi là im lặng, vì WASAPI loopback không giao gói nào khi không ai phát) và `ReopenPolicy` (mở lại khi đổi thiết bị hoặc stream báo lỗi; mở không được thì thử lại thưa dần 2 → 30 giây).
+
 ### Task 16: Provider độ sáng (→ M2)
 
 **Files:**
@@ -655,6 +657,8 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 - [x] **Step 4:** Commit `feat: brightness signal provider`. **Dừng ở đây để Nhat QA M2.**
 
 **Lệch plan (2026-12-22, làm trên cloud):** crate `wmi` 0.18 (chỉ `cfg(windows)`, cùng `windows` 0.62 với app). Không dùng `WmiMonitorBrightnessEvent`: iterator sự kiện của `wmi` chặn tới sự kiện kế nên `stop` không dừng được ngay; thay bằng đọc `WmiMonitorBrightness` mỗi giây trên thread riêng, chỉ gửi khi đổi. Tên test có tiền tố `brightness_`. Catalog đổi sang `signals::builtin_known()` (không phải `registry.known()`: catalog dựng trước registry, vì cursor cần overlay mà overlay cần catalog); test `builtin_known_matches_registry` giữ hai bên khớp nhau. Hết lệch plan của Task 13 về `v1_defaults`.
+
+**Thêm ở review M2 (2026-12-22):** `infrastructure/signals/on_change.rs` (`OnChange`: chỉ gửi khi giá trị đổi), dùng chung cho `system` và `brightness`.
 
 ### Task 17: Tab Plugin — import, gỡ, export
 

@@ -125,6 +125,8 @@ pub fn build(a: Adapters) -> AppState {
             clock: a.clock,
         },
     );
+    let signals = Arc::new(signals);
+    let subscriptions = signals.clone().spawn();
     publisher.connect(Arc::new(Feed {
         catalog: Arc::downgrade(&catalog),
         scenes: Arc::downgrade(&scenes),
@@ -139,7 +141,8 @@ pub fn build(a: Adapters) -> AppState {
         overlay,
         overlay_queue,
         fonts: os.fonts,
-        signals: Arc::new(signals),
+        signals,
+        subscriptions,
         hit_regions,
     }
 }
@@ -477,7 +480,9 @@ mod tests {
         };
         std::thread::sleep(std::time::Duration::from_millis(150));
         assert!(signals(&sink).is_empty(), "chưa ai nghe thì không gửi");
-        state.signals.apply(&SubscriptionSet::from_names(["time"]));
+        state
+            .subscriptions
+            .replace(SubscriptionSet::from_names(["time"]));
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
         while signals(&sink).is_empty() && std::time::Instant::now() < deadline {
             std::thread::sleep(std::time::Duration::from_millis(10));
@@ -485,7 +490,12 @@ mod tests {
         let got = signals(&sink);
         assert_eq!(got[0]["name"], "time");
         assert!(got[0]["payload"]["iso"].is_string());
-        state.signals.stop_all();
+        // Trang overlay nạp lại: tín hiệu cũ dừng, không chạy mãi khi không ai nghe.
+        state.overlay_page_started();
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let n = signals(&sink).len();
+        std::thread::sleep(std::time::Duration::from_millis(1200));
+        assert_eq!(signals(&sink).len(), n);
     }
 
     #[test]
@@ -525,6 +535,14 @@ mod tests {
         let events = sink.0.lock().unwrap();
         let (_, p) = events.iter().find(|(n, _)| n == "capture-target").unwrap();
         assert_eq!(*p, serde_json::json!({ "instanceId": id }));
+        drop(events);
+        // Trang overlay nạp lại: vùng của trang cũ không được chặn click nữa.
+        state.overlay_page_started();
+        let back = || surface.0.lock().unwrap().last() == Some(&"through true".to_owned());
+        while !back() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(back());
     }
 
     #[test]

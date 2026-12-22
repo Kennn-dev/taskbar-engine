@@ -66,7 +66,9 @@ pub fn storage_remove(
 /// có người nghe. Lệnh đồng bộ (không `async`) để hai lần báo liên tiếp giữ đúng thứ tự.
 #[tauri::command]
 pub fn report_subscriptions(state: State<'_, AppState>, names: Vec<String>) {
-    state.signals.apply(&SubscriptionSet::from_names(names));
+    state
+        .subscriptions
+        .replace(SubscriptionSet::from_names(names));
 }
 
 /// Toàn bộ vùng nhận click hiện có (thứ tự lớp, cuối là trên cùng). Đồng bộ để giữ thứ

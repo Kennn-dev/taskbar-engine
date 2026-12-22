@@ -237,8 +237,9 @@ export class RuntimeManager {
     }
   }
 
-  /** Hợp các tín hiệu mà instance đang chạy cần, sắp xếp. */
+  /** Hợp các tín hiệu mà instance đang chạy cần, sắp xếp. Overlay đang dừng thì không cần gì. */
   subscriptions(): string[] {
+    if (this.paused) return [];
     const all = new Set<string>();
     for (const rt of this.runtimes.values()) {
       if (rt.state === "failed" || rt.state === "destroyed") continue;

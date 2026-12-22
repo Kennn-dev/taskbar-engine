@@ -96,6 +96,17 @@ impl KvStore for JsonKvStore {
         fs::write(&tmp, bytes).map_err(storage)?;
         fs::rename(&tmp, &path).map_err(storage)
     }
+
+    fn discard(&self, instance: &InstanceId) {
+        let dir = self.root.join(instance.to_string());
+        if let Err(e) = fs::remove_dir_all(dir.join("storage")) {
+            if e.kind() != io::ErrorKind::NotFound {
+                tracing::warn!(%instance, error = %e, "không xóa được storage của instance đã gỡ");
+            }
+        }
+        // Chỉ xóa được khi rỗng: không đụng file khác của instance.
+        let _ = fs::remove_dir(dir);
+    }
 }
 
 #[cfg(test)]
@@ -107,6 +118,21 @@ mod tests {
 
     fn iid(n: u8) -> InstanceId {
         InstanceId::parse(&format!("00000000-0000-4000-8000-0000000000{n:02}")).unwrap()
+    }
+
+    #[test]
+    fn kv_discard_removes_storage_but_not_other_files() {
+        let tmp = TempDir::new("kv-discard");
+        let kv = JsonKvStore::new(tmp.path().to_path_buf());
+        kv.discard(&iid(1)); // chưa có gì: bỏ qua
+        kv.save(&iid(1), &Map::new()).unwrap();
+        kv.discard(&iid(1));
+        assert!(!tmp.path().join(iid(1).to_string()).exists());
+        kv.save(&iid(2), &Map::new()).unwrap();
+        let other = tmp.path().join(iid(2).to_string()).join("x.png");
+        fs::write(&other, b"x").unwrap();
+        kv.discard(&iid(2));
+        assert!(other.exists() && !kv.file(&iid(2)).exists());
     }
 
     fn map(v: Value) -> Map<String, Value> {

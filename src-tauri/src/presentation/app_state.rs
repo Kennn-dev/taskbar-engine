@@ -10,7 +10,8 @@ use crate::application::overlay_state::OverlayState;
 use crate::application::ports::FontCatalog;
 use crate::application::scene_resolver::ResolvedScene;
 use crate::application::scene_service::SceneService;
-use crate::application::signal_registry::SignalRegistry;
+use crate::application::signal_registry::{SignalRegistry, SubscriptionQueue};
+use crate::domain::signal::subscription::SubscriptionSet;
 use crate::infrastructure::plugin_protocol::PluginProtocol;
 
 pub struct AppState {
@@ -26,8 +27,10 @@ pub struct AppState {
     /// Gửi tín hiệu làm mới overlay (chạy trên thread `overlay-coordinator`).
     pub overlay_queue: RefreshQueue,
     pub fonts: Arc<dyn FontCatalog>,
-    /// Tín hiệu cho plugin; overlay báo tập đang cần qua `report_subscriptions`.
+    /// Danh sách tín hiệu app biết. Bật/tắt luôn qua `subscriptions`.
     pub signals: Arc<SignalRegistry>,
+    /// Tập tín hiệu overlay đang cần (`report_subscriptions`), cho thread `signal-registry`.
+    pub subscriptions: SubscriptionQueue,
     /// Vùng nhận click mới từ overlay, cho thread `interaction-tracker`.
     pub hit_regions: HitRegionQueue,
 }
@@ -39,6 +42,13 @@ impl AppState {
 
     pub fn overlay_state(&self) -> OverlayState {
         self.overlay.state()
+    }
+
+    /// Trang overlay bắt đầu nạp (lại): bỏ mọi thứ trang cũ đã báo lên. Trang mới tự báo
+    /// lại; nếu nó hỏng thì click vẫn xuống taskbar và không provider nào chạy thừa.
+    pub fn overlay_page_started(&self) {
+        self.hit_regions.replace(Vec::new());
+        self.subscriptions.replace(SubscriptionSet::default());
     }
 }
 

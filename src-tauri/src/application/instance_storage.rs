@@ -51,6 +51,11 @@ impl InstanceStorage {
     /// Vượt quota thì trả `StorageQuotaExceeded` và giữ nguyên dữ liệu cũ.
     pub fn set(&self, id: &InstanceId, key: &str, value: Value) -> Result<(), AppError> {
         self.check(id)?;
+        self.set_locked(id, key, value)?;
+        self.discard_if_gone(id)
+    }
+
+    fn set_locked(&self, id: &InstanceId, key: &str, value: Value) -> Result<(), AppError> {
         let _g = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
         let mut data = self.store.load(id)?;
         data.insert(key.to_owned(), value);
@@ -69,12 +74,28 @@ impl InstanceStorage {
     /// Không có key thì không làm gì.
     pub fn remove(&self, id: &InstanceId, key: &str) -> Result<(), AppError> {
         self.check(id)?;
-        let _g = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut data = self.store.load(id)?;
-        if data.remove(key).is_some() {
+        {
+            let _g = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut data = self.store.load(id)?;
+            if data.remove(key).is_none() {
+                return Ok(());
+            }
             self.store.save(id, &data)?;
         }
-        Ok(())
+        self.discard_if_gone(id)
+    }
+
+    /// Instance có thể bị gỡ (cùng thư mục dữ liệu) giữa `check` và `save`, khi đó `save`
+    /// vừa dựng lại thư mục. Cảnh luôn được sửa trước khi xóa file, và id không dùng lại,
+    /// nên kiểm lần nữa **sau** khi ghi là đủ. Kiểm ngoài khóa: không khóa hai service lồng
+    /// nhau.
+    fn discard_if_gone(&self, id: &InstanceId) -> Result<(), AppError> {
+        let alive = self.check(id);
+        if alive.is_err() {
+            let _g = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
+            self.store.discard(id);
+        }
+        alive
     }
 
     /// Instance đã gỡ (hoặc id lạ) không được tạo lại thư mục dữ liệu.
@@ -101,6 +122,8 @@ mod tests {
     struct MemKv {
         data: Mutex<HashMap<InstanceId, Map<String, Value>>>,
         saves: Mutex<u32>,
+        /// Giả lập instance bị gỡ đúng lúc đang ghi.
+        remove_on_save: Option<Arc<Known>>,
     }
 
     impl KvStore for MemKv {
@@ -116,15 +139,22 @@ mod tests {
         fn save(&self, i: &InstanceId, d: &Map<String, Value>) -> Result<(), StorageError> {
             *self.saves.lock().unwrap() += 1;
             self.data.lock().unwrap().insert(*i, d.clone());
+            if let Some(known) = &self.remove_on_save {
+                known.0.lock().unwrap().remove(i);
+            }
             Ok(())
+        }
+        fn discard(&self, i: &InstanceId) {
+            self.data.lock().unwrap().remove(i);
         }
     }
 
-    struct Known(HashSet<InstanceId>);
+    #[derive(Default)]
+    struct Known(Mutex<HashSet<InstanceId>>);
 
     impl InstanceLookup for Known {
         fn exists(&self, id: &InstanceId) -> bool {
-            self.0.contains(id)
+            self.0.lock().unwrap().contains(id)
         }
     }
 
@@ -134,7 +164,7 @@ mod tests {
 
     fn fixture() -> (InstanceStorage, Arc<MemKv>) {
         let kv = Arc::new(MemKv::default());
-        let known = Known([iid(1), iid(2)].into_iter().collect());
+        let known = Known(Mutex::new([iid(1), iid(2)].into_iter().collect()));
         (InstanceStorage::new(kv.clone(), Arc::new(known)), kv)
     }
 
@@ -196,6 +226,27 @@ mod tests {
             assert_eq!(r.unwrap_err().code, AppErrorCode::InstanceNotFound);
         }
         assert_eq!(*kv.saves.lock().unwrap(), 0);
+    }
+
+    #[test]
+    fn storage_write_racing_with_removal_leaves_nothing() {
+        for remove_key in [false, true] {
+            let known = Arc::new(Known(Mutex::new([iid(1)].into_iter().collect())));
+            let kv = Arc::new(MemKv {
+                remove_on_save: Some(known.clone()),
+                ..MemKv::default()
+            });
+            let old = [("k".to_owned(), json!(1))].into_iter().collect();
+            kv.data.lock().unwrap().insert(iid(1), old);
+            let s = InstanceStorage::new(kv.clone(), known);
+            let r = if remove_key {
+                s.remove(&iid(1), "k")
+            } else {
+                s.set(&iid(1), "k", json!(2))
+            };
+            assert_eq!(r.unwrap_err().code, AppErrorCode::InstanceNotFound);
+            assert!(kv.data.lock().unwrap().is_empty());
+        }
     }
 
     #[test]

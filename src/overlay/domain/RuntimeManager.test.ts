@@ -298,6 +298,17 @@ describe("RuntimeManager latest signal", () => {
     expect(signals("a")).toEqual([{ name: "system", payload: { theme: "dark" } }]);
   });
 
+  it("paused_overlay_needs_no_signals", () => {
+    // Toàn màn hình, chạy pin: provider (âm thanh, chuột) phải dừng để đỡ tốn CPU.
+    const s = scene(instance("a", { signals: ["audio", "cursor"] }));
+    manager.apply(s, state());
+    manager.apply(s, state({ paused: true }));
+    expect(bridge.subs.at(-1)).toEqual([]);
+    manager.apply(s, state({ visible: false }));
+    manager.apply(s, state());
+    expect(bridge.subs).toEqual([["audio", "cursor"], [], ["audio", "cursor"]]);
+  });
+
   it("resumed_instance_gets_values_missed_while_paused", () => {
     manager.apply(scene(instance("a", { signals: ["system"] })), state());
     ready("a");

@@ -50,6 +50,7 @@ mod provider {
 
     use serde::Deserialize;
 
+    use super::super::on_change::OnChange;
     use super::*;
     use crate::application::ports::SignalProvider;
     use crate::application::signal_registry::SignalEmitter;
@@ -90,12 +91,9 @@ mod provider {
                     let con = wmi::WMIConnection::with_namespace_path("ROOT\\WMI")
                         .map_err(|e| tracing::info!(error = %e, "không mở được WMI, độ sáng không hỗ trợ"))
                         .ok();
-                    let mut last: Option<BrightnessPayload> = None;
+                    let mut last = OnChange::default();
                     loop {
-                        let p = payload_from(read(con.as_ref()));
-                        if last != Some(p) && emit.send(&p) {
-                            last = Some(p);
-                        }
+                        last.offer(payload_from(read(con.as_ref())), |p| emit.send(p));
                         match rx.recv_timeout(Duration::from_secs(1)) {
                             Err(RecvTimeoutError::Timeout) => {}
                             _ => break,

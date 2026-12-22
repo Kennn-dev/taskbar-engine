@@ -4,6 +4,7 @@
 //! Provider chỉ chạy khi có instance nghe: overlay báo tập tín hiệu đang cần qua
 //! `report_subscriptions`, registry `start`/`stop` provider cho khớp.
 
+use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::Serialize;
@@ -114,6 +115,8 @@ impl SignalRegistry {
     }
 
     /// Start provider đang có người nghe mà chưa chạy, stop provider không còn ai nghe.
+    /// `stop` chờ thread của provider kết thúc (WMI, mở thiết bị âm thanh có thể lâu), nên
+    /// **không gọi từ main thread**: gửi qua `SubscriptionQueue`.
     pub fn apply(&self, subs: &SubscriptionSet) {
         let _g = self
             .apply_lock
@@ -144,6 +147,36 @@ impl SignalRegistry {
     /// Dừng mọi provider (khi tắt app).
     pub fn stop_all(&self) {
         self.apply(&SubscriptionSet::default());
+    }
+
+    /// Chạy thread áp tập đăng ký. Thread dừng khi mọi đầu gửi bị drop.
+    pub fn spawn(self: Arc<Self>) -> SubscriptionQueue {
+        let (tx, rx) = mpsc::channel::<SubscriptionSet>();
+        let spawned = std::thread::Builder::new()
+            .name("signal-registry".into())
+            .spawn(move || {
+                // Không gộp: tập rỗng ở giữa (trang overlay nạp lại) phải thật sự dừng
+                // provider, để lần start sau gửi lại giá trị đầu.
+                while let Ok(subs) = rx.recv() {
+                    self.apply(&subs);
+                }
+            });
+        if let Err(e) = spawned {
+            tracing::error!(error = %e, "không tạo được thread signal-registry");
+        }
+        SubscriptionQueue(tx)
+    }
+}
+
+/// Đầu gửi tập tín hiệu đang cần. Gửi không bao giờ chặn; áp theo đúng thứ tự gửi.
+#[derive(Clone)]
+pub struct SubscriptionQueue(Sender<SubscriptionSet>);
+
+impl SubscriptionQueue {
+    pub fn replace(&self, subs: SubscriptionSet) {
+        if self.0.send(subs).is_err() {
+            tracing::warn!("thread signal-registry đã dừng");
+        }
     }
 }
 
@@ -260,6 +293,24 @@ mod tests {
         assert_eq!(take(&log), vec!["start time"]);
         r.stop_all();
         assert_eq!(take(&log), vec!["stop time"]);
+    }
+
+    #[test]
+    fn signal_queue_applies_every_set_in_order() {
+        let (r, log, sink) = registry(&["system"]);
+        let q = Arc::new(r).spawn();
+        q.replace(subs(&["system"]));
+        // Trang overlay nạp lại rồi báo cùng tập: provider phải gửi lại giá trị đầu.
+        q.replace(subs(&[]));
+        q.replace(subs(&["system"]));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while sink.0.lock().unwrap().len() < 2 && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        assert_eq!(
+            take(&log),
+            vec!["start system", "stop system", "start system"]
+        );
     }
 
     #[test]

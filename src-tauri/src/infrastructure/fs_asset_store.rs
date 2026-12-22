@@ -79,7 +79,11 @@ impl AssetStore for FsAssetStore {
     }
 
     fn remove_instance(&self, instance: &InstanceId) {
-        let _ = fs::remove_dir_all(self.root.join(instance.to_string()));
+        if let Err(e) = fs::remove_dir_all(self.root.join(instance.to_string())) {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                tracing::warn!(%instance, error = %e, "không xóa hết dữ liệu của instance");
+            }
+        }
     }
 }
 

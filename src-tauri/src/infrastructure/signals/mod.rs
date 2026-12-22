@@ -2,8 +2,10 @@
 //! `register_builtin` (xem `docs/adding-a-signal.md`).
 
 pub mod audio;
+pub mod audio_loop;
 pub mod brightness;
 pub mod cursor;
+pub mod on_change;
 pub mod system;
 pub mod ticker;
 pub mod time;

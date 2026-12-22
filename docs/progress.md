@@ -2,10 +2,26 @@
 
 ## Trạng thái hiện tại
 - **Mốc:** M2 ⏳ (M1 đã merge, PR #2) · **Task kế tiếp:** `/milestone M2`, rồi Task 17 (M3) · Code Task 10–16 xong hết; còn QA tay docs/qa/M2.md · **Nhánh:** `claude/project-thread-unkyka` (tách từ `m2` @29ee79f, có Task 14; cần gộp vào `m2`)
-- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 mới (click/kéo).
+- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 (click/kéo) và 15.5–15.6 (âm thanh) mới.
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
+
+### 2026-12-22 · /milestone M2 — review cả nhánh, sửa lỗi · ⏳ chờ review vòng 2 và QA tay
+- Review vòng 1: **FAIL** (1 cao, 6 trung bình, 5 thấp). Đã sửa 7 mục cao và trung bình:
+  - (cao) `audio` kẹt ở mức cuối khi trình phát đóng, và không sống lại khi stream chết mà thiết bị không đổi → `audio_loop.rs`;
+  - `report_subscriptions` chờ thread provider kết thúc ngay trên main thread → `SubscriptionQueue`;
+  - đo khoảng thời gian bằng giờ hệ thống → `SystemClock` đơn điệu;
+  - overlay nạp lại trang để sót đăng ký tín hiệu → `AppState::overlay_page_started()`;
+  - gỡ instance đúng lúc đang ghi storage làm thư mục sống lại → `KvStore::discard`;
+  - overlay đang dừng mà provider vẫn chạy → `subscriptions()` trả `[]`;
+  - vòng lặp provider không có test → `OnChange`, `cursor::Motion`.
+- Mục thấp: `adding-a-signal.md` đã sửa, log lặp khi không có thiết bị âm thanh đã hết, ba mục còn lại vào backlog.
+- Test của đợt sửa này viết cùng lúc với code, chưa thấy đỏ trước (lệch quy tắc TDD).
+- Chạy thật: `cursor`, `time`, `system`, `brightness` tới plugin trước và sau khi nạp lại overlay; CPU host khoảng 1% một nhân. `audio` mới kiểm được lúc im lặng (đồng hồ âm lượng Windows cũng bằng 0), **chưa kiểm lúc có nhạc**: QA 15.1–15.6.
+- LẶP LẠI: thêm dòng vào skill `task-workflow`, `signal-provider`, `architecture-guard`.
+- Khám sức khỏe: check-architecture sạch, không có code chết. Dependency có bản mới như đã ghi ở M1.
+- Cần Nhat: QA docs/qa/M2.md; đồng ý gộp vào `m2` và mở PR `m2` → `main`.
 
 ### 2026-12-22 · Task 14 — Click/kéo vào decor · ⏸ chờ QA tay
 - Đã làm: `domain/display/interaction_policy.rs` (`pick_target`, `HitRect`), `application/interaction_tracker.rs` (một thread, ngủ khi không có vùng, chỉ đổi style khi target đổi), port `PointerProbe`, `CaptureTargetPublisher`, lệnh `report_hit_regions`, event `capture-target`. Overlay: `HitRegions.ts` (lọc, cắt theo phần nhìn thấy, gộp 33 ms), chỉ iframe target có `pointer-events: auto`. 257 test Rust, 94 test TS.

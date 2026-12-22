@@ -44,13 +44,10 @@ impl crate::application::ports::SignalProvider for SystemProvider {
     }
 
     fn start(&mut self, emit: crate::application::signal_registry::SignalEmitter) {
-        let mut last: Option<SystemPayload> = None;
+        let mut last = super::on_change::OnChange::default();
         self.ticker
             .start("system", std::time::Duration::from_secs(2), move || {
-                let p = read();
-                if last.as_ref() != Some(&p) && emit.send(&p) {
-                    last = Some(p);
-                }
+                last.offer(read(), |p| emit.send(p));
             });
     }
 

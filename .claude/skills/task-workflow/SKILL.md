@@ -22,7 +22,7 @@ Mỗi session bắt đầu **không có trí nhớ**. Trạng thái nằm trong 
 | 0, 3, 4, 6, 7, 10, 11, 14 | **Cao** (Win32, bảo mật, giao thức, đồng thời) | Opus | **Bắt buộc `/review`** trước `/handoff` |
 | Còn lại | Thấp (domain, UI, provider có test thuần) | Sonnet | `/handoff` luôn |
 
-Task chạm `plugin-contract` hoặc thêm crate mới thì tính là **Cao**, dù số task không nằm trong bảng. Cũng **Cao**: task thêm capability/permission của Tauri, hoặc thêm command nhận đường dẫn file từ webview (review M1: Task 9 tự xếp thấp, lần thứ ba sau Task 5 và 8).
+Task chạm `plugin-contract` hoặc thêm crate mới thì tính là **Cao**, dù số task không nằm trong bảng (review M2: Task 12, 13, 15, 16 xếp thấp, bỏ qua `/review`, và lỗi của chúng chỉ lộ ra ở review cả nhánh). Cũng **Cao**: task thêm capability/permission của Tauri, hoặc thêm command nhận đường dẫn file từ webview (review M1: Task 9 tự xếp thấp, lần thứ ba sau Task 5 và 8).
 
 Kiểm thủ công phần nhập liệu phải gõ phím thật, kể cả bộ gõ tiếng Việt. Gán giá trị qua CDP chỉ ghi là "đo tự động", không ghi "Đạt" (review M1: cách này che mất lỗi mất chữ khi gõ).
 
