@@ -1,6 +1,6 @@
 // HostBridge thật, nói chuyện với Rust qua Tauri. Các lệnh chưa có ở mốc này
-// (subscriptions: Task 13, hit regions: Task 14, instance_failed: Task 11)
-// được thay bằng hành vi an toàn: chỉ ghi console.
+// (hit regions: Task 14, instance_failed: Task 11) được thay bằng hành vi an toàn:
+// chỉ ghi console.
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { commands, type OverlayState, type ResolvedScene } from "../../shared/bindings";
 import type { HostBridge } from "../domain/ports";
@@ -57,7 +57,12 @@ export class TauriHostBridge implements HostBridge {
   instanceFailed(instanceId: string, reason: string): void {
     console.warn(`[overlay] instance ${instanceId} lỗi: ${reason}`);
   }
-  reportSubscriptions(): void {}
+  reportSubscriptions(names: string[]): void {
+    // RuntimeManager chỉ báo khi tập đổi. Lệnh đồng bộ phía Rust nên giữ thứ tự.
+    commands.reportSubscriptions(names).catch((e: unknown) => {
+      console.error("[overlay] không báo được tín hiệu đang cần", e);
+    });
+  }
   reportHitRegions(): void {}
 
   initialScene(): Promise<ResolvedScene> {
@@ -69,6 +74,12 @@ export class TauriHostBridge implements HostBridge {
 
   onScene(cb: (s: ResolvedScene) => void): Promise<UnlistenFn> {
     return listen<ResolvedScene>("scene-changed", (e) => cb(e.payload));
+  }
+  /** Event `signal` từ registry Rust: `{ name, payload }`. */
+  onSignal(cb: (name: string, payload: unknown) => void): Promise<UnlistenFn> {
+    return listen<{ name: string; payload: unknown }>("signal", (e) => {
+      if (typeof e.payload?.name === "string") cb(e.payload.name, e.payload.payload);
+    });
   }
   onOverlayState(cb: (s: OverlayState) => void): Promise<UnlistenFn> {
     return listen<OverlayState>("overlay-state", (e) => cb(e.payload));

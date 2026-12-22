@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use thiserror::Error;
 
 use super::overlay_state::OverlayState;
+use super::signal_registry::SignalEmitter;
 use crate::domain::catalog::manifest::{ManifestError, RawManifest};
 use crate::domain::catalog::plugin::Plugin;
 use crate::domain::catalog::plugin::PluginSource;
@@ -19,6 +20,8 @@ use crate::domain::scene::asset_ref::AssetRef;
 use crate::domain::scene::global_settings::GlobalSettings;
 use crate::domain::scene::scene_book::SceneBook;
 use crate::domain::shared::ids::{AssetPath, InstanceId, PluginId};
+use crate::domain::signal::descriptor::SignalDescriptor;
+use crate::domain::signal::name::SignalName;
 
 /// Nội dung `instance.json` ở gốc gói (nếu có): preset cho instance đầu tiên.
 /// Task 17 mới đọc chi tiết; ở đây chỉ giữ nguyên JSON.
@@ -220,4 +223,23 @@ pub trait KvStore: Send + Sync {
 /// Hỏi instance có còn trong dữ liệu cảnh không (`SceneService` cài đặt).
 pub trait InstanceLookup: Send + Sync {
     fn exists(&self, id: &InstanceId) -> bool;
+}
+
+/// Nơi phát tín hiệu xuống overlay (event `signal` với `{ name, payload }`).
+pub trait SignalSink: Send + Sync {
+    fn signal(&self, name: &SignalName, payload: Value);
+}
+
+/// Một nguồn tín hiệu (chuột, giờ, hệ thống…). Registry chỉ `start` khi có instance nghe,
+/// và `stop` khi instance cuối cùng thôi nghe. `stop` phải dừng hẳn, không để thread mồ côi.
+pub trait SignalProvider: Send {
+    fn descriptor(&self) -> SignalDescriptor;
+    fn start(&mut self, emit: SignalEmitter);
+    fn stop(&mut self);
+}
+
+/// Vị trí overlay gần nhất (pixel vật lý + tỉ lệ), cho provider cần đổi toạ độ màn hình
+/// sang toạ độ overlay (chuột). `OverlayCoordinator` cài đặt.
+pub trait OverlayGeometrySource: Send + Sync {
+    fn geometry(&self) -> Option<OverlayGeometry>;
 }

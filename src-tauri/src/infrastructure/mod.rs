@@ -7,6 +7,7 @@ pub mod json_scene_repository;
 pub mod log_sink;
 pub mod migrations;
 pub mod plugin_protocol;
+pub mod signals;
 pub mod system_clock;
 pub mod tauri_event_publisher;
 #[cfg(windows)]

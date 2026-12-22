@@ -12,6 +12,7 @@ use crate::application::overlay_coordinator::{OverlayCoordinator, RefreshQueue};
 use crate::application::ports::{Clock, EventPublisher, FontCatalog, OverlaySurface, SystemProbe};
 use crate::application::scene_resolver::ResolvedScene;
 use crate::application::scene_service::{SceneDeps, SceneService};
+use crate::application::signal_registry::SignalRegistry;
 use crate::domain::catalog::capabilities::KnownCapabilities;
 use crate::domain::catalog::manifest::Manifest;
 use crate::domain::shared::ids::{InstanceId, PluginId};
@@ -20,6 +21,7 @@ use crate::infrastructure::fs_plugin_repository::FsPluginRepository;
 use crate::infrastructure::json_kv_store::JsonKvStore;
 use crate::infrastructure::json_scene_repository::JsonSceneRepository;
 use crate::infrastructure::plugin_protocol::{PluginProtocol, ProtocolLookup};
+use crate::infrastructure::signals::{register_builtin, BuiltinDeps};
 use crate::infrastructure::tauri_event_publisher::{EventSink, SceneFeed, TauriEventPublisher};
 use crate::infrastructure::zip_package_reader::{
     ZipPackageReader, ZipPackageWriter, MAX_PACKAGE_BYTES, MAX_PACKAGE_FILES,
@@ -83,7 +85,7 @@ pub fn build(a: Adapters) -> AppState {
             reader: a.reader,
             writer: Arc::new(ZipPackageWriter),
             events: events.clone(),
-            clock: a.clock,
+            clock: a.clock.clone(),
         },
     ));
     let scenes = Arc::new(SceneService::new(SceneDeps {
@@ -105,6 +107,16 @@ pub fn build(a: Adapters) -> AppState {
         scenes.clone(),
     ));
     let overlay_queue = overlay.clone().spawn();
+    // Catalog vẫn dùng `v1_defaults` tới khi đủ provider `audio`/`brightness` (Task 15–16):
+    // plugin khai báo chúng (plugin debug) không bị chặn cài trong lúc chờ.
+    let mut signals = SignalRegistry::new(a.clock.clone(), publisher.clone());
+    register_builtin(
+        &mut signals,
+        &BuiltinDeps {
+            overlay: overlay.clone(),
+            clock: a.clock,
+        },
+    );
     publisher.connect(Arc::new(Feed {
         catalog: Arc::downgrade(&catalog),
         scenes: Arc::downgrade(&scenes),
@@ -119,6 +131,7 @@ pub fn build(a: Adapters) -> AppState {
         overlay,
         overlay_queue,
         fonts: a.fonts,
+        signals: Arc::new(signals),
     }
 }
 
@@ -383,6 +396,41 @@ mod tests {
             crate::application::errors::AppErrorCode::InstanceNotFound
         );
         assert!(!tmp.path().join("instances").join(id.to_string()).exists());
+    }
+
+    #[test]
+    fn signal_time_reaches_sink_only_when_subscribed() {
+        use crate::domain::signal::subscription::SubscriptionSet;
+        let tmp = TempDir::new("composition-signal");
+        let sink = Arc::new(Sink::default());
+        let state = build_in(&tmp, sink.clone());
+        let names: Vec<String> = state
+            .signals
+            .descriptors()
+            .iter()
+            .map(|d| d.name.to_string())
+            .collect();
+        assert!(names.contains(&"time".to_owned()), "{names:?}");
+        let signals = |sink: &Sink| -> Vec<Value> {
+            sink.0
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(n, _)| n == "signal")
+                .map(|(_, v)| v.clone())
+                .collect()
+        };
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        assert!(signals(&sink).is_empty(), "chưa ai nghe thì không gửi");
+        state.signals.apply(&SubscriptionSet::from_names(["time"]));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while signals(&sink).is_empty() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let got = signals(&sink);
+        assert_eq!(got[0]["name"], "time");
+        assert!(got[0]["payload"]["iso"].is_string());
+        state.signals.stop_all();
     }
 
     #[test]

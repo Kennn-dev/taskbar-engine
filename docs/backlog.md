@@ -27,3 +27,6 @@ AI chỉ ghi vào đây, **không tự làm**. Nhat chọn mục nào để đư
 | 2026-12-21 | review M1 | Câu lỗi viết hai nơi (`AppErrorCode::message` và `i18n.ts`): test so khớp, hoặc sinh từ Rust | M2 |
 | 2026-12-21 | review M1 | Debounce việc lưu khi gõ chữ trong form (hiện mỗi phím một lần ghi `app-data.json`, đã chạy trên thread pool) | M2, khi đo hiệu năng |
 | 2026-12-21 | review M1 vòng 2 | `FsAssetStore::import` kiểm kích thước bằng `metadata` rồi mới copy (khe TOCTOU). Chặt hơn: copy qua `take(max + 1)` và báo lỗi khi vượt | Rủi ro thấp: file do người dùng chọn |
+- (2026-12-22, Task 13) Spec mục 5 chưa nói định dạng `time.weekday` và `time.timezone`. Host đang gửi `weekday` 0 = Chủ nhật (như JS `getDay()`) và `timezone` dạng `+07:00`. Cần `/spec-change` (loại làm rõ) để ghi vào spec và báo session plugin/host giả.
+- (2026-12-22, Task 13) `system` đọc lại mỗi 2 s; có thể đổi sang `WM_SETTINGCHANGE` + `WM_POWERBROADCAST` từ thread `win32-events` nếu muốn phản hồi tức thì.
+- (2026-12-22, Task 13) Gọi `SignalRegistry::stop_all` khi app thoát (`RunEvent::Exit`) cho gọn.

@@ -1,5 +1,6 @@
 // Overlay: nơi chạy các iframe plugin. Lấy cảnh và trạng thái ban đầu bằng lệnh,
-// sau đó cập nhật theo event `scene-changed` / `overlay-state`.
+// sau đó cập nhật theo event `scene-changed` / `overlay-state`, và chuyển event `signal`
+// tới các instance đã khai báo tín hiệu đó.
 import type { OverlayState, ResolvedScene } from "../shared/bindings";
 import { IframeChannel } from "./adapters/IframeChannel";
 import { TauriHostBridge } from "./adapters/TauriHostBridge";
@@ -37,6 +38,13 @@ if (stage) {
     bridge.onOverlayState((s) => {
       state = s;
       render();
+    }),
+    bridge.onSignal((name, payload) => {
+      try {
+        manager.broadcastSignal(name, payload);
+      } catch (e) {
+        console.error("[overlay] gửi tín hiệu lỗi", e);
+      }
     }),
   ])
     .then(() =>

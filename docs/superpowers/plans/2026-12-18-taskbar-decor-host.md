@@ -546,17 +546,19 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 
 **Files:**
 - Create: `domain/signal/{descriptor.rs, subscription.rs}`, `application/signal_registry.rs`, `infrastructure/signals/{mod.rs, cursor.rs, time.rs, system.rs}`, `docs/adding-a-signal.md`
-- Modify: `presentation/commands/overlay.rs` (`report_subscriptions`), `presentation/commands/catalog.rs` (`list_signal_descriptors`), `lib.rs` (gọi `register_builtin(&mut registry)`; `CatalogService` lấy `known_capabilities` từ registry)
+- Modify: `presentation/commands/overlay.rs` (`report_subscriptions`, đồng bộ để giữ thứ tự), `presentation/commands/catalog.rs` (`list_signal_descriptors`), `composition.rs` (dựng registry, gọi `register_builtin(&mut registry, &BuiltinDeps)`). **Lệch plan (2026-12-22):** `CatalogService` vẫn dùng `KnownCapabilities::v1_defaults()` tới Task 16, vì plugin debug bắt buộc `audio`/`brightness` mà provider của chúng chưa có; Task 16 đổi sang `registry.known()`.
+- Create thêm: `infrastructure/signals/ticker.rs` (thread định kỳ, `stop` chờ thread kết thúc), `infrastructure/win32/{cursor.rs, theme.rs}`
 - Test: mod tests
 
 **Interfaces:**
 - Produces:
   - `trait SignalProvider: Send { fn descriptor(&self) -> SignalDescriptor; fn start(&mut self, emit: SignalEmitter); fn stop(&mut self); }` (khai báo trong `application/ports.rs`)
-  - `SignalEmitter`: tự throttle theo `max_rate_hz`, rồi gọi `EventPublisher` với `signal`.
+  - `SignalEmitter`: tự throttle theo `max_rate_hz` (bỏ lần gửi sớm hơn `1000/max_rate_hz` ms), rồi gọi port `SignalSink` (`TauriEventPublisher` emit `signal` `{ name, payload }`). Không qua `DomainEvent` vì payload là JSON (không `Eq`).
+  - Port `OverlayGeometrySource` (`OverlayCoordinator::geometry()`): provider cursor đổi toạ độ màn hình sang toạ độ overlay.
   - `SignalRegistry::{register, descriptors, known, apply(&SubscriptionSet)}`. Chỉ provider đang có người nghe mới được start.
-  - `cursor::velocity(prev, cur) -> (f64, f64)`, `cursor::to_css(pt, overlay_rect, dpr)`, `time::payload(DateTime<Local>)`, `system::read()`
+  - `cursor::velocity(prev, cur) -> (f64, f64)`, `cursor::to_css(pt, overlay_rect, dpr)`, `time::payload(&DateTime<Tz>)` (`weekday` 0 = Chủ nhật như JS `getDay()`, `timezone` dạng `+07:00`, `iso` RFC 3339 tới giây), `system::payload(light, colorization, on_battery)`, `system::read()` (Windows)
 
-- [ ] **Step 1:** Viết các test sau:
+- [x] **Step 1:** Viết các test sau:
   - `starts_only_subscribed`
   - `stops_when_last_leaves`
   - `emitter_throttles`
@@ -565,10 +567,10 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `velocity_zero_dt_safe`
   - `to_css_scales`
   - `time_payload_fields`
-- [ ] **Step 2:** Run `cargo test signal` → FAIL. Implement. Run lại → PASS.
-- [ ] **Step 3:** Implement provider thật (cursor poll mỗi 16 ms; time mỗi 1 s; system khi có `WM_SETTINGCHANGE` hoặc đổi trạng thái pin). Viết `docs/adding-a-signal.md` (tối đa ~30 dòng).
+- [x] **Step 2:** Run `cargo test signal` → FAIL. Implement. Run lại → PASS.
+- [x] **Step 3:** Implement provider thật (cursor poll mỗi 16 ms; time mỗi 1 s; system ~~khi có `WM_SETTINGCHANGE`~~ đọc lại mỗi 2 s và chỉ gửi khi đổi, cho đơn giản; đổi sang `WM_SETTINGCHANGE` nếu QA thấy chậm). Viết `docs/adding-a-signal.md` (tối đa ~30 dòng).
 - [ ] **Step 4:** Kiểm tra thủ công: số liệu chuột trong plugin debug chạy theo chuột; khi gỡ instance debug thì CPU giảm.
-- [ ] **Step 5:** Commit `feat: extensible signal registry`.
+- [x] **Step 5:** Commit `feat: extensible signal registry`.
 
 ### Task 14: Click/kéo vào decor
 

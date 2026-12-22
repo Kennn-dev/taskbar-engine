@@ -95,6 +95,14 @@ impl OverlayCoordinator {
         last.unwrap_or_else(|| overlay_state::current(&*self.probe, &self.settings.global()))
     }
 
+    /// Hình học overlay của lần làm mới gần nhất (`None` khi chưa đọc được taskbar).
+    pub fn geometry(&self) -> Option<OverlayGeometry> {
+        self.last
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .geometry
+    }
+
     /// Làm mới theo một tín hiệu. Gọi Win32 (probe, surface) ngoài khóa. Chỉ thread
     /// `overlay-coordinator` gọi (qua `RefreshQueue`), để giữ thứ tự lời gọi Win32.
     fn handle(&self, sig: Signal) {
@@ -196,6 +204,12 @@ impl RefreshQueue {
             tracing::warn!(error = %e, "không hẹn giờ được, làm mới ngay");
             self.send(s);
         }
+    }
+}
+
+impl super::ports::OverlayGeometrySource for OverlayCoordinator {
+    fn geometry(&self) -> Option<OverlayGeometry> {
+        OverlayCoordinator::geometry(self)
     }
 }
 

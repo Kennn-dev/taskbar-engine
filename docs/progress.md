@@ -1,11 +1,19 @@
 # Progress — sổ bàn giao giữa các session AI
 
 ## Trạng thái hiện tại
-- **Mốc:** M2 ⏳ (M1 đã merge, PR #2) · **Task kế tiếp:** Task 11 (Task 10 đã review xong, chờ QA tay; Task 12 xong trên nhánh `m2-task12`, cần merge vào `m2`) · **Nhánh:** `m2`
+- **Mốc:** M2 ⏳ (M1 đã merge, PR #2) · **Task kế tiếp:** Task 11 (Task 10 đã review xong, chờ QA tay; Task 12, 13 xong trên cloud, đã ở `m2`; còn chờ QA tay 12.1, 13.x) · **Nhánh:** `m2`
 - **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–10.7 (phóng to, toàn màn hình, taskbar tự ẩn, khởi động lại Explorer, đổi scale, rút sạc).
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
+
+### 2026-12-22 · Task 13 — Registry tín hiệu, provider cursor / time / system · ⏸ chờ kiểm trên Windows (làm trên cloud)
+- Làm ở đâu: session cloud Linux, máy Nhat tắt. Code Windows (`cursor`, `system`, `win32/{cursor,theme}.rs`) chỉ được kiểm bằng `cargo clippy --target x86_64-pc-windows-msvc` (biên dịch, chưa chạy thật).
+- Đã làm: `domain/signal/{descriptor, subscription}.rs`; `application/signal_registry.rs` (`SignalRegistry`, `SignalEmitter` throttle); port `SignalProvider`, `SignalSink`, `OverlayGeometrySource`; `infrastructure/signals/{ticker, time, cursor, system, mod}.rs`; `win32/{cursor, theme}.rs`; lệnh `report_subscriptions` (đồng bộ), `list_signal_descriptors`; `AppState.signals`; overlay nghe event `signal` và gọi `reportSubscriptions` thật. Crate `chrono` (có trong Tech Stack), feature `Win32_System_Registry` của `windows`. `docs/adding-a-signal.md`. Tổng 219 test Rust (Linux), 61 test TS.
+- Quyết định (đã ghi vào plan): `CatalogService` vẫn `v1_defaults` tới Task 16 (plugin debug bắt buộc `audio`/`brightness`); `SignalSink` thay cho `EventPublisher`; `system` poll 2 s thay vì `WM_SETTINGCHANGE`; định dạng `time`: `weekday` 0 = Chủ nhật, `timezone` `+07:00` (spec chưa nói rõ: backlog, cần `/spec-change` để ghi vào spec).
+- Chưa làm: QA tay Step 4 (docs/qa/M2.md 13.1–13.3). Chưa dừng provider khi app thoát (process thoát thì thread chết theo).
+- Review: không cần — rủi ro thấp (theo bảng), nhưng code Windows chưa chạy thật nên QA 13.x là bắt buộc trước khi đóng M2.
+- Session sau bắt đầu từ: Task 11 trên máy Nhat; chạy `npm run tauri dev` một lần để làm QA 12.1 và 13.x.
 
 ### 2026-12-22 · Task 12 — Storage của instance · ✅ xong (làm trên cloud, nhánh `m2-task12`)
 - Làm ở đâu: session cloud trên Linux, vì máy Nhat đang tắt; Task 12 không đụng Win32. Build Linux cần `src-tauri/icons/icon.png` (chỉ tạo tạm, không commit). Nhánh riêng `m2-task12` tách từ `m2` @9a5ad0d để không đè việc Task 11 trên máy; merge vào `m2` trước khi làm tiếp.

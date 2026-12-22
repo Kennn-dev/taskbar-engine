@@ -18,6 +18,11 @@ export const commands = {
 	/** `decor.storage.set`. Vượt 1 MB thì trả `StorageQuotaExceeded`, dữ liệu cũ giữ nguyên. */
 	storageSet: (instanceId: string, key: string, value: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<null>("storage_set", { instanceId, key, value }, options),
 	storageRemove: (instanceId: string, key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("storage_remove", { instanceId, key }, options),
+	/**
+	 * Overlay báo tập tín hiệu mà các instance đang chạy cần. Registry chỉ chạy provider
+	 * có người nghe. Lệnh đồng bộ (không `async`) để hai lần báo liên tiếp giữ đúng thứ tự.
+	 */
+	reportSubscriptions: (names: string[], options?: InvokeOptions) => __TAURI_INVOKE<void>("report_subscriptions", { names }, options),
 	getSceneBook: (options?: InvokeOptions) => __TAURI_INVOKE<SceneBookDto>("get_scene_book", undefined, options),
 	/** Thêm plugin lên trên cùng cảnh đang chạy. Trả id instance mới. */
 	addInstance: (pluginId: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("add_instance", { pluginId }, options),
@@ -31,6 +36,8 @@ export const commands = {
 	listSystemFonts: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("list_system_fonts", undefined, options),
 	/** Đuôi file dùng được cho tùy chỉnh `image` (bộ lọc của hộp thoại chọn ảnh). */
 	imageExtensions: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("image_extensions", undefined, options),
+	/** Tín hiệu app hỗ trợ, nhãn quyền và tần suất, lấy từ registry (không hardcode ở UI). */
+	listSignalDescriptors: (options?: InvokeOptions) => __TAURI_INVOKE<SignalDescriptorDto_Serialize[]>("list_signal_descriptors", undefined, options),
 };
 
 /** Built-in Tauri events */
@@ -220,6 +227,23 @@ export type SettingKindDto_Deserialize = { type: "text"; default: string; maxLen
 export type SettingKindDto_Serialize = { type: "text"; default: string; maxLength: number | null; placeholder: LocalizedDto_Serialize | null } | { type: "textarea"; default: string; maxLength: number | null } | { type: "number"; default: number; min: number | null; max: number | null; step: number | null } | { type: "range"; default: number; min: number; max: number; step: number } | { type: "boolean"; default: boolean } | { type: "select"; default: string; options: SelectOptionDto_Serialize[] } | { type: "color"; default: string } | { type: "image"; default: string | null } | { type: "font"; default: string } | 
 /**  Loại app chưa biết: form hiện thông báo, plugin luôn nhận `default`. */
 { type: "unsupported"; typeName: string; default: unknown };
+
+/**  Một tín hiệu app hỗ trợ (lệnh `list_signal_descriptors`), lấy từ registry. */
+export type SignalDescriptorDto = SignalDescriptorDto_Serialize | SignalDescriptorDto_Deserialize;
+
+/**  Một tín hiệu app hỗ trợ (lệnh `list_signal_descriptors`), lấy từ registry. */
+export type SignalDescriptorDto_Deserialize = {
+	name: string,
+	permissionLabel: LocalizedDto_Deserialize,
+	maxRateHz: number,
+};
+
+/**  Một tín hiệu app hỗ trợ (lệnh `list_signal_descriptors`), lấy từ registry. */
+export type SignalDescriptorDto_Serialize = {
+	name: string,
+	permissionLabel: LocalizedDto_Serialize,
+	maxRateHz: number,
+};
 
 /**  Kết quả `storage_get`. `found: false` nghĩa là chưa có key (plugin nhận `undefined`). */
 export type StorageGetResult = {

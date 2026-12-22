@@ -9,6 +9,7 @@ use crate::application::overlay_state::OverlayState;
 use crate::application::ports::FontCatalog;
 use crate::application::scene_resolver::ResolvedScene;
 use crate::application::scene_service::SceneService;
+use crate::application::signal_registry::SignalRegistry;
 use crate::infrastructure::plugin_protocol::PluginProtocol;
 
 pub struct AppState {
@@ -24,6 +25,8 @@ pub struct AppState {
     /// Gửi tín hiệu làm mới overlay (chạy trên thread `overlay-coordinator`).
     pub overlay_queue: RefreshQueue,
     pub fonts: Arc<dyn FontCatalog>,
+    /// Tín hiệu cho plugin; overlay báo tập đang cần qua `report_subscriptions`.
+    pub signals: Arc<SignalRegistry>,
 }
 
 impl AppState {

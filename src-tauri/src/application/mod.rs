@@ -9,3 +9,4 @@ pub mod ports;
 pub mod scene_resolver;
 pub mod scene_service;
 pub mod settings_dto;
+pub mod signal_registry;

@@ -7,9 +7,10 @@ use std::sync::{Arc, OnceLock};
 use serde_json::Value;
 
 use crate::application::overlay_state::OverlayState;
-use crate::application::ports::{EventPublisher, OverlayStatePublisher};
+use crate::application::ports::{EventPublisher, OverlayStatePublisher, SignalSink};
 use crate::application::scene_resolver::ResolvedScene;
 use crate::domain::events::DomainEvent;
+use crate::domain::signal::name::SignalName;
 
 /// Nơi phát event ra frontend. Bản thật bọc `AppHandle`; test dùng bản giả.
 pub trait EventSink: Send + Sync {
@@ -85,6 +86,15 @@ impl OverlayStatePublisher for TauriEventPublisher {
             Ok(v) => self.sink.emit("overlay-state", v),
             Err(e) => tracing::error!(error = %e, "không serialize được OverlayState"),
         }
+    }
+}
+
+impl SignalSink for TauriEventPublisher {
+    fn signal(&self, name: &SignalName, payload: Value) {
+        self.sink.emit(
+            "signal",
+            serde_json::json!({ "name": name.as_str(), "payload": payload }),
+        );
     }
 }
 

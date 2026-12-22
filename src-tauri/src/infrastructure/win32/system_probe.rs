@@ -220,7 +220,7 @@ fn foreground_info() -> Option<ForegroundInfo> {
     })
 }
 
-fn on_battery() -> bool {
+pub(crate) fn on_battery() -> bool {
     let mut st = SYSTEM_POWER_STATUS::default();
     // SAFETY: `st` là struct trên stack.
     if let Err(e) = unsafe { GetSystemPowerStatus(&mut st) } {

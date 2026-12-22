@@ -3,12 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("../../shared/bindings", () => ({
   commands: {
+    reportSubscriptions: vi.fn(),
     storageGet: vi.fn(),
     storageSet: vi.fn(),
     storageRemove: vi.fn(),
   },
 }));
 
+import { listen } from "@tauri-apps/api/event";
 import { commands } from "../../shared/bindings";
 import { TauriHostBridge } from "./TauriHostBridge";
 
@@ -85,5 +87,40 @@ describe("TauriHostBridge storage", () => {
     const b = new TauriHostBridge();
     await expect(b.storageSet("a", "k", 1)).rejects.toThrow("Io: x");
     expect(await b.storageGet("a", "k")).toBe(2);
+  });
+});
+
+describe("TauriHostBridge signals", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("report_subscriptions_calls_rust", () => {
+    vi.mocked(commands.reportSubscriptions).mockResolvedValue(undefined);
+    new TauriHostBridge().reportSubscriptions(["cursor", "time"]);
+    expect(commands.reportSubscriptions).toHaveBeenCalledWith(["cursor", "time"]);
+  });
+
+  it("report_subscriptions_error_is_logged_not_thrown", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(commands.reportSubscriptions).mockRejectedValue(new Error("x"));
+    new TauriHostBridge().reportSubscriptions([]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
+  });
+
+  it("on_signal_forwards_name_and_payload", async () => {
+    let handler: ((e: { payload: unknown }) => void) | undefined;
+    vi.mocked(listen).mockImplementation(async (name, cb) => {
+      expect(name).toBe("signal");
+      handler = cb as unknown as (e: { payload: unknown }) => void;
+      return () => {};
+    });
+    const got: Array<[string, unknown]> = [];
+    await new TauriHostBridge().onSignal((n, p) => got.push([n, p]));
+    handler!({ payload: { name: "time", payload: { hour: 9 } } });
+    handler!({ payload: { nope: 1 } }); // sai dạng: bỏ qua
+    expect(got).toEqual([["time", { hour: 9 }]]);
   });
 });

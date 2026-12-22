@@ -10,6 +10,7 @@ use crate::application::instance_storage::{JsonValue, StorageGetResult};
 use crate::application::overlay_state::OverlayState;
 use crate::application::scene_resolver::ResolvedScene;
 use crate::domain::shared::ids::InstanceId;
+use crate::domain::signal::subscription::SubscriptionSet;
 use crate::presentation::app_state::AppState;
 
 #[tauri::command]
@@ -59,4 +60,11 @@ pub fn storage_remove(
     state
         .storage
         .remove(&InstanceId::parse(&instance_id)?, &key)
+}
+
+/// Overlay báo tập tín hiệu mà các instance đang chạy cần. Registry chỉ chạy provider
+/// có người nghe. Lệnh đồng bộ (không `async`) để hai lần báo liên tiếp giữ đúng thứ tự.
+#[tauri::command]
+pub fn report_subscriptions(state: State<'_, AppState>, names: Vec<String>) {
+    state.signals.apply(&SubscriptionSet::from_names(names));
 }
