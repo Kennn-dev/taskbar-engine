@@ -13,11 +13,11 @@
 - Review: không cần — rủi ro thấp (TS, có test).
 - Cần Nhat: phần nhìn bằng mắt của 12.1, 13.x, 15.x, 16.x (kết quả đo đã ghi vào docs/qa/M2.md).
 
-### 2026-12-22 · Task 11 — Watchdog và lỗi instance · ⏸ chờ review
+### 2026-12-22 · Task 11 — Watchdog và lỗi instance · ⏸ chờ review vòng 2
 - Đã làm: `overlay/domain/Watchdog.ts` (ping 1 s, treo sau 5 s, hơn 20 lỗi/phút); `RuntimeManager` gom treo theo plugin (báo `pluginHung` một lần, cả nhóm `failed`), lỗi là cấp instance. Rust: port `PluginProcessControl`, `win32/webview_processes.rs` (hàm thuần `renderers_to_kill`, hỏi WebView2 qua `with_webview`, chờ 3 s, giết bằng handle), `SceneService::plugin_hung` (giết ngoài khóa rồi đánh dấu), lệnh `instance_failed`, `plugin_hung`. Thêm crate `webview2-com` 0.39, `windows-core` 0.62 (ADR 0007). Plugin hỏng `plugins-dev/bad-{loop,errors,fetch}`. 199 test Rust, 65 test TS.
 - Chạy thật: bad-loop bị giết đúng renderer, bad-errors bị gỡ, bad-fetch bị CSP chặn cả mạng ngoài lẫn file plugin khác, plugin debug vẫn chạy.
 - Quyết định: iframe treo chỉ ẩn tới khi Rust giết xong (gỡ trước thì WebView2 không còn thấy frame, `killed=[]`); ghi vào plan Task 11.
-- Review: (chờ)
+- Review vòng 1: FAIL. Cao: watchdog báo treo nhầm khi đồng hồ nhảy (sleep/wake, overlay ẩn lâu bị bóp timer) → sửa: tick cách tick trước quá `2 × pingMs` thì tính giờ lại, `setPaused(false)` gọi `watchdog.touch`; test `clock_gap_does_not_fail`, `resume_resets_timer`. Thấp đã sửa: `plugin_hung` chỉ đánh dấu instance đang chạy (cảnh active, đang bật), không ghi file khi không có gì (`plugin_hung_marks_only_running_instances`); `instance_failed` chạy async, cắt `reason` 64 ký tự. Trung bình (instance kẹt `loading`) và thấp còn lại ghi vào backlog. LẶP LẠI: thêm dòng "clock gap" vào bảng lỗi của skill plugin-contract.
 - Cần Nhat: docs/qa/M2.md 11.1–11.5.
 - Session sau bắt đầu từ: kết quả `/review` Task 11, rồi Task 14.
 

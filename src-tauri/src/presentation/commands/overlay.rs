@@ -69,14 +69,16 @@ pub fn report_subscriptions(state: State<'_, AppState>, names: Vec<String>) {
     state.signals.apply(&SubscriptionSet::from_names(names));
 }
 
-/// Watchdog của overlay gỡ một instance (lỗi quá nhiều, tự điều hướng…).
-#[tauri::command]
+/// Watchdog của overlay gỡ một instance (lỗi quá nhiều, tự điều hướng…). Async: có
+/// ghi file cảnh, không chạy trên main thread; thứ tự không quan trọng.
+#[tauri::command(async)]
 pub fn instance_failed(
     state: State<'_, AppState>,
     instance_id: String,
     reason: String,
 ) -> Result<(), AppError> {
     let id = InstanceId::parse(&instance_id)?;
+    let reason: String = reason.chars().take(64).collect();
     tracing::warn!(instance = %id, %reason, "overlay báo instance lỗi");
     state.scenes.mark_failed(&id)
 }

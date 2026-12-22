@@ -45,12 +45,17 @@ type Entry = { lastSeen: number; errors: number[] };
 export class Watchdog {
   private entries = new Map<Watched, Entry>();
   private stop: (() => void) | null = null;
+  /** Lần tick trước. Hai tick cách nhau quá xa = đồng hồ bị gián đoạn, không phải treo. */
+  private lastTick: number | null = null;
 
   constructor(private readonly opts: WatchdogOptions) {}
 
   track(rt: Watched): void {
     this.entries.set(rt, { lastSeen: this.opts.clock.now(), errors: [] });
-    this.stop ??= this.opts.clock.every(() => this.tick(), this.opts.pingMs);
+    if (!this.stop) {
+      this.lastTick = this.opts.clock.now();
+      this.stop = this.opts.clock.every(() => this.tick(), this.opts.pingMs);
+    }
   }
 
   untrack(rt: Watched): void {
@@ -58,7 +63,13 @@ export class Watchdog {
     if (this.entries.size === 0 && this.stop) {
       this.stop();
       this.stop = null;
+      this.lastTick = null;
     }
+  }
+
+  /** Tính giờ lại từ bây giờ (instance vừa chạy lại sau pause). */
+  touch(rt: Watched): void {
+    this.pong(rt);
   }
 
   pong(rt: Watched): void {
@@ -77,6 +88,14 @@ export class Watchdog {
 
   private tick(): void {
     const now = this.opts.clock.now();
+    const gap = this.lastTick === null ? 0 : now - this.lastTick;
+    this.lastTick = now;
+    // Máy sleep, cửa sổ ẩn lâu (Chromium bóp timer xuống ~1 lần/phút): plugin không có
+    // cơ hội trả lời trong khoảng đó, nên tính giờ lại thay vì coi là treo.
+    if (gap > 2 * this.opts.pingMs) {
+      for (const e of this.entries.values()) e.lastSeen = now;
+      return;
+    }
     for (const [rt, e] of [...this.entries]) {
       // Chỉ ping instance đang chạy. Lúc đang nạp hay đang dừng thì không tính giờ.
       if (rt.state !== "ready") {

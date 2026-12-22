@@ -23,7 +23,10 @@ export const commands = {
 	 * có người nghe. Lệnh đồng bộ (không `async`) để hai lần báo liên tiếp giữ đúng thứ tự.
 	 */
 	reportSubscriptions: (names: string[], options?: InvokeOptions) => __TAURI_INVOKE<void>("report_subscriptions", { names }, options),
-	/** Watchdog của overlay gỡ một instance (lỗi quá nhiều, tự điều hướng…). */
+	/**
+	 * Watchdog của overlay gỡ một instance (lỗi quá nhiều, tự điều hướng…). Async: có
+	 * ghi file cảnh, không chạy trên main thread; thứ tự không quan trọng.
+	 */
 	instanceFailed: (instanceId: string, reason: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("instance_failed", { instanceId, reason }, options),
 	/**
 	 * Plugin treo (ADR 0007). Async: use case chờ WebView2 tới 3 s, không chạy trên main

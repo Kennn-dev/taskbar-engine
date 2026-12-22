@@ -98,3 +98,28 @@ describe("Watchdog", () => {
     expect(t.pings).toBe(0);
   });
 });
+
+describe("Watchdog clock gaps", () => {
+  it("clock_gap_does_not_fail", () => {
+    // Máy sleep hay timer bị bóp: hai lần tick cách nhau 60 s, plugin vẫn khỏe.
+    const t = new Target("a");
+    dog.track(t);
+    clock.jump(60_000);
+    clock.advance(1000);
+    expect(fails).toEqual([]);
+    dog.pong(t);
+    clock.advance(3000);
+    expect(fails).toEqual([]);
+  });
+
+  it("resume_resets_timer", () => {
+    const t = new Target("a");
+    dog.track(t);
+    clock.advance(4000);
+    dog.touch(t);
+    clock.advance(4000);
+    expect(fails).toEqual([]);
+    clock.advance(1000);
+    expect(fails).toEqual([["a", "hung"]]);
+  });
+});

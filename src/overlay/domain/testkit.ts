@@ -94,6 +94,11 @@ export class FakeClock {
       timer.on = false;
     };
   }
+  /** Thời gian nhảy mà không timer nào chạy (máy sleep, timer bị bóp). */
+  jump(ms: number): void {
+    this.t += ms;
+    for (const x of this.timers) if (x.next < this.t) x.next = this.t;
+  }
   advance(ms: number): void {
     const end = this.t + ms;
     for (;;) {

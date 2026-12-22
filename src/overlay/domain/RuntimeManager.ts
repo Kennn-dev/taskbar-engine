@@ -151,6 +151,7 @@ export class RuntimeManager {
       if (paused && (rt.state === "ready" || (rt.state === "loading" && !rt.pausePending))) rt.pause();
       if (!paused && (rt.state === "paused" || rt.pausePending)) {
         rt.resume();
+        this.watchdog.touch(rt);
         this.replay(rt);
       }
     }

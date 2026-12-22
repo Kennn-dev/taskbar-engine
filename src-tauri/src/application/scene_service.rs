@@ -205,20 +205,26 @@ impl SceneService {
             }
             Err(e) => tracing::warn!(%plugin, error = ?e, "plugin treo: không giết được renderer"),
         }
+        // Chỉ instance đang chạy (cảnh active, đang bật). Instance tắt hay ở cảnh khác
+        // không treo, bật lại phải chạy được.
+        let running = |b: &SceneBook| -> Vec<InstanceId> {
+            b.active_scene()
+                .instances()
+                .iter()
+                .filter(|i| {
+                    i.plugin_id() == plugin && i.enabled() && i.status() != InstanceStatus::Failed
+                })
+                .map(|i| *i.id())
+                .collect()
+        };
+        if running(&self.snapshot()).is_empty() {
+            return Ok(());
+        }
         let failed = self.mutate(&[], |b| {
-            let mut ids = Vec::new();
-            for sid in scene_ids(b) {
-                let Some(s) = b.scene_mut(&sid) else { continue };
-                let targets: Vec<InstanceId> = s
-                    .instances()
-                    .iter()
-                    .filter(|i| i.plugin_id() == plugin && i.status() != InstanceStatus::Failed)
-                    .map(|i| *i.id())
-                    .collect();
-                for id in targets {
-                    s.mark_failed(&id)?;
-                    ids.push(id);
-                }
+            let ids = running(b);
+            let s = b.active_scene_mut();
+            for id in &ids {
+                s.mark_failed(id)?;
             }
             Ok(ids)
         })?;
@@ -683,6 +689,19 @@ mod tests {
         assert!(seen.contains(&DomainEvent::InstanceFailed(a)));
         assert!(seen.contains(&DomainEvent::InstanceFailed(b)));
         assert!(seen.contains(&DomainEvent::SceneChanged));
+    }
+
+    #[test]
+    fn plugin_hung_marks_only_running_instances() {
+        // Instance tắt không chạy nên không treo; bật lại phải chạy bình thường.
+        let f = fx();
+        f.svc.add_instance(&snow_id()).unwrap();
+        let off = f.svc.add_instance(&snow_id()).unwrap();
+        f.svc.set_enabled(&off, false).unwrap();
+        f.svc.plugin_hung(&snow_id()).unwrap();
+        let st = statuses(&f);
+        assert_eq!(st[0], InstanceStatus::Failed);
+        assert_ne!(st[1], InstanceStatus::Failed);
     }
 
     #[test]
