@@ -433,15 +433,30 @@ mod tests {
 
     #[test]
     fn hostile_package_never_makes_app_data_unreadable() {
-        for depth in [10usize, 40, 100, 118, 119, 120, 121, 122] {
-            let tmp = TempDir::new("composition-deep");
+        // Khóa mà `serde_json` hiểu là JSON thô khi đọc lại (feature `raw_value`).
+        const RAW: &str = "$serde_json::private::RawValue";
+        let map = |default: Value| serde_json::json!([{ "key": "m", "type": "map", "label": "M", "default": default }]);
+        let mut cases = vec![
+            (
+                "khóa RawValue".to_owned(),
+                false,
+                serde_json::json!([{ "key": RAW, "type": "text", "label": "R", "default": "xin chao" }]),
+            ),
+            (
+                "RawValue trong default".to_owned(),
+                false,
+                map(serde_json::json!({ "a": 1, RAW: "xin chao" })),
+            ),
+        ];
+        for depth in [10usize, 32, 33, 40, 118, 121, 122] {
             let mut v = serde_json::json!(1);
             for _ in 0..depth {
                 v = Value::Array(vec![v]);
             }
-            let settings = serde_json::json!([
-                { "key": "m", "type": "map", "label": "M", "default": v }
-            ]);
+            cases.push((format!("độ sâu {depth}"), depth <= 32, map(v)));
+        }
+        for (case, accepted, settings) in cases {
+            let tmp = TempDir::new("composition-deep");
             let zip = hostile_zip(&tmp, settings, "{}");
             let data = tmp.path().join("data");
             let open = || {
@@ -456,9 +471,9 @@ mod tests {
                 }
                 state.scenes.snapshot().active_scene().instances().len()
             };
-            assert!(before >= 1);
+            assert_eq!(before, if accepted { 2 } else { 1 }, "{case}");
             let after = open().scenes.snapshot().active_scene().instances().len();
-            assert_eq!(after, before, "độ sâu {depth}: mất dữ liệu cảnh");
+            assert_eq!(after, before, "{case}: mất dữ liệu cảnh");
         }
     }
 

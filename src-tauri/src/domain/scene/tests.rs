@@ -490,3 +490,22 @@ fn huge_number_keeps_a_number() {
     // Tính ra không phải số hữu hạn thì từ chối, không lưu `null`.
     assert!(schema.coerce("s", &json!(1e300)).is_err());
 }
+
+#[test]
+fn max_length_never_promises_more_than_the_host_keeps() {
+    let p = plugin_with(
+        "nhat.x",
+        json!([{ "key": "t", "type": "text", "label": "T", "default": "", "maxLength": 100_000 }]),
+    );
+    let schema = p.manifest().settings();
+    let crate::domain::catalog::setting_schema::SettingKind::Text { max_length, .. } =
+        schema.get("t").unwrap().kind()
+    else {
+        panic!("phải là text");
+    };
+    let kept = schema.coerce("t", &json!("x".repeat(100_000))).unwrap();
+    assert_eq!(
+        Some(kept.as_str().unwrap().len()),
+        max_length.map(|m| m as usize)
+    );
+}

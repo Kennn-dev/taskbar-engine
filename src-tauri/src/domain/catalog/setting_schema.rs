@@ -109,6 +109,8 @@ const MAX_TEXT_CHARS: usize = 32_000;
 /// Trần độ lồng của `default` loại chưa hỗ trợ. `serde_json` chỉ đọc lại được 128 tầng,
 /// vượt thì cả `app-data.json` bị coi là hỏng.
 const MAX_DEFAULT_DEPTH: usize = 32;
+/// `serde_json` hiểu object có khóa này đứng đầu là JSON thô, nên ghi ra thì không đọc lại được.
+const RESERVED_KEY_PREFIX: &str = "$serde_json::";
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum SchemaError {
@@ -249,7 +251,7 @@ fn parse_def(
 
     let key = get("key")
         .as_str()
-        .filter(|k| !k.is_empty())
+        .filter(|k| !k.is_empty() && !k.starts_with(RESERVED_KEY_PREFIX))
         .ok_or_else(|| bad("key"))?
         .to_owned();
     let type_name = get("type").as_str().ok_or_else(|| bad("type"))?;
@@ -283,7 +285,7 @@ fn parse_def(
     };
 
     let kind = if !known.knows_setting_type(type_name) {
-        if default.is_null() || !depth_within(default, MAX_DEFAULT_DEPTH) {
+        if default.is_null() || !storable(default, MAX_DEFAULT_DEPTH) {
             return Err(bad("default"));
         }
         SettingKind::Unsupported {
@@ -293,7 +295,7 @@ fn parse_def(
     } else {
         match type_name {
             "text" | "textarea" => {
-                let max_length = opt_u32("maxLength")?;
+                let max_length = opt_u32("maxLength")?.map(|m| m.min(MAX_TEXT_CHARS as u32));
                 let default = req_str("default")?;
                 if max_length.is_some_and(|m| default.chars().count() > m as usize) {
                     return Err(bad("default"));
@@ -413,7 +415,7 @@ fn parse_def(
             },
             // Loại có trong `KnownCapabilities` nhưng chưa có biến thể: coi như chưa hỗ trợ.
             other => {
-                if default.is_null() || !depth_within(default, MAX_DEFAULT_DEPTH) {
+                if default.is_null() || !storable(default, MAX_DEFAULT_DEPTH) {
                     return Err(bad("default"));
                 }
                 SettingKind::Unsupported {
@@ -432,11 +434,15 @@ fn parse_def(
     })
 }
 
-/// JSON lồng không quá `max` tầng mảng/object.
-fn depth_within(v: &Value, max: usize) -> bool {
+/// JSON lưu rồi đọc lại được: lồng không quá `max` tầng, không có khóa dành riêng.
+fn storable(v: &Value, max: usize) -> bool {
     match v {
-        Value::Array(a) => max > 0 && a.iter().all(|x| depth_within(x, max - 1)),
-        Value::Object(o) => max > 0 && o.values().all(|x| depth_within(x, max - 1)),
+        Value::Array(a) => max > 0 && a.iter().all(|x| storable(x, max - 1)),
+        Value::Object(o) => {
+            max > 0
+                && o.iter()
+                    .all(|(k, x)| !k.starts_with(RESERVED_KEY_PREFIX) && storable(x, max - 1))
+        }
         _ => true,
     }
 }

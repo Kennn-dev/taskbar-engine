@@ -276,20 +276,19 @@ fn is_preset_path(rel: &str) -> bool {
     first.eq_ignore_ascii_case(PRESET_FILE) || first.eq_ignore_ascii_case(PRESET_IMAGES_DIR)
 }
 
-/// File không thuộc về plugin khi export: file ẩn (`.env`, `.git`), `node_modules`, và gói
-/// zip ở gốc (gói đã xuất trước đó, có thể chứa ảnh riêng).
+/// File không thuộc về plugin khi export: file ẩn (`.env`, `.git`), `node_modules`, và mọi
+/// file zip (gói đã xuất trước đó, có thể chứa ảnh riêng).
 fn is_private_path(rel: &str) -> bool {
-    let root_zip = !rel.contains('/') && rel.to_ascii_lowercase().ends_with(".zip");
-    root_zip
+    rel.to_ascii_lowercase().ends_with(".zip")
         || rel
             .split('/')
             .any(|s| s.starts_with('.') || s.eq_ignore_ascii_case("node_modules"))
 }
 
-/// NTFS không phân biệt hoa thường.
+/// NTFS không phân biệt hoa thường, và `/` với `\` là một.
 fn same_path(a: &Path, b: &Path) -> bool {
-    a.to_string_lossy()
-        .eq_ignore_ascii_case(&b.to_string_lossy())
+    let norm = |p: &Path| p.to_string_lossy().replace('\\', "/").to_lowercase();
+    norm(a) == norm(b)
 }
 
 impl PackageWriter for ZipPackageWriter {
@@ -738,5 +737,22 @@ mod tests {
             tree(env.tmp.path()),
             vec!["out.zip", "out.zip.tmp", "src", "src/manifest.json"]
         );
+    }
+
+    #[test]
+    fn writer_never_packs_an_older_package_from_a_subfolder() {
+        let env = Env::new();
+        let src = env.tmp.path().join("Nguồn");
+        std::fs::create_dir_all(src.join("dist")).unwrap();
+        std::fs::write(src.join("manifest.json"), MANIFEST).unwrap();
+        let w = ZipPackageWriter::new(1_000_000, 100);
+        w.write(&src, &[], &src.join("dist").join("chia-se.zip"))
+            .unwrap();
+        let out = src.join("dist").join("a.zip");
+        w.write(&src, &[], &out).unwrap();
+        w.write(&src, &[], &out).unwrap();
+        let staged = env.reader(1_000_000, 100).stage(&out).unwrap();
+        let files: Vec<&str> = staged.files.iter().map(|p| p.as_str()).collect();
+        assert_eq!(files, vec!["manifest.json"]);
     }
 }
