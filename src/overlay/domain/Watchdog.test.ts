@@ -123,3 +123,14 @@ describe("Watchdog clock gaps", () => {
     expect(fails).toEqual([["a", "hung"]]);
   });
 });
+
+describe("Watchdog gap does not hide a real hang", () => {
+  it("hang_after_gap_still_fails", () => {
+    const t = new Target("a");
+    dog.track(t);
+    clock.jump(60_000);
+    clock.advance(1000);
+    clock.advance(5000);
+    expect(fails).toEqual([["a", "hung"]]);
+  });
+});

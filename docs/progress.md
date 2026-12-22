@@ -1,7 +1,7 @@
 # Progress — sổ bàn giao giữa các session AI
 
 ## Trạng thái hiện tại
-- **Mốc:** M2 ⏳ (M1 đã merge, PR #2) · **Task kế tiếp:** Task 11 chờ `/review`, rồi Task 14 (Task 10 đã review xong, chờ QA tay; Task 11 chờ QA tay 11.x; Task 12, 13, 15, 16 xong trên cloud, đã ở `m2`; còn chờ QA tay 12.1, 13.x, 15.x, 16.x; Task 14 cần máy) · **Nhánh:** `m2`
+- **Mốc:** M2 ⏳ (M1 đã merge, PR #2) · **Task kế tiếp:** Task 14 (Task 10 đã review xong, chờ QA tay; Task 11 chờ QA tay 11.x; Task 12, 13, 15, 16 xong trên cloud, đã ở `m2`; còn chờ QA tay 12.1, 13.x, 15.x, 16.x; Task 14 cần máy) · **Nhánh:** `m2`
 - **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–10.7 (phóng to, toàn màn hình, taskbar tự ẩn, khởi động lại Explorer, đổi scale, rút sạc).
 
 ## Nhật ký
@@ -13,13 +13,14 @@
 - Review: không cần — rủi ro thấp (TS, có test).
 - Cần Nhat: phần nhìn bằng mắt của 12.1, 13.x, 15.x, 16.x (kết quả đo đã ghi vào docs/qa/M2.md).
 
-### 2026-12-22 · Task 11 — Watchdog và lỗi instance · ⏸ chờ review vòng 2
+### 2026-12-22 · Task 11 — Watchdog và lỗi instance · ⏸ chờ QA tay
 - Đã làm: `overlay/domain/Watchdog.ts` (ping 1 s, treo sau 5 s, hơn 20 lỗi/phút); `RuntimeManager` gom treo theo plugin (báo `pluginHung` một lần, cả nhóm `failed`), lỗi là cấp instance. Rust: port `PluginProcessControl`, `win32/webview_processes.rs` (hàm thuần `renderers_to_kill`, hỏi WebView2 qua `with_webview`, chờ 3 s, giết bằng handle), `SceneService::plugin_hung` (giết ngoài khóa rồi đánh dấu), lệnh `instance_failed`, `plugin_hung`. Thêm crate `webview2-com` 0.39, `windows-core` 0.62 (ADR 0007). Plugin hỏng `plugins-dev/bad-{loop,errors,fetch}`. 199 test Rust, 65 test TS.
 - Chạy thật: bad-loop bị giết đúng renderer, bad-errors bị gỡ, bad-fetch bị CSP chặn cả mạng ngoài lẫn file plugin khác, plugin debug vẫn chạy.
 - Quyết định: iframe treo chỉ ẩn tới khi Rust giết xong (gỡ trước thì WebView2 không còn thấy frame, `killed=[]`); ghi vào plan Task 11.
 - Review vòng 1: FAIL. Cao: watchdog báo treo nhầm khi đồng hồ nhảy (sleep/wake, overlay ẩn lâu bị bóp timer) → sửa: tick cách tick trước quá `2 × pingMs` thì tính giờ lại, `setPaused(false)` gọi `watchdog.touch`; test `clock_gap_does_not_fail`, `resume_resets_timer`. Thấp đã sửa: `plugin_hung` chỉ đánh dấu instance đang chạy (cảnh active, đang bật), không ghi file khi không có gì (`plugin_hung_marks_only_running_instances`); `instance_failed` chạy async, cắt `reason` 64 ký tự. Trung bình (instance kẹt `loading`) và thấp còn lại ghi vào backlog. LẶP LẠI: thêm dòng "clock gap" vào bảng lỗi của skill plugin-contract.
+- Review vòng 2: PASS_WITH_NOTES. Đã sửa: ngưỡng gap nâng lên `timeoutMs − pingMs` (overlay giật vài giây không che treo thật), test `hang_after_gap_still_fails`. Còn mở (thấp): chưa có test mức manager cho `touch` khi resume; chưa có test `plugin_hung` bỏ qua cảnh không active và không `save` khi không có gì; race nhỏ snapshot → mutate có thể ghi file thừa. LẶP LẠI: test chỉ phủ đơn vị con mà không phủ chỗ nối dây (lần 1, chưa thêm vào skill).
 - Cần Nhat: docs/qa/M2.md 11.1–11.5.
-- Session sau bắt đầu từ: kết quả `/review` Task 11, rồi Task 14.
+- Session sau bắt đầu từ: Task 14.
 
 ### 2026-12-22 · Task 15 + 16 — Provider âm thanh và độ sáng · ⏸ chờ kiểm trên Windows (làm trên cloud)
 - Làm ở đâu: session cloud Linux, máy Nhat tắt. Code Windows chỉ được kiểm bằng `cargo clippy --target x86_64-pc-windows-msvc` (biên dịch, chưa chạy thật).

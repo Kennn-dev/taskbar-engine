@@ -92,7 +92,9 @@ export class Watchdog {
     this.lastTick = now;
     // Máy sleep, cửa sổ ẩn lâu (Chromium bóp timer xuống ~1 lần/phút): plugin không có
     // cơ hội trả lời trong khoảng đó, nên tính giờ lại thay vì coi là treo.
-    if (gap > 2 * this.opts.pingMs) {
+    // Ngưỡng: plugin khỏe chỉ bị báo nhầm khi gap ≥ timeout − chu kỳ ping (pong trước
+    // đó đã làm mới `lastSeen`). Đặt thấp hơn thì overlay giật vài giây sẽ che treo thật.
+    if (gap >= this.opts.timeoutMs - this.opts.pingMs) {
       for (const e of this.entries.values()) e.lastSeen = now;
       return;
     }
