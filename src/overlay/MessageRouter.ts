@@ -28,7 +28,7 @@ export class MessageRouter {
   private route(rt: InstanceRuntime, m: TdMessage): void {
     switch (m.kind) {
       case "ready":
-        rt.onReady();
+        this.manager.ready(rt);
         return;
       case "pong":
         this.manager.pong(rt);

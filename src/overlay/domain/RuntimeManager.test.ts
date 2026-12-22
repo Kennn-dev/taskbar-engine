@@ -277,3 +277,34 @@ describe("RuntimeManager hung frames", () => {
     expect(frame("a")).toBeUndefined();
   });
 });
+
+describe("RuntimeManager latest signal", () => {
+  function signals(id: string) {
+    return channels
+      .get(id)!
+      .sent.filter((m) => m.kind === "signal")
+      .map((m) => m.data);
+  }
+
+  it("ready_instance_gets_latest_value_of_each_signal", () => {
+    // `system`/`brightness` chỉ gửi khi đổi: instance sẵn sàng sau lần gửi đầu vẫn
+    // phải nhận giá trị hiện tại.
+    manager.apply(scene(instance("a", { signals: ["system", "time"] })), state());
+    manager.broadcastSignal("system", { theme: "dark" });
+    manager.broadcastSignal("audio", { level: 1 });
+    expect(signals("a")).toEqual([]);
+    frame("a").dispatchEvent(new Event("load"));
+    manager.ready(manager.get("a")!);
+    expect(signals("a")).toEqual([{ name: "system", payload: { theme: "dark" } }]);
+  });
+
+  it("resumed_instance_gets_values_missed_while_paused", () => {
+    manager.apply(scene(instance("a", { signals: ["system"] })), state());
+    ready("a");
+    manager.setPaused(true);
+    manager.broadcastSignal("system", { theme: "light" });
+    expect(signals("a")).toEqual([]);
+    manager.setPaused(false);
+    expect(signals("a")).toEqual([{ name: "system", payload: { theme: "light" } }]);
+  });
+});

@@ -17,6 +17,11 @@ export class RuntimeManager {
   private readonly watchdog: Watchdog;
   /** Plugin đã báo treo; bỏ qua báo trùng tới khi plugin được dựng lại. */
   private readonly hungPlugins = new Set<string>();
+  /**
+   * Giá trị mới nhất của từng tín hiệu. `system`, `brightness` chỉ gửi khi đổi, nên
+   * instance sẵn sàng (hay chạy lại) sau lần gửi đó phải được gửi bù.
+   */
+  private readonly latest = new Map<string, unknown>();
 
   constructor(
     private readonly container: HTMLElement,
@@ -144,7 +149,10 @@ export class RuntimeManager {
     this.paused = paused;
     for (const rt of this.runtimes.values()) {
       if (paused && (rt.state === "ready" || (rt.state === "loading" && !rt.pausePending))) rt.pause();
-      if (!paused && (rt.state === "paused" || rt.pausePending)) rt.resume();
+      if (!paused && (rt.state === "paused" || rt.pausePending)) {
+        rt.resume();
+        this.replay(rt);
+      }
     }
   }
 
@@ -160,19 +168,36 @@ export class RuntimeManager {
     return undefined;
   }
 
+  /** Plugin báo `ready`: chuyển trạng thái rồi gửi bù giá trị tín hiệu mới nhất. */
+  ready(rt: InstanceRuntime): void {
+    rt.onReady();
+    this.replay(rt);
+  }
+
   /** Gửi tín hiệu cho instance đã khai báo nó. `cursor` (toạ độ overlay) được dịch về toạ độ instance. */
   broadcastSignal(name: string, payload: unknown): void {
+    this.latest.set(name, payload);
     for (const rt of this.runtimes.values()) {
-      if (!rt.instance.signals.includes(name)) continue;
-      if (name === "cursor" && isCursor(payload)) {
-        const g = rt.geometry;
-        const x = payload.x - g.left;
-        const y = payload.y - g.top;
-        const inside = x >= 0 && y >= 0 && x < g.width && y < g.height;
-        rt.deliver(name, { ...payload, x, y, inside });
-      } else {
-        rt.deliver(name, payload);
-      }
+      if (rt.instance.signals.includes(name)) this.deliverTo(rt, name, payload);
+    }
+  }
+
+  private deliverTo(rt: InstanceRuntime, name: string, payload: unknown): void {
+    if (name === "cursor" && isCursor(payload)) {
+      const g = rt.geometry;
+      const x = payload.x - g.left;
+      const y = payload.y - g.top;
+      const inside = x >= 0 && y >= 0 && x < g.width && y < g.height;
+      rt.deliver(name, { ...payload, x, y, inside });
+    } else {
+      rt.deliver(name, payload);
+    }
+  }
+
+  private replay(rt: InstanceRuntime): void {
+    if (rt.state !== "ready") return;
+    for (const name of rt.instance.signals) {
+      if (this.latest.has(name)) this.deliverTo(rt, name, this.latest.get(name));
     }
   }
 
