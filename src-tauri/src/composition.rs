@@ -7,6 +7,7 @@ use std::sync::{Arc, Weak};
 
 use crate::application::catalog_service::{CatalogDeps, CatalogService};
 use crate::application::errors::AppError;
+use crate::application::instance_storage::InstanceStorage;
 use crate::application::overlay_coordinator::{OverlayCoordinator, RefreshQueue};
 use crate::application::ports::{Clock, EventPublisher, FontCatalog, OverlaySurface, SystemProbe};
 use crate::application::scene_resolver::ResolvedScene;
@@ -16,6 +17,7 @@ use crate::domain::catalog::manifest::Manifest;
 use crate::domain::shared::ids::{InstanceId, PluginId};
 use crate::infrastructure::fs_asset_store::FsAssetStore;
 use crate::infrastructure::fs_plugin_repository::FsPluginRepository;
+use crate::infrastructure::json_kv_store::JsonKvStore;
 use crate::infrastructure::json_scene_repository::JsonSceneRepository;
 use crate::infrastructure::plugin_protocol::{PluginProtocol, ProtocolLookup};
 use crate::infrastructure::tauri_event_publisher::{EventSink, SceneFeed, TauriEventPublisher};
@@ -30,6 +32,7 @@ pub struct Adapters {
     pub reader: Arc<ZipPackageReader>,
     pub scenes: Arc<JsonSceneRepository>,
     pub assets: Arc<FsAssetStore>,
+    pub kv: Arc<JsonKvStore>,
     pub sink: Arc<dyn EventSink>,
     pub clock: Arc<dyn Clock>,
     pub probe: Arc<dyn SystemProbe>,
@@ -39,7 +42,7 @@ pub struct Adapters {
 
 impl Adapters {
     /// Adapter file trong thư mục dữ liệu của app:
-    /// `plugins/`, `staging/`, `instances/<id>/files`, `scenes.json` ở gốc.
+    /// `plugins/`, `staging/`, `instances/<id>/{files,storage}`, `scenes.json` ở gốc.
     pub fn on_disk(
         data: &Path,
         sink: Arc<dyn EventSink>,
@@ -58,6 +61,7 @@ impl Adapters {
             reader: Arc::new(reader),
             scenes: Arc::new(JsonSceneRepository::new(data)),
             assets: Arc::new(FsAssetStore::new(data.join("instances"))),
+            kv: Arc::new(JsonKvStore::new(data.join("instances"))),
             sink,
             clock,
             probe,
@@ -88,6 +92,7 @@ pub fn build(a: Adapters) -> AppState {
         plugins: catalog.clone(),
         events,
     }));
+    let storage = Arc::new(InstanceStorage::new(a.kv, scenes.clone()));
     let protocol = Arc::new(PluginProtocol::new(Arc::new(Lookup {
         catalog: Arc::downgrade(&catalog),
         scenes: Arc::downgrade(&scenes),
@@ -109,6 +114,7 @@ pub fn build(a: Adapters) -> AppState {
     AppState {
         catalog,
         scenes,
+        storage,
         protocol,
         overlay,
         overlay_queue,
@@ -353,6 +359,30 @@ mod tests {
             .map(|(_, v)| v.clone())
             .unwrap();
         assert!(csp.contains("connect-src 'self' http://tdp0.localhost"));
+    }
+
+    #[test]
+    fn storage_persists_across_restarts_and_goes_with_instance() {
+        let tmp = TempDir::new("composition-storage");
+        let id = {
+            let state = build_in(&tmp, Arc::new(Sink::default()));
+            dev_bootstrap(&state, &debug_dir()).unwrap();
+            let id = InstanceId::parse(&state.resolved_scene().instances[0].id).unwrap();
+            state.storage.set(&id, "n", serde_json::json!(7)).unwrap();
+            id
+        };
+        let state = build_in(&tmp, Arc::new(Sink::default()));
+        assert_eq!(
+            state.storage.get(&id, "n").unwrap(),
+            Some(serde_json::json!(7))
+        );
+        state.scenes.remove_instance(&id).unwrap();
+        assert!(!tmp.path().join("instances").join(id.to_string()).exists());
+        assert_eq!(
+            state.storage.get(&id, "n").unwrap_err().code,
+            crate::application::errors::AppErrorCode::InstanceNotFound
+        );
+        assert!(!tmp.path().join("instances").join(id.to_string()).exists());
     }
 
     #[test]

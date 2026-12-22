@@ -10,6 +10,14 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 export const commands = {
 	getResolvedScene: (options?: InvokeOptions) => __TAURI_INVOKE<ResolvedScene>("get_resolved_scene", undefined, options),
 	getOverlayState: (options?: InvokeOptions) => __TAURI_INVOKE<OverlayState>("get_overlay_state", undefined, options),
+	/**
+	 * `decor.storage.get`. Chạy trên thread pool; overlay gửi lệnh storage nối tiếp
+	 * theo từng instance nên thứ tự get/set của plugin được giữ.
+	 */
+	storageGet: (instanceId: string, key: string, options?: InvokeOptions) => __TAURI_INVOKE<StorageGetResult>("storage_get", { instanceId, key }, options),
+	/** `decor.storage.set`. Vượt 1 MB thì trả `StorageQuotaExceeded`, dữ liệu cũ giữ nguyên. */
+	storageSet: (instanceId: string, key: string, value: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<null>("storage_set", { instanceId, key, value }, options),
+	storageRemove: (instanceId: string, key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("storage_remove", { instanceId, key }, options),
 	getSceneBook: (options?: InvokeOptions) => __TAURI_INVOKE<SceneBookDto>("get_scene_book", undefined, options),
 	/** Thêm plugin lên trên cùng cảnh đang chạy. Trả id instance mới. */
 	addInstance: (pluginId: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("add_instance", { pluginId }, options),
@@ -85,6 +93,9 @@ export type InstanceDto = {
 	/**  Giá trị đang lưu. Ảnh là `{ kind: "bundled" | "userFile", path }`. */
 	values: { [key in string]: unknown },
 };
+
+/**  Giá trị JSON tùy ý đi qua lệnh Tauri (`unknown` ở TS). */
+export type JsonValue = unknown;
 
 export type LayoutDto = { kind: "full"; heightRatio: number } | { kind: "region"; from: number; to: number; heightRatio: number };
 
@@ -209,6 +220,12 @@ export type SettingKindDto_Deserialize = { type: "text"; default: string; maxLen
 export type SettingKindDto_Serialize = { type: "text"; default: string; maxLength: number | null; placeholder: LocalizedDto_Serialize | null } | { type: "textarea"; default: string; maxLength: number | null } | { type: "number"; default: number; min: number | null; max: number | null; step: number | null } | { type: "range"; default: number; min: number; max: number; step: number } | { type: "boolean"; default: boolean } | { type: "select"; default: string; options: SelectOptionDto_Serialize[] } | { type: "color"; default: string } | { type: "image"; default: string | null } | { type: "font"; default: string } | 
 /**  Loại app chưa biết: form hiện thông báo, plugin luôn nhận `default`. */
 { type: "unsupported"; typeName: string; default: unknown };
+
+/**  Kết quả `storage_get`. `found: false` nghĩa là chưa có key (plugin nhận `undefined`). */
+export type StorageGetResult = {
+	found: boolean,
+	value: unknown,
+};
 
 /**  Các giá trị cần đổi của một instance (`key → giá trị JSON`). */
 export type ValuesPatch = { [key in string]: unknown };

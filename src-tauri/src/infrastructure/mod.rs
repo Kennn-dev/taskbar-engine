@@ -2,6 +2,7 @@
 
 pub mod fs_asset_store;
 pub mod fs_plugin_repository;
+pub mod json_kv_store;
 pub mod json_scene_repository;
 pub mod log_sink;
 pub mod migrations;

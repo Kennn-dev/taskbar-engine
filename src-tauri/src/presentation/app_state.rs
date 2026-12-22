@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use crate::application::catalog_service::CatalogService;
+use crate::application::instance_storage::InstanceStorage;
 use crate::application::overlay_coordinator::{OverlayCoordinator, RefreshQueue};
 use crate::application::overlay_state::OverlayState;
 use crate::application::ports::FontCatalog;
@@ -13,6 +14,8 @@ use crate::infrastructure::plugin_protocol::PluginProtocol;
 pub struct AppState {
     pub catalog: Arc<CatalogService>,
     pub scenes: Arc<SceneService>,
+    /// `decor.storage` của plugin.
+    pub storage: Arc<InstanceStorage>,
     /// Cũng được `manage` riêng (`Arc<PluginProtocol>`) cho handler `tdpN`.
     /// Pool origin dùng chung lấy qua `protocol.pool()`.
     pub protocol: Arc<PluginProtocol>,

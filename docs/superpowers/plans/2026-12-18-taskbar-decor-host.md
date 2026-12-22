@@ -533,14 +533,14 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 - Test: mod tests
 
 **Interfaces:**
-- Produces: `InstanceStorage::{get(id, key) -> Option<Value>, set(id, key, value) -> Result<(), AppError>, remove(id, key)}`, kiểm quota 1 048 576 byte, dùng port `KvStore`. Adapter lưu ở `instances/<id>/storage.json`, ghi nguyên tử.
+- Produces: `InstanceStorage::{get(id, key) -> Result<Option<Value>, AppError>, set(id, key, value) -> Result<(), AppError>, remove(id, key) -> Result<(), AppError>}`, kiểm quota 1 048 576 byte (JSON gọn của cả bộ sau khi sửa), dùng port `KvStore` và `InstanceLookup` (id không còn trong cảnh → `InstanceNotFound`, không tạo lại thư mục). Adapter `JsonKvStore` lưu ở `instances/<id>/storage/kv.json` (`{ schema_version: 1, data }`, cùng thư mục với ảnh nên gỡ instance là xóa luôn), ghi nguyên tử, file hỏng → `.bak`. Lệnh `storage_get` trả `StorageGetResult { found, value }`; `TauriHostBridge` gửi lệnh storage nối tiếp theo từng instance.
 
-- [ ] **Step 1:** Viết các test sau:
+- [x] **Step 1:** Viết các test sau:
   - `roundtrip`
   - `quota_rejects_and_keeps_old` (trả `StorageQuotaExceeded`)
   - `instances_isolated`
-- [ ] **Step 2:** Run `cargo test storage` → FAIL. Implement. Run lại → PASS.
-- [ ] **Step 3:** Commit `feat: instance storage`.
+- [x] **Step 2:** Run `cargo test storage` → FAIL. Implement. Run lại → PASS.
+- [x] **Step 3:** Commit `feat: instance storage`.
 
 ### Task 13: Registry tín hiệu và provider cursor / time / system
 

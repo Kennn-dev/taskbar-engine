@@ -1,11 +1,19 @@
 # Progress — sổ bàn giao giữa các session AI
 
 ## Trạng thái hiện tại
-- **Mốc:** M2 ⏳ (M1 đã merge, PR #2) · **Task kế tiếp:** Task 11 (Task 10 đã review xong, chờ QA tay) · **Nhánh:** `m2`
+- **Mốc:** M2 ⏳ (M1 đã merge, PR #2) · **Task kế tiếp:** Task 11 (Task 10 đã review xong, chờ QA tay; Task 12 xong trên nhánh `m2-task12`, cần merge vào `m2`) · **Nhánh:** `m2`
 - **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–10.7 (phóng to, toàn màn hình, taskbar tự ẩn, khởi động lại Explorer, đổi scale, rút sạc).
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
+
+### 2026-12-22 · Task 12 — Storage của instance · ✅ xong (làm trên cloud, nhánh `m2-task12`)
+- Làm ở đâu: session cloud trên Linux, vì máy Nhat đang tắt; Task 12 không đụng Win32. Build Linux cần `src-tauri/icons/icon.png` (chỉ tạo tạm, không commit). Nhánh riêng `m2-task12` tách từ `m2` @9a5ad0d để không đè việc Task 11 trên máy; merge vào `m2` trước khi làm tiếp.
+- Đã làm: `application/instance_storage.rs` (`InstanceStorage`, quota `STORAGE_QUOTA_BYTES`, DTO `JsonValue`, `StorageGetResult`; 6 test), port `KvStore` + `InstanceLookup` (SceneService cài đặt), `infrastructure/json_kv_store.rs` (`instances/<id>/storage/kv.json`, `schema_version`, `.bak` khi hỏng; 6 test), lệnh `storage_get/set/remove` (async), `AppState.storage`, test composition (còn sau khi khởi động lại, mất khi gỡ instance). TS: `TauriHostBridge` gọi lệnh thật, hàng đợi nối tiếp theo instance, lỗi thành `Error("Code: detail")`; 5 test. Tổng 203 test Rust (trên Linux, thiếu test chỉ-Windows), 58 test TS.
+- Quyết định: chữ ký lệch plan (get trả `Result`, thêm `InstanceLookup`, đường dẫn `storage/kv.json` theo `FsAssetStore`), đã sửa plan. `get` trả `{found, value}` để plugin phân biệt `null` đã lưu với chưa có key.
+- Chưa kiểm: chạy thật trên Windows (plugin debug hiện `storage ok N`, N tăng mỗi lần mở lại app) — thêm vào QA M2 mục 12.1. Clippy trên Linux không kiểm code `cfg(windows)` (Task 12 không đụng).
+- Review: không cần — rủi ro thấp.
+- Session sau bắt đầu từ: merge `m2-task12` vào `m2`, rồi Task 11.
 
 ### 2026-12-22 · Task 10 — VisibilityPolicy, OverlayCoordinator, watcher Win32 · ⏸ chờ QA tay
 - Đã làm: `domain/display/visibility_policy.rs` (`decide`, `is_touching`, `covers_monitor`, `autohide_taskbar_hidden`; 15 test). `application/overlay_coordinator.rs` (làm mới trên thread riêng qua `RefreshQueue`, gọi Win32 ngoài khóa; 9 test). `win32/system_probe.rs::snapshot` (fullscreen, pin, taskbar ẩn, cửa sổ chạm). `win32/win_events.rs` (hook foreground + locationchange gộp 100 ms, cửa sổ ẩn nhận TaskbarCreated/DPI/display/setting/power, poll 500 ms). `GlobalChanged` → làm mới overlay. `app.manage(state)` ngay sau `build` (ghi chú review M1). Tổng 183 test Rust, 53 test TS.

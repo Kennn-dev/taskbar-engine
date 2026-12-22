@@ -1,21 +1,55 @@
 // HostBridge thật, nói chuyện với Rust qua Tauri. Các lệnh chưa có ở mốc này
-// (storage: Task 12, subscriptions: Task 13, hit regions: Task 14, instance_failed: Task 11)
-// được thay bằng hành vi an toàn: storage trả lỗi, còn lại chỉ ghi console.
+// (subscriptions: Task 13, hit regions: Task 14, instance_failed: Task 11)
+// được thay bằng hành vi an toàn: chỉ ghi console.
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { commands, type OverlayState, type ResolvedScene } from "../../shared/bindings";
 import type { HostBridge } from "../domain/ports";
 
-const NOT_YET = "storage chưa hỗ trợ";
+/** Lỗi Rust (`AppError { code, detail }`) thành `Error` có mã ở đầu, để plugin đọc được. */
+function storageError(e: unknown): Error {
+  if (typeof e === "object" && e !== null && typeof (e as { code?: unknown }).code === "string") {
+    const { code, detail } = e as { code: string; detail?: string | null };
+    return new Error(detail ? `${code}: ${detail}` : code);
+  }
+  return e instanceof Error ? e : new Error(String(e));
+}
 
 export class TauriHostBridge implements HostBridge {
-  async storageGet(): Promise<unknown> {
-    throw new Error(NOT_YET);
+  /** Hàng đợi storage theo từng instance (xem `queue`). */
+  private tails = new Map<string, Promise<unknown>>();
+
+  /**
+   * Lệnh storage chạy trên thread pool phía Rust nên không giữ thứ tự gọi. Gửi nối tiếp
+   * theo từng instance để `set` rồi `get` ngay sau đó luôn thấy giá trị mới.
+   */
+  private queue<T>(instanceId: string, op: () => Promise<T>): Promise<T> {
+    const tail = this.tails.get(instanceId) ?? Promise.resolve();
+    const run = tail.then(op, op);
+    const settled = run.catch(() => undefined);
+    this.tails.set(instanceId, settled);
+    void settled.then(() => {
+      if (this.tails.get(instanceId) === settled) this.tails.delete(instanceId);
+    });
+    return run.catch((e: unknown) => {
+      throw storageError(e);
+    });
   }
-  async storageSet(): Promise<void> {
-    throw new Error(NOT_YET);
+
+  storageGet(instanceId: string, key: string): Promise<unknown> {
+    return this.queue(instanceId, async () => {
+      const r = await commands.storageGet(instanceId, key);
+      return r.found ? r.value : undefined;
+    });
   }
-  async storageRemove(): Promise<void> {
-    throw new Error(NOT_YET);
+  storageSet(instanceId: string, key: string, value: unknown): Promise<void> {
+    return this.queue(instanceId, async () => {
+      await commands.storageSet(instanceId, key, value);
+    });
+  }
+  storageRemove(instanceId: string, key: string): Promise<void> {
+    return this.queue(instanceId, async () => {
+      await commands.storageRemove(instanceId, key);
+    });
   }
   log(instanceId: string, level: "info" | "error", args: unknown[]): void {
     (level === "error" ? console.error : console.info)(`[plugin ${instanceId}]`, ...args);

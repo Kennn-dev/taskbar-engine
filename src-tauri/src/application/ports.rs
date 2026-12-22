@@ -1,9 +1,9 @@
 //! Port: trait mà application cần, infrastructure cài đặt, `lib.rs` cắm vào.
 //!
-//! Port của các task sau (SceneRepository, AssetStore, KvStore, SystemProbe,
-//! OverlaySurface, PluginProcessControl) được thêm vào đây ở đúng task dùng tới
-//! chúng, khi đã có kiểu domain mà chúng nhận và trả.
+//! Port của các task sau (ví dụ `PluginProcessControl`) được thêm vào đây ở đúng task
+//! dùng tới chúng, khi đã có kiểu domain mà chúng nhận và trả.
 
+use serde_json::{Map, Value};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
@@ -206,4 +206,18 @@ pub trait OverlaySurface: Send + Sync {
 /// Nơi lấy cài đặt chung (`SceneService` trong app thật).
 pub trait GlobalSettingsSource: Send + Sync {
     fn global(&self) -> GlobalSettings;
+}
+
+/// Storage của plugin (`decor.storage`): mỗi instance một bộ `key → giá trị JSON`.
+pub trait KvStore: Send + Sync {
+    /// Đọc cả bộ của instance. Chưa có file thì trả bộ rỗng. File hỏng được giữ lại
+    /// thành `.bak` và coi như rỗng.
+    fn load(&self, instance: &InstanceId) -> Result<Map<String, Value>, StorageError>;
+    /// Ghi nguyên tử cả bộ (`.tmp` rồi đổi tên).
+    fn save(&self, instance: &InstanceId, data: &Map<String, Value>) -> Result<(), StorageError>;
+}
+
+/// Hỏi instance có còn trong dữ liệu cảnh không (`SceneService` cài đặt).
+pub trait InstanceLookup: Send + Sync {
+    fn exists(&self, id: &InstanceId) -> bool;
 }
