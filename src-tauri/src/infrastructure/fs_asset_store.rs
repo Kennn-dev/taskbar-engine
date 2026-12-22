@@ -72,6 +72,11 @@ impl AssetStore for FsAssetStore {
         Ok(name)
     }
 
+    fn path_of(&self, instance: &InstanceId, file: &str) -> Option<PathBuf> {
+        let p = self.files_dir(instance).join(file);
+        (plain_name(file) && p.is_file()).then_some(p)
+    }
+
     fn delete(&self, instance: &InstanceId, file: &str) {
         if plain_name(file) {
             let _ = fs::remove_file(self.files_dir(instance).join(file));

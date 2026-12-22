@@ -1,14 +1,19 @@
 // Cửa duy nhất để settings gọi Rust (luật `settings-via-client`). Lỗi luôn là `UiError`.
 import { listen } from "@tauri-apps/api/event";
-import { open } from "@tauri-apps/plugin-dialog";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import {
   commands,
   type AppErrorCode,
+  type CapabilityDto,
+  type ImportDoneDto_Serialize,
+  type ImportPreviewDto_Serialize,
   type InstanceDto,
   type PluginDto_Serialize,
   type SceneBookDto,
   type SettingDefDto_Serialize,
   type SettingKindDto_Serialize,
+  type SignalDescriptorDto_Serialize,
 } from "../../shared/bindings";
 import { getLang, t, type Lang } from "../i18n";
 
@@ -17,6 +22,10 @@ export type Instance = InstanceDto;
 export type Plugin = PluginDto_Serialize;
 export type SettingDef = SettingDefDto_Serialize;
 export type SettingKind = SettingKindDto_Serialize;
+export type Capability = CapabilityDto;
+export type ImportPreview = ImportPreviewDto_Serialize;
+export type ImportDone = ImportDoneDto_Serialize;
+export type Signal = SignalDescriptorDto_Serialize;
 export type Values = Record<string, unknown>;
 
 export class UiError extends Error {
@@ -70,6 +79,24 @@ function serial<T>(op: () => Promise<T>): Promise<T> {
   return run;
 }
 
+const ZIP_FILTER = [{ name: "Zip", extensions: ["zip"] }];
+
+/** Hỏi nơi lưu rồi ghi. Chờ các lệnh ghi trước xong để gói có giá trị vừa sửa. */
+async function saveZip(
+  fileName: string,
+  write: (dest: string) => Promise<unknown>,
+): Promise<void> {
+  const dest = await save({ defaultPath: fileName, filters: ZIP_FILTER });
+  if (dest) await serial(() => call(write(dest)));
+}
+
+function onChanged(cb: () => void): () => void {
+  const offs = [listen("scene-changed", cb), listen("catalog-changed", cb)];
+  return () => {
+    for (const p of offs) void p.then((off) => off());
+  };
+}
+
 /** Những gì tab Cảnh cần; test thay bằng bản giả. */
 export interface ScenesApi {
   getSceneBook(): Promise<SceneBook>;
@@ -81,6 +108,8 @@ export interface ScenesApi {
   updateInstanceValues(id: string, patch: Values): Promise<void>;
   /** Mở hộp thoại chọn ảnh; người dùng hủy thì không làm gì. */
   pickAndSetImage(id: string, key: string): Promise<void>;
+  /** Hỏi nơi lưu rồi đóng gói plugin kèm cấu hình của instance; hủy thì không làm gì. */
+  exportInstance(id: string, fileName: string): Promise<void>;
   /** Gọi `cb` khi cảnh hoặc catalog đổi. Trả hàm hủy. */
   onChanged(cb: () => void): () => void;
 }
@@ -110,10 +139,58 @@ export const tauriScenesApi: ScenesApi = {
     if (typeof path !== "string") return;
     await serial(() => call(commands.setInstanceImage(id, key, path)));
   },
-  onChanged: (cb) => {
-    const offs = [listen("scene-changed", cb), listen("catalog-changed", cb)];
-    return () => {
-      for (const p of offs) void p.then((off) => off());
-    };
+  exportInstance: (id, fileName) =>
+    saveZip(fileName, (dest) => commands.exportInstance(id, dest)),
+  onChanged,
+};
+
+/** Những gì tab Plugin cần; test thay bằng bản giả. */
+export interface PluginsApi {
+  getLanguage(): Promise<Lang>;
+  listPlugins(): Promise<Plugin[]>;
+  listSignals(): Promise<Signal[]>;
+  /** Mở hộp thoại chọn file zip; `null` khi người dùng hủy. */
+  pickPackage(): Promise<string | null>;
+  previewImport(path: string): Promise<ImportPreview>;
+  confirmImport(previewId: string): Promise<ImportDone>;
+  cancelImport(previewId: string): Promise<void>;
+  removePlugin(id: string): Promise<void>;
+  /** Số instance (mọi cảnh) đang dùng plugin. */
+  countInstances(id: string): Promise<number>;
+  /** Hỏi nơi lưu rồi đóng gói plugin; hủy thì không làm gì. */
+  exportPlugin(id: string, fileName: string): Promise<void>;
+  onChanged(cb: () => void): () => void;
+  /** Gọi `cb` với đường dẫn các file được thả vào cửa sổ. Trả hàm hủy. */
+  onFilesDropped(cb: (paths: string[]) => void): () => void;
+}
+
+export const tauriPluginsApi: PluginsApi = {
+  getLanguage: async () =>
+    (await call(commands.getSceneBook())).language === "en" ? "en" : "vi",
+  listPlugins: () => call(commands.listPlugins()),
+  listSignals: () => call(commands.listSignalDescriptors()),
+  pickPackage: async () => {
+    const path = await open({
+      multiple: false,
+      directory: false,
+      filters: ZIP_FILTER,
+    });
+    return typeof path === "string" ? path : null;
+  },
+  previewImport: (path) => call(commands.previewImport(path)),
+  confirmImport: (id) => serial(() => call(commands.confirmImport(id))),
+  cancelImport: (id) => call(commands.cancelImport(id)),
+  removePlugin: async (id) => {
+    await serial(() => call(commands.removePlugin(id)));
+  },
+  countInstances: (id) => call(commands.countPluginInstances(id)),
+  exportPlugin: (id, fileName) =>
+    saveZip(fileName, (dest) => commands.exportPlugin(id, dest)),
+  onChanged,
+  onFilesDropped: (cb) => {
+    const off = getCurrentWebview().onDragDropEvent((e) => {
+      if (e.payload.type === "drop") cb(e.payload.paths);
+    });
+    return () => void off.then((f) => f());
   },
 };

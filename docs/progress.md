@@ -1,11 +1,22 @@
 # Progress — sổ bàn giao giữa các session AI
 
 ## Trạng thái hiện tại
-- **Mốc:** M2 ⏳ (M1 đã merge, PR #2) · **Task kế tiếp:** `/milestone M2`, rồi Task 17 (M3) · Code Task 10–16 xong hết; còn QA tay docs/qa/M2.md · **Nhánh:** `claude/project-thread-unkyka` (tách từ `m2` @29ee79f, có Task 14; cần gộp vào `m2`)
-- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 (click/kéo) và 15.5–15.7 (âm thanh) mới.
+- **Mốc:** M3 ⏳ (M2 đã merge, PR #3) · **Task kế tiếp:** Task 18 · **Nhánh:** `claude/project-thread-unkyka` (đi từ `main` @670f624)
+- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 (click/kéo) và 15.5–15.7 (âm thanh) mới. QA M3 (docs/qa/M3.md): 17.1–17.6.
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
+
+### 2026-12-22 · Task 17 — Tab Plugin: import, gỡ, export · ⏸ chờ QA tay
+- Đã làm: tab Plugin (cài từ zip bằng nút hoặc kéo thả, xem trước quyền, cập nhật, gỡ có báo số chỗ bị ảnh hưởng, xuất zip) và nút "Chia sẻ…" cho từng instance ở tab Cảnh. Gói chia sẻ mang theo giá trị, bố cục, độ mờ và ảnh riêng; mở ra thì instance được dựng lại.
+- Sửa lỗi có sẵn: cập nhật plugin mà overlay vẫn chạy bản cũ, vì `entryUrl` không đổi → kèm `?v=<version>`.
+- Riêng tư: xuất plugin đã cài từ gói chia sẻ thì không kèm cấu hình và ảnh của người gửi trước.
+- Chạy thật trên máy Nhat với plugin thử `qa.transfer`: cài, chia sẻ, cập nhật, chặn bản thấp hơn, gỡ, dựng lại từ gói đều đạt; dữ liệu app sau khi thử giống hệt trước.
+- Test Rust thấy đỏ trước. Test giao diện viết cùng lúc với code, chưa thấy đỏ trước.
+- Quyết định: chữ ký khác plan, đã ghi ở cuối Task 17 trong plan.
+- Review: đang chờ (rủi ro cao: thêm quyền `dialog:allow-save` và lệnh nhận đường dẫn).
+- Cần Nhat: docs/qa/M3.md 17.1–17.6.
+- Session sau bắt đầu từ: Task 18.
 
 ### 2026-12-22 · /milestone M2 — review cả nhánh, sửa lỗi · ⏸ chờ QA tay
 - Review vòng 1: **FAIL** (1 cao, 6 trung bình, 5 thấp). Đã sửa 7 mục cao và trung bình:

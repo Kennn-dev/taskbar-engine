@@ -24,8 +24,12 @@ use crate::domain::shared::ids::{AssetPath, InstanceId, PluginId};
 use crate::domain::signal::descriptor::SignalDescriptor;
 use crate::domain::signal::name::SignalName;
 
-/// Nội dung `instance.json` ở gốc gói (nếu có): preset cho instance đầu tiên.
-/// Task 17 mới đọc chi tiết; ở đây chỉ giữ nguyên JSON.
+/// Tên file cấu hình instance ở gốc gói, và thư mục ảnh đi kèm nó.
+pub const PRESET_FILE: &str = "instance.json";
+pub const PRESET_IMAGES_DIR: &str = "instance-files";
+
+/// Nội dung `instance.json` ở gốc gói (nếu có): preset cho instance đầu tiên. Đọc chi
+/// tiết bằng `InstancePresetData::from_json`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct InstancePreset(pub serde_json::Value);
 
@@ -55,6 +59,8 @@ pub enum PackageError {
     TooLarge { limit_bytes: u64 },
     #[error("gói có quá {limit_files} file")]
     TooManyFiles { limit_files: usize },
+    #[error("không phải file zip, hoặc file hỏng: {0}")]
+    BadZip(String),
     #[error("không có manifest.json ở gốc gói")]
     ManifestNotAtRoot,
     #[error(transparent)]
@@ -84,14 +90,25 @@ pub trait PackageReader: Send + Sync {
     fn discard(&self, staged: &StagedPackage);
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub enum ExtraContent {
+    Bytes(Vec<u8>),
+    File(PathBuf),
+}
+
+/// File thêm vào gói lúc export, ngoài file của plugin.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExtraFile {
+    /// Đường dẫn trong gói, dùng `/`.
+    pub name: String,
+    pub content: ExtraContent,
+}
+
 pub trait PackageWriter: Send + Sync {
-    /// Nén thư mục `dir`, thêm các file `extra` (tên, nội dung) ở gốc, ghi ra `dest`.
-    fn write(
-        &self,
-        dir: &Path,
-        extra: &[(String, Vec<u8>)],
-        dest: &Path,
-    ) -> Result<(), StorageError>;
+    /// Nén thư mục `dir` cùng các file `extra`, ghi ra `dest`. Cấu hình instance nằm sẵn
+    /// trong `dir` (`PRESET_FILE`, `PRESET_IMAGES_DIR`: của người đã chia sẻ gói này) bị
+    /// bỏ qua, chỉ lấy từ `extra`. Vượt trần của gói thì báo lỗi, vì không ai import được.
+    fn write(&self, dir: &Path, extra: &[ExtraFile], dest: &Path) -> Result<(), PackageError>;
 }
 
 pub trait PluginRepository: Send + Sync {
@@ -146,6 +163,8 @@ pub trait AssetStore: Send + Sync {
     /// Copy file người dùng chọn vào thư mục của instance, trả tên file mới.
     /// File lớn hơn trần của adapter thì trả `TooLarge` và không copy.
     fn import(&self, instance: &InstanceId, src: &Path) -> Result<String, ImportError>;
+    /// Đường dẫn thật của một file người dùng. `None` nếu tên lạ hoặc file đã mất.
+    fn path_of(&self, instance: &InstanceId, file: &str) -> Option<PathBuf>;
     /// Xóa một file của instance. Không có thì bỏ qua.
     fn delete(&self, instance: &InstanceId, file: &str);
     /// Xóa cả thư mục dữ liệu của instance (ảnh và storage).

@@ -673,14 +673,22 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `ImportDialog`: hiện tên, tác giả, phiên bản (kèm "cập nhật từ x.y.z" nếu là cập nhật), và danh sách quyền. Nhãn của tín hiệu lấy từ `list_signal_descriptors`; `network` hiện là "Kết nối tới: …"; `interactive` hiện là "Nhận click và kéo chuột". Hỗ trợ kéo thả file zip vào cửa sổ.
   - Xác nhận gỡ plugin báo số instance sẽ chuyển sang `missing`.
 
-- [ ] **Step 1:** Viết các test sau:
+- [x] **Step 1:** Viết các test sau:
   - `permission_labels_from_descriptors`
   - `update_shows_version_change`
   - `error_code_message_shown`
   - `remove_confirm_shows_affected_count`
   - Rust: `export_instance_roundtrip_recreates_instance_with_values`
-- [ ] **Step 2:** Run test → FAIL. Implement. Run lại → PASS.
-- [ ] **Step 3:** Commit `feat(settings): plugins tab`.
+- [x] **Step 2:** Run test → FAIL. Implement. Run lại → PASS.
+- [x] **Step 3:** Commit `feat(settings): plugins tab`.
+
+**Code thật (2026-12-22), khác bản đầu:**
+- `application/plugin_transfer.rs` (`PluginTransfer::{confirm_import, export_instance}`) nối `CatalogService` với `SceneService`, không giữ hai khóa cùng lúc. `SceneService` thêm `add_instance_from_preset(plugin_id, preset, plugin_dir)`, `export_instance(id) -> InstanceExport`, `count_instances_of(plugin)`.
+- `domain/scene/preset.rs` (`InstancePresetData`): `instance.json` = `{ schemaVersion: 1, layout, opacity, values }`; có thêm `opacity`. Ảnh người dùng nằm ở `instance-files/` trong gói. Đọc dễ dãi: phần sai thì dùng mặc định, vì gói đến từ người lạ.
+- `PackageWriter::write(dir, &[ExtraFile], dest) -> Result<(), PackageError>`: bỏ qua cấu hình và ảnh của người chia sẻ trước còn nằm trong thư mục plugin; vượt 50 MB hay 5 000 file thì báo lỗi. `CatalogService::export` chỉ ghi file `.zip`. `AssetStore::path_of`.
+- `entryUrl` kèm `?v=<version>`: trước đó cập nhật plugin không đổi URL nên overlay vẫn chạy bản cũ tới khi mở lại app.
+- Lệnh thêm: `cancel_import`, `count_plugin_instances`. Mã lỗi mới `ZipInvalid` (mục backlog của Task 3). Quyền mới `dialog:allow-save` cho cửa sổ settings.
+- Nút "Chia sẻ…" (export instance) nằm ở từng dòng của tab Cảnh. `App.tsx` có thanh tab; hai tab luôn được dựng để kéo thả chạy ở mọi tab.
 
 ### Task 18: Tab Cảnh đầy đủ và tab Cài đặt chung
 

@@ -53,6 +53,18 @@ export const commands = {
 	imageExtensions: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("image_extensions", undefined, options),
 	/** Tín hiệu app hỗ trợ, nhãn quyền và tần suất, lấy từ registry (không hardcode ở UI). */
 	listSignalDescriptors: (options?: InvokeOptions) => __TAURI_INVOKE<SignalDescriptorDto_Serialize[]>("list_signal_descriptors", undefined, options),
+	/** Giải nén và kiểm gói zip, chưa cài gì. */
+	previewImport: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<ImportPreviewDto_Serialize>("preview_import", { path }, options),
+	/** Cài gói đã xem trước; gói có kèm cấu hình thì thêm luôn instance vào cảnh đang chạy. */
+	confirmImport: (previewId: string, options?: InvokeOptions) => __TAURI_INVOKE<ImportDoneDto_Serialize>("confirm_import", { previewId }, options),
+	/** Bỏ gói đang xem trước, dọn file tạm. */
+	cancelImport: (previewId: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_import", { previewId }, options),
+	removePlugin: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_plugin", { id }, options),
+	/** Số instance (mọi cảnh) đang dùng plugin, để báo trước khi gỡ. */
+	countPluginInstances: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("count_plugin_instances", { id }, options),
+	exportPlugin: (id: string, dest: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("export_plugin", { id, dest }, options),
+	/** Đóng gói plugin kèm cấu hình và ảnh của một instance. */
+	exportInstance: (id: string, dest: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("export_instance", { id, dest }, options),
 };
 
 /** Built-in Tauri events */
@@ -94,7 +106,7 @@ export const tauriEvents = {
 /* Types */
 export type AppError = AppError_Serialize | AppError_Deserialize;
 
-export type AppErrorCode = "ZipUnsafePath" | "ZipTooLarge" | "ZipTooManyFiles" | "ManifestNotAtRoot" | "ManifestInvalid" | "PluginNeedsNewerApp" | "VersionNotHigher" | "PluginNotFound" | "PluginIdConflict" | "PreviewNotFound" | "SceneNotFound" | "InstanceNotFound" | "InvalidValue" | "LastSceneCannotBeDeleted" | "StorageQuotaExceeded" | "OriginPoolExhausted" | "RendererKillFailed" | "Io" | "FileTooLarge";
+export type AppErrorCode = "ZipUnsafePath" | "ZipTooLarge" | "ZipTooManyFiles" | "ZipInvalid" | "ManifestNotAtRoot" | "ManifestInvalid" | "PluginNeedsNewerApp" | "VersionNotHigher" | "PluginNotFound" | "PluginIdConflict" | "PreviewNotFound" | "SceneNotFound" | "InstanceNotFound" | "InvalidValue" | "LastSceneCannotBeDeleted" | "StorageQuotaExceeded" | "OriginPoolExhausted" | "RendererKillFailed" | "Io" | "FileTooLarge";
 
 export type AppError_Deserialize = {
 	code: AppErrorCode,
@@ -106,12 +118,61 @@ export type AppError_Serialize = {
 	detail: string | null,
 };
 
+/**  Một quyền plugin xin. Nhãn của tín hiệu lấy từ `list_signal_descriptors`. */
+export type CapabilityDto = { kind: "signal"; name: string } | { kind: "network"; host: string } | { kind: "interactive" };
+
 /**  Một vùng, CSS px của overlay. */
 export type HitRectDto = {
 	x: number,
 	y: number,
 	w: number,
 	h: number,
+};
+
+/**  Kết quả `confirm_import`. */
+export type ImportDoneDto = ImportDoneDto_Serialize | ImportDoneDto_Deserialize;
+
+/**  Kết quả `confirm_import`. */
+export type ImportDoneDto_Deserialize = {
+	pluginId: string,
+	instanceId?: string | null,
+};
+
+/**  Kết quả `confirm_import`. */
+export type ImportDoneDto_Serialize = {
+	pluginId: string,
+	instanceId: string | null,
+};
+
+/**  Thông tin gói trước khi cài (lệnh `preview_import`). */
+export type ImportPreviewDto = ImportPreviewDto_Serialize | ImportPreviewDto_Deserialize;
+
+/**  Thông tin gói trước khi cài (lệnh `preview_import`). */
+export type ImportPreviewDto_Deserialize = {
+	previewId: string,
+	pluginId: string,
+	name: LocalizedDto_Deserialize,
+	author?: string | null,
+	version: string,
+	/**  Bản đang cài, nếu đây là bản cập nhật. */
+	currentVersion?: string | null,
+	capabilities: CapabilityDto[],
+	/**  Gói kèm cấu hình: cài xong thì cảnh đang chạy có thêm một instance. */
+	hasPreset: boolean,
+};
+
+/**  Thông tin gói trước khi cài (lệnh `preview_import`). */
+export type ImportPreviewDto_Serialize = {
+	previewId: string,
+	pluginId: string,
+	name: LocalizedDto_Serialize,
+	author: string | null,
+	version: string,
+	/**  Bản đang cài, nếu đây là bản cập nhật. */
+	currentVersion: string | null,
+	capabilities: CapabilityDto[],
+	/**  Gói kèm cấu hình: cài xong thì cảnh đang chạy có thêm một instance. */
+	hasPreset: boolean,
 };
 
 export type InstanceDto = {

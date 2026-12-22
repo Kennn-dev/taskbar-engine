@@ -6,6 +6,7 @@ pub mod instance_storage;
 pub mod interaction_tracker;
 pub mod overlay_coordinator;
 pub mod overlay_state;
+pub mod plugin_transfer;
 pub mod ports;
 pub mod scene_resolver;
 pub mod scene_service;

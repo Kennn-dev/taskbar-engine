@@ -9,6 +9,7 @@ use thiserror::Error;
 use super::asset_ref::AssetRef;
 use super::instance::{Instance, InstanceStatus, Opacity};
 use super::layout::Layout;
+use super::preset::InstancePresetData;
 use crate::domain::catalog::plugin::Plugin;
 use crate::domain::catalog::setting_schema::{SchemaError, SettingSchema};
 use crate::domain::shared::errors::ParseError;
@@ -117,6 +118,27 @@ impl Scene {
     /// Thêm lên trên cùng. Id do application sinh (domain không tự sinh UUID).
     pub fn add_instance(&mut self, plugin: &Plugin, id: InstanceId) {
         self.instances.push(Instance::new(id, plugin));
+    }
+
+    /// Thêm lên trên cùng với cấu hình có sẵn. Phần nào plugin không cho phép thì dùng
+    /// mặc định. Ảnh (`preset.images`) do service copy rồi đặt bằng `set_image`.
+    pub fn add_instance_with_preset(
+        &mut self,
+        plugin: &Plugin,
+        id: InstanceId,
+        preset: &InstancePresetData,
+    ) {
+        let mut inst = Instance::new(id, plugin);
+        let m = plugin.manifest();
+        if let Some(l) = preset.layout.filter(|l| l.allowed_by(m)) {
+            inst.set_layout(l);
+        }
+        if let Some(o) = preset.opacity {
+            inst.set_opacity(o);
+        }
+        inst.values_mut()
+            .apply_lenient(&preset.values, m.settings());
+        self.instances.push(inst);
     }
 
     pub fn update_values(

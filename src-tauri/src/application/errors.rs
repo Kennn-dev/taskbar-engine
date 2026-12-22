@@ -15,6 +15,7 @@ pub enum AppErrorCode {
     ZipUnsafePath,
     ZipTooLarge,
     ZipTooManyFiles,
+    ZipInvalid,
     ManifestNotAtRoot,
     ManifestInvalid,
     PluginNeedsNewerApp,
@@ -34,10 +35,11 @@ pub enum AppErrorCode {
 }
 
 impl AppErrorCode {
-    pub const ALL: [AppErrorCode; 19] = [
+    pub const ALL: [AppErrorCode; 20] = [
         Self::ZipUnsafePath,
         Self::ZipTooLarge,
         Self::ZipTooManyFiles,
+        Self::ZipInvalid,
         Self::ManifestNotAtRoot,
         Self::ManifestInvalid,
         Self::PluginNeedsNewerApp,
@@ -72,6 +74,10 @@ impl AppErrorCode {
             ZipTooManyFiles => (
                 "Gói plugin có quá nhiều file (tối đa 5 000).",
                 "The plugin package has too many files (5,000 max).",
+            ),
+            ZipInvalid => (
+                "File này không phải gói zip, hoặc đã bị hỏng.",
+                "This file is not a zip package, or it is damaged.",
             ),
             ManifestNotAtRoot => (
                 "Không thấy manifest.json ở gốc file zip.",
@@ -196,6 +202,7 @@ impl From<PackageError> for AppError {
             PackageError::UnsafePath(p) => Self::with(AppErrorCode::ZipUnsafePath, p),
             PackageError::TooLarge { .. } => Self::new(AppErrorCode::ZipTooLarge),
             PackageError::TooManyFiles { .. } => Self::new(AppErrorCode::ZipTooManyFiles),
+            PackageError::BadZip(d) => Self::with(AppErrorCode::ZipInvalid, d),
             PackageError::ManifestNotAtRoot => Self::new(AppErrorCode::ManifestNotAtRoot),
             PackageError::Manifest(m) => m.into(),
             PackageError::Io(d) => Self::with(AppErrorCode::Io, d),

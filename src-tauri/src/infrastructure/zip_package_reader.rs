@@ -7,7 +7,7 @@
 
 use std::collections::HashSet;
 use std::fs::{self, File};
-use std::io::{self, BufReader, Read, Write};
+use std::io::{self, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -17,7 +17,8 @@ use zip::write::SimpleFileOptions;
 use zip::CompressionMethod;
 
 use crate::application::ports::{
-    InstancePreset, PackageError, PackageReader, PackageWriter, StagedPackage, StorageError,
+    ExtraContent, ExtraFile, InstancePreset, PackageError, PackageReader, PackageWriter,
+    StagedPackage, PRESET_FILE, PRESET_IMAGES_DIR,
 };
 use crate::domain::catalog::manifest::RawManifest;
 use crate::domain::shared::ids::AssetPath;
@@ -25,7 +26,6 @@ use crate::domain::shared::ids::AssetPath;
 pub const MAX_PACKAGE_BYTES: u64 = 50 * 1024 * 1024;
 pub const MAX_PACKAGE_FILES: usize = 5_000;
 const MANIFEST: &str = "manifest.json";
-const INSTANCE: &str = "instance.json";
 
 pub struct ZipPackageReader {
     staging_root: PathBuf,
@@ -83,7 +83,7 @@ impl ZipPackageReader {
             let mut entry = archive.by_index(*index).map_err(zip_err)?;
             let mut out = File::create(&target).map_err(io_err)?;
             let remaining = self.limit_bytes - written;
-            let n = io::copy(&mut (&mut entry).take(remaining + 1), &mut out).map_err(io_err)?;
+            let n = io::copy(&mut (&mut entry).take(remaining + 1), &mut out).map_err(read_err)?;
             written += n;
             if written > self.limit_bytes {
                 return Err(PackageError::TooLarge {
@@ -184,7 +184,7 @@ impl PackageReader for ZipPackageReader {
 fn finish(dir: &Path, files: HashSet<AssetPath>) -> Result<StagedPackage, PackageError> {
     let raw = fs::read(dir.join(MANIFEST)).map_err(|_| PackageError::ManifestNotAtRoot)?;
     let raw_manifest = RawManifest::from_json(&raw)?;
-    let instance_preset = fs::read(dir.join(INSTANCE))
+    let instance_preset = fs::read(dir.join(PRESET_FILE))
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
         .map(InstancePreset);
@@ -201,47 +201,101 @@ fn io_err(e: io::Error) -> PackageError {
 }
 
 fn zip_err(e: zip::result::ZipError) -> PackageError {
-    PackageError::Io(e.to_string())
+    match e {
+        zip::result::ZipError::Io(e) => read_err(e),
+        e => PackageError::BadZip(e.to_string()),
+    }
+}
+
+/// Lỗi khi đọc nội dung zip: dữ liệu hỏng (sai checksum, cụt) khác với lỗi ổ đĩa.
+fn read_err(e: io::Error) -> PackageError {
+    match e.kind() {
+        io::ErrorKind::InvalidData | io::ErrorKind::InvalidInput | io::ErrorKind::UnexpectedEof => {
+            PackageError::BadZip(e.to_string())
+        }
+        _ => io_err(e),
+    }
 }
 
 /// Nén một thư mục plugin thành zip (để export). Ghi ra `.tmp` rồi đổi tên.
-pub struct ZipPackageWriter;
+pub struct ZipPackageWriter {
+    limit_bytes: u64,
+    limit_files: usize,
+}
 
-impl PackageWriter for ZipPackageWriter {
-    fn write(
-        &self,
-        dir: &Path,
-        extra: &[(String, Vec<u8>)],
-        dest: &Path,
-    ) -> Result<(), StorageError> {
-        let err = |e: &dyn std::fmt::Display| StorageError(e.to_string());
-        let tmp = dest.with_extension("zip.tmp");
-        let result = (|| -> Result<(), StorageError> {
-            let mut w = zip::ZipWriter::new(File::create(&tmp).map_err(|e| err(&e))?);
-            let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-            let skip: HashSet<&str> = extra.iter().map(|(n, _)| n.as_str()).collect();
-            for rel in walk_files(dir).map_err(|e| err(&e))? {
-                if skip.contains(rel.as_str()) {
-                    continue;
+impl ZipPackageWriter {
+    /// Trần giống lúc import: gói vượt trần thì người nhận không mở được.
+    pub fn new(limit_bytes: u64, limit_files: usize) -> Self {
+        Self {
+            limit_bytes,
+            limit_files,
+        }
+    }
+}
+
+impl ZipPackageWriter {
+    fn pack(&self, sources: &[(String, ExtraContent)], tmp: &Path) -> Result<(), PackageError> {
+        let mut w = zip::ZipWriter::new(File::create(tmp).map_err(io_err)?);
+        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        let mut total: u64 = 0;
+        for (name, content) in sources {
+            w.start_file(name.as_str(), opts).map_err(write_err)?;
+            // Đọc dư một byte để biết đã vượt trần mà không nén cả file lớn.
+            let room = self.limit_bytes - total + 1;
+            total += match content {
+                ExtraContent::Bytes(b) => io::copy(&mut b.as_slice().take(room), &mut w),
+                ExtraContent::File(p) => {
+                    File::open(p).and_then(|f| io::copy(&mut f.take(room), &mut w))
                 }
-                w.start_file(rel.as_str(), opts).map_err(|e| err(&e))?;
-                let mut f = File::open(dir.join(&rel)).map_err(|e| err(&e))?;
-                io::copy(&mut f, &mut w).map_err(|e| err(&e))?;
             }
-            for (name, bytes) in extra {
-                w.start_file(name.as_str(), opts).map_err(|e| err(&e))?;
-                w.write_all(bytes).map_err(|e| err(&e))?;
-            }
-            w.finish().map_err(|e| err(&e))?;
-            Ok(())
-        })();
-        match result {
-            Ok(()) => fs::rename(&tmp, dest).map_err(|e| err(&e)),
-            Err(e) => {
-                let _ = fs::remove_file(&tmp);
-                Err(e)
+            .map_err(io_err)?;
+            if total > self.limit_bytes {
+                return Err(PackageError::TooLarge {
+                    limit_bytes: self.limit_bytes,
+                });
             }
         }
+        w.finish().map_err(write_err)?;
+        Ok(())
+    }
+}
+
+fn write_err(e: zip::result::ZipError) -> PackageError {
+    PackageError::Io(e.to_string())
+}
+
+/// Cấu hình instance kèm trong gói, không phải file của plugin.
+fn is_preset_path(rel: &str) -> bool {
+    let first = rel.split('/').next().unwrap_or(rel);
+    first.eq_ignore_ascii_case(PRESET_FILE) || first.eq_ignore_ascii_case(PRESET_IMAGES_DIR)
+}
+
+impl PackageWriter for ZipPackageWriter {
+    fn write(&self, dir: &Path, extra: &[ExtraFile], dest: &Path) -> Result<(), PackageError> {
+        // Liệt kê trước khi tạo file tạm: `dest` có thể nằm ngay trong `dir`.
+        let mut sources: Vec<(String, ExtraContent)> = walk_files(dir)
+            .map_err(io_err)?
+            .into_iter()
+            .filter(|rel| !is_preset_path(rel) && dir.join(rel) != dest)
+            .map(|rel| {
+                let path = dir.join(&rel);
+                (rel, ExtraContent::File(path))
+            })
+            .collect();
+        sources.extend(extra.iter().map(|x| (x.name.clone(), x.content.clone())));
+        if sources.len() > self.limit_files {
+            return Err(PackageError::TooManyFiles {
+                limit_files: self.limit_files,
+            });
+        }
+        let tmp = dest.with_extension("zip.tmp");
+        let result = self
+            .pack(&sources, &tmp)
+            .and_then(|()| fs::rename(&tmp, dest).map_err(io_err));
+        if result.is_err() {
+            let _ = fs::remove_file(&tmp);
+        }
+        result
     }
 }
 
@@ -271,6 +325,7 @@ pub(crate) fn walk_files(dir: &Path) -> io::Result<Vec<String>> {
 mod tests {
     use super::*;
     use crate::infrastructure::test_support::{tree, TempDir};
+    use std::io::Write;
     use zip::write::SimpleFileOptions;
     use zip::CompressionMethod;
 
@@ -406,7 +461,7 @@ mod tests {
         // Hoặc bị chặn vì vượt giới hạn, hoặc thư viện zip phát hiện dữ liệu sai:
         // điều bắt buộc là không ghi quá giới hạn và không để lại gì.
         assert!(
-            matches!(err, PackageError::TooLarge { .. } | PackageError::Io(_)),
+            matches!(err, PackageError::TooLarge { .. } | PackageError::BadZip(_)),
             "{err:?}"
         );
         assert!(tree(&env.staging()).is_empty());
@@ -512,15 +567,106 @@ mod tests {
         std::fs::write(src.join("manifest.json"), MANIFEST).unwrap();
         std::fs::write(src.join("index.html"), "x").unwrap();
         std::fs::write(src.join("img/a.png"), "png").unwrap();
+        // Cấu hình của người chia sẻ trước còn nằm trong thư mục plugin đã cài.
+        std::fs::write(src.join("instance.json"), r#"{ "values": { "cũ": 1 } }"#).unwrap();
+        std::fs::create_dir_all(src.join("instance-files")).unwrap();
+        std::fs::write(src.join("instance-files/rieng-tu.png"), "cũ").unwrap();
+        let photo = env.tmp.path().join("photo.png");
+        std::fs::write(&photo, "ảnh").unwrap();
+        let writer = ZipPackageWriter::new(1_000_000, 100);
         let out = env.tmp.path().join("out.zip");
-        ZipPackageWriter
-            .write(&src, &[("instance.json".into(), b"{}".to_vec())], &out)
-            .unwrap();
+
+        writer.write(&src, &[], &out).unwrap();
         let staged = env.reader(1_000_000, 100).stage(&out).unwrap();
-        assert_eq!(staged.files.len(), 4);
+        assert_eq!(staged.files.len(), 3, "{:?}", staged.files);
+        assert_eq!(staged.instance_preset, None);
+
+        let extra = [
+            ExtraFile {
+                name: "instance.json".into(),
+                content: ExtraContent::Bytes(b"{}".to_vec()),
+            },
+            ExtraFile {
+                name: "instance-files/a.png".into(),
+                content: ExtraContent::File(photo),
+            },
+        ];
+        // Ghi đè lên file có sẵn.
+        writer.write(&src, &extra, &out).unwrap();
+        let staged = env.reader(1_000_000, 100).stage(&out).unwrap();
+        assert_eq!(staged.files.len(), 5, "{:?}", staged.files);
         assert_eq!(
             staged.instance_preset,
             Some(InstancePreset(serde_json::json!({})))
         );
+        assert_eq!(
+            std::fs::read_to_string(staged.staging_dir.join("instance-files/a.png")).unwrap(),
+            "ảnh"
+        );
+    }
+
+    #[test]
+    fn writer_refuses_package_nobody_can_import() {
+        let env = Env::new();
+        let src = env.tmp.path().join("src");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("manifest.json"), MANIFEST).unwrap();
+        std::fs::write(src.join("big.bin"), vec![0u8; 5_000]).unwrap();
+        let out = env.tmp.path().join("out.zip");
+        std::fs::write(&out, "bản cũ").unwrap();
+        assert_eq!(
+            ZipPackageWriter::new(4_000, 100).write(&src, &[], &out),
+            Err(PackageError::TooLarge { limit_bytes: 4_000 })
+        );
+        assert_eq!(
+            ZipPackageWriter::new(1_000_000, 1).write(&src, &[], &out),
+            Err(PackageError::TooManyFiles { limit_files: 1 })
+        );
+        // Lỗi thì file cũ còn nguyên, không để lại file tạm.
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), "bản cũ");
+        assert_eq!(
+            tree(env.tmp.path()),
+            vec!["out.zip", "src", "src/big.bin", "src/manifest.json"]
+        );
+    }
+
+    #[test]
+    fn writer_into_its_own_folder_does_not_pack_itself() {
+        // Thư mục dev: người dùng lưu gói ngay trong thư mục plugin.
+        let env = Env::new();
+        let src = env.tmp.path().join("src");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("manifest.json"), MANIFEST).unwrap();
+        let out = src.join("out.zip");
+        let writer = ZipPackageWriter::new(1_000_000, 100);
+        writer.write(&src, &[], &out).unwrap();
+        writer.write(&src, &[], &out).unwrap();
+        let staged = env.reader(1_000_000, 100).stage(&out).unwrap();
+        assert_eq!(staged.files.len(), 1, "{:?}", staged.files);
+    }
+
+    #[test]
+    fn not_a_zip_or_damaged_zip_is_bad_zip() {
+        let env = Env::new();
+        let p = env.tmp.path().join("in.zip");
+        std::fs::write(&p, "không phải zip").unwrap();
+        let err = env.reader(1_000_000, 100).stage(&p).unwrap_err();
+        assert!(matches!(err, PackageError::BadZip(_)), "{err:?}");
+
+        let mut w = zip::ZipWriter::new(File::create(&p).unwrap());
+        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+        w.start_file("manifest.json", opts).unwrap();
+        w.write_all(MANIFEST.as_bytes()).unwrap();
+        w.finish().unwrap();
+        let mut bytes = std::fs::read(&p).unwrap();
+        let at = bytes.windows(9).position(|w| w == b"nhat.snow").unwrap();
+        bytes[at] = b'X';
+        std::fs::write(&p, bytes).unwrap();
+        let err = env.reader(1_000_000, 100).stage(&p).unwrap_err();
+        assert!(matches!(err, PackageError::BadZip(_)), "{err:?}");
+
+        let missing = env.tmp.path().join("khong-co.zip");
+        let err = env.reader(1_000_000, 100).stage(&missing).unwrap_err();
+        assert!(matches!(err, PackageError::Io(_)), "{err:?}");
     }
 }

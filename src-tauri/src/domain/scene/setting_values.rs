@@ -79,6 +79,21 @@ impl SettingValues {
         Ok(())
     }
 
+    /// Áp các giá trị từ nguồn không tin được (preset trong gói): giá trị nào không hợp
+    /// schema thì bỏ qua. Ảnh không đổi qua đây.
+    pub(super) fn apply_lenient(&mut self, values: &Map<String, Value>, schema: &SettingSchema) {
+        for def in schema.defs() {
+            if matches!(def.kind(), SettingKind::Image { .. }) {
+                continue;
+            }
+            if let Some(v) = values.get(def.key()) {
+                if let Ok(v) = schema.coerce(def.key(), v) {
+                    self.0.insert(def.key().to_owned(), v);
+                }
+            }
+        }
+    }
+
     /// Đặt ảnh, trả ảnh cũ.
     pub(super) fn set_image(
         &mut self,

@@ -10,6 +10,7 @@ use crate::application::errors::AppError;
 use crate::application::instance_storage::InstanceStorage;
 use crate::application::interaction_tracker::InteractionTracker;
 use crate::application::overlay_coordinator::{OverlayCoordinator, RefreshQueue};
+use crate::application::plugin_transfer::PluginTransfer;
 use crate::application::ports::{
     Clock, EventPublisher, FontCatalog, OverlaySurface, PluginProcessControl, PointerProbe,
     SystemProbe,
@@ -90,7 +91,7 @@ pub fn build(a: Adapters) -> AppState {
         CatalogDeps {
             repo: a.plugins,
             reader: a.reader,
-            writer: Arc::new(ZipPackageWriter),
+            writer: Arc::new(ZipPackageWriter::new(MAX_PACKAGE_BYTES, MAX_PACKAGE_FILES)),
             events: events.clone(),
             clock: a.clock.clone(),
         },
@@ -134,6 +135,7 @@ pub fn build(a: Adapters) -> AppState {
         overlay: overlay_queue.clone(),
     }));
     AppState {
+        transfer: PluginTransfer::new(catalog.clone(), scenes.clone()),
         catalog,
         scenes,
         storage,
@@ -384,7 +386,7 @@ mod tests {
         assert_eq!(scene.instances.len(), 1);
         let inst = &scene.instances[0];
         assert_eq!(inst.plugin_id, "dev.debug");
-        assert_eq!(inst.entry_url, "http://tdp0.localhost/p/index.html");
+        assert_eq!(inst.entry_url, "http://tdp0.localhost/p/index.html?v=0.1.0");
         assert_eq!(inst.signals.len(), 5);
         // Ảnh mặc định trong gói thành URL cùng origin.
         assert_eq!(
@@ -401,6 +403,121 @@ mod tests {
             .expect("có scene-changed");
         assert_eq!(last["instances"][0]["pluginId"], "dev.debug");
         assert!(events.iter().any(|(n, _)| n == "catalog-changed"));
+    }
+
+    fn write_plugin(dir: &Path, version: &str) {
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(
+            dir.join("manifest.json"),
+            serde_json::json!({
+                "id": "nhat.snow", "name": "Tuyết", "version": version, "apiVersion": 1,
+                "entry": "index.html",
+                "layout": { "default": "full", "allowed": ["full", "region"],
+                    "defaultRegion": { "from": 0.0, "to": 0.5 } },
+                "settings": [
+                    { "key": "n", "type": "number", "label": "N", "default": 1 },
+                    { "key": "pic", "type": "image", "label": "P" }
+                ]
+            })
+            .to_string(),
+        )
+        .unwrap();
+        std::fs::write(dir.join("index.html"), "x").unwrap();
+    }
+
+    fn zip_of(dir: &Path, out: &Path) {
+        use crate::application::ports::PackageWriter;
+        ZipPackageWriter::new(MAX_PACKAGE_BYTES, MAX_PACKAGE_FILES)
+            .write(dir, &[], out)
+            .unwrap();
+    }
+
+    fn import(state: &AppState, zip: &Path) -> crate::application::plugin_transfer::ImportDone {
+        let p = state.catalog.preview_import(zip).unwrap();
+        state.transfer.confirm_import(&p.preview_id).unwrap()
+    }
+
+    #[test]
+    fn export_instance_roundtrip_recreates_instance_with_values() {
+        use crate::domain::scene::layout::Layout;
+        let tmp = TempDir::new("composition-transfer");
+        let (src, plain) = (tmp.path().join("src"), tmp.path().join("plain.zip"));
+        write_plugin(&src, "1.0.0");
+        zip_of(&src, &plain);
+        let photo = tmp.path().join("photo.png");
+        std::fs::write(&photo, "ảnh của tôi").unwrap();
+        let shared = tmp.path().join("shared.zip");
+
+        // Máy người gửi.
+        let a_dir = TempDir::new("composition-transfer-a");
+        let a = build_in(&a_dir, Arc::new(Sink::default()));
+        let done = import(&a, &plain);
+        assert_eq!(done.plugin_id, "nhat.snow");
+        assert_eq!(done.instance_id, None, "gói thường không tự thêm instance");
+        let id = a
+            .scenes
+            .add_instance(&PluginId::parse("nhat.snow").unwrap())
+            .unwrap();
+        let patch = serde_json::json!({ "n": 42 });
+        a.scenes
+            .update_values(&id, patch.as_object().unwrap())
+            .unwrap();
+        a.scenes.set_instance_image(&id, "pic", &photo).unwrap();
+        let layout = Layout::region(0.25, 0.75, 2.0).unwrap();
+        a.scenes.set_layout(&id, layout).unwrap();
+        a.transfer.export_instance(&id, &shared).unwrap();
+
+        // Máy người nhận.
+        let b_dir = TempDir::new("composition-transfer-b");
+        let b = build_in(&b_dir, Arc::new(Sink::default()));
+        let got = import(&b, &shared).instance_id.expect("có instance mới");
+        let book = b.scenes.snapshot();
+        let i = book.active_scene().instance(&got).unwrap();
+        assert_eq!(i.values().get("n").and_then(Value::as_f64), Some(42.0));
+        assert_eq!(*i.layout(), layout);
+        let file = i.values().user_files().pop().expect("có ảnh riêng");
+        let copied = b_dir
+            .path()
+            .join("instances")
+            .join(got.to_string())
+            .join("files")
+            .join(file);
+        assert_eq!(std::fs::read_to_string(copied).unwrap(), "ảnh của tôi");
+
+        // Người nhận xuất riêng plugin: không kèm cấu hình và ảnh của người gửi.
+        let again = tmp.path().join("again.zip");
+        let pid = PluginId::parse("nhat.snow").unwrap();
+        b.catalog.export(&pid, &[], &again).unwrap();
+        let c_dir = TempDir::new("composition-transfer-c");
+        let c = build_in(&c_dir, Arc::new(Sink::default()));
+        assert_eq!(import(&c, &again).instance_id, None);
+        assert!(!c_dir
+            .path()
+            .join("plugins/nhat.snow/instance-files")
+            .exists());
+    }
+
+    #[test]
+    fn plugin_update_changes_entry_url_so_overlay_reloads() {
+        let tmp = TempDir::new("composition-update");
+        let state = build_in(&tmp, Arc::new(Sink::default()));
+        let src = tmp.path().join("src");
+        let zip = tmp.path().join("p.zip");
+        write_plugin(&src, "1.0.0");
+        zip_of(&src, &zip);
+        import(&state, &zip);
+        state
+            .scenes
+            .add_instance(&PluginId::parse("nhat.snow").unwrap())
+            .unwrap();
+        let before = state.resolved_scene().instances[0].entry_url.clone();
+        write_plugin(&src, "1.1.0");
+        zip_of(&src, &zip);
+        import(&state, &zip);
+        let after = state.resolved_scene().instances[0].entry_url.clone();
+        assert_ne!(before, after);
+        let path = after.strip_prefix("http://tdp0.localhost").unwrap();
+        assert_eq!(state.protocol.handle(0, path).status, 200);
     }
 
     #[test]

@@ -10,7 +10,6 @@ AI chỉ ghi vào đây, **không tự làm**. Nhat chọn mục nào để đư
 | 2026-12-18 | thiết kế | Tự động cập nhật app | |
 | 2026-12-19 | spike Task 0 | Tự nạp lại plugin treo (tối đa 3 lần) thay vì gỡ ngay | Spike cho thấy nạp lại vào renderer mới mất ~0.3 s. Spec hiện tại nói gỡ và đánh dấu lỗi, nên cần `/spec-change`. Xem ADR 0007 |
 | 2026-12-19 | spike Task 0 | Mỗi instance một origin (thay vì mỗi plugin) | Cách ly kỹ hơn, tốn thêm renderer. Xem ADR 0007 |
-| 2026-12-20 | review Task 3 | Mã lỗi riêng cho zip hỏng hoặc không phải zip (hiện báo `Io`) | Làm khi dựng UI import (Task 17); thêm `AppErrorCode` mới và bản dịch |
 | 2026-12-21 | review Task 4 | `<img>` từ domain khai báo trong `permissions.network` | `img-src` hiện chỉ có origin của plugin. Chưa quyết (phần `fetch()` file trong gói đã làm qua `/spec-change` 2026-12-20) |
 | 2026-12-21 | review Task 4 | Bỏ `'unsafe-eval'` khỏi `script-src` nếu không plugin nào cần | Bớt quyền; đổi spec mục 7 |
 | 2026-12-21 | review Task 4 | Hỗ trợ HTTP Range cho video/âm thanh người dùng chọn | Hiện đọc cả file mỗi request (`no-store`), trần 64 MB. Đo ở Task 20 |
@@ -42,3 +41,5 @@ AI chỉ ghi vào đây, **không tự làm**. Nhat chọn mục nào để đư
 - (2026-12-22, review M2) Ghi file nguyên tử chưa `sync_all` trước khi đổi tên: mất điện đúng lúc đó có thể để lại file rỗng.
 - (2026-12-22, review M2 vòng 2) Provider dừng bằng `join` không hạn chờ trên một thread chung `signal-registry`: WMI hoặc lời gọi mở thiết bị âm thanh treo thì các tín hiệu khác không bật/tắt được nữa (UI vẫn chạy). Cân nhắc hạn chờ, hoặc mỗi provider một hàng đợi.
 - (2026-12-22, review M2 vòng 2) `audio` mở lại stream trên cùng thiết bị chỉ dựa vào việc cpal báo lỗi. Nếu QA 15.6 trượt: thêm tiêu chí không phụ thuộc callback (vd. Windows đang có âm lượng mà không nhận mẫu).
+- (2026-12-22, Task 17) Mở gói chia sẻ khi máy đã có đúng version plugin đó thì bị chặn (`VersionNotHigher`), nên không lấy được cấu hình của người gửi. Nên cho "chỉ thêm cấu hình vào cảnh" khi gói có `instance.json` và version bằng nhau.
+- (2026-12-22, Task 17) Bản cập nhật xin thêm quyền: hộp thoại liệt kê đủ quyền nhưng chưa đánh dấu quyền nào là mới so với bản đang cài.

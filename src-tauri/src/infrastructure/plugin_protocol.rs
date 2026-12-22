@@ -305,7 +305,12 @@ impl PluginProtocol {
 
 impl crate::application::ports::AssetUrls for PluginProtocol {
     fn entry_url(&self, plugin: &PluginId, entry: &AssetPath) -> Result<String, AssetError> {
-        PluginProtocol::entry_url(self, plugin, entry)
+        let url = PluginProtocol::entry_url(self, plugin, entry)?;
+        // Kèm version: plugin cập nhật thì URL đổi, overlay mới biết để nạp lại trang.
+        Ok(match self.lookup.plugin(plugin) {
+            Some((_, m)) => format!("{url}?v={}", m.version()),
+            None => url,
+        })
     }
     fn asset_url(
         &self,

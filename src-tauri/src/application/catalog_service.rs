@@ -9,8 +9,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::errors::{AppError, AppErrorCode};
 use super::ports::{
-    Clock, EventPublisher, InstancePreset, PackageReader, PackageWriter, PluginRepository,
-    StagedPackage, StoredPackage,
+    Clock, EventPublisher, ExtraFile, InstancePreset, PackageReader, PackageWriter,
+    PluginRepository, StagedPackage, StoredPackage,
 };
 use crate::domain::catalog::capabilities::{Capability, KnownCapabilities};
 use crate::domain::catalog::manifest::{Manifest, RawManifest};
@@ -35,6 +35,7 @@ pub struct CatalogDeps {
 pub struct PluginSummary {
     pub id: String,
     pub name: LocalizedText,
+    pub author: Option<String>,
     pub version: String,
     pub source: PluginSource,
     pub capabilities: Vec<Capability>,
@@ -47,13 +48,17 @@ pub struct ImportPreview {
     pub capabilities: Vec<Capability>,
     pub is_update: bool,
     pub current_version: Option<String>,
+    /// Gói kèm cấu hình: xác nhận xong thì cảnh đang chạy có thêm một instance.
+    pub has_preset: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConfirmedImport {
     pub plugin: PluginSummary,
-    /// `instance.json` của gói, để Task 17 tạo instance đầu tiên.
+    /// `instance.json` của gói (`PluginTransfer` tạo instance từ nó).
     pub preset: Option<InstancePreset>,
+    /// Thư mục plugin sau khi cài (ảnh của preset nằm trong đó).
+    pub dir: PathBuf,
 }
 
 struct Entry {
@@ -181,6 +186,7 @@ impl CatalogService {
                     manifest_summary: summary(&preview_plugin),
                     is_update: current_version.is_some(),
                     current_version,
+                    has_preset: staged.instance_preset.is_some(),
                 }
             });
             (result, expired)
@@ -249,12 +255,22 @@ impl CatalogService {
         Ok(())
     }
 
-    /// Đóng gói plugin thành zip ở `dest` (Task 17 thêm `instance.json` qua `extra`).
-    pub fn export(&self, id: &PluginId, dest: &Path) -> Result<(), AppError> {
+    /// Đóng gói plugin thành zip ở `dest`, kèm các file `extra` (cấu hình instance).
+    /// Chỉ ghi file `.zip`: đường dẫn tới từ UI, không để nó đè lên loại file khác.
+    pub fn export(&self, id: &PluginId, extra: &[ExtraFile], dest: &Path) -> Result<(), AppError> {
+        let is_zip = dest
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("zip"));
+        if !is_zip {
+            return Err(AppError::with(
+                AppErrorCode::InvalidValue,
+                format!("không phải file .zip: {}", dest.display()),
+            ));
+        }
         let dir = self
             .dir_of(id)
             .ok_or_else(|| AppError::with(AppErrorCode::PluginNotFound, id.as_str()))?;
-        self.deps.writer.write(&dir, &[], dest)?;
+        self.deps.writer.write(&dir, extra, dest)?;
         Ok(())
     }
 
@@ -349,6 +365,7 @@ fn install(
     let out = ConfirmedImport {
         plugin: summary(&plugin),
         preset: staged.instance_preset,
+        dir: dir.clone(),
     };
     state
         .plugins
@@ -384,6 +401,7 @@ fn summary(p: &Plugin) -> PluginSummary {
     PluginSummary {
         id: p.id().as_str().to_owned(),
         name: p.manifest().name().clone(),
+        author: p.manifest().author().map(str::to_owned),
         version: p.manifest().version().to_string(),
         source: p.source(),
         capabilities: p.capabilities(),
@@ -497,7 +515,7 @@ mod tests {
 
     struct NoWriter;
     impl PackageWriter for NoWriter {
-        fn write(&self, _: &Path, _: &[(String, Vec<u8>)], _: &Path) -> Result<(), StorageError> {
+        fn write(&self, _: &Path, _: &[ExtraFile], _: &Path) -> Result<(), PackageError> {
             Ok(())
         }
     }
@@ -599,6 +617,28 @@ mod tests {
         assert!(p.is_update);
         assert_eq!(p.current_version.as_deref(), Some("1.0.0"));
         assert_eq!(p.manifest_summary.version, "1.1.0");
+    }
+
+    #[test]
+    fn preview_tells_when_package_carries_a_preset() {
+        let f = fixture(vec![]);
+        f.reader.put("a.zip", staged("stg/a", "nhat.a", "1.0.0"));
+        let mut b = staged("stg/b", "nhat.b", "1.0.0");
+        b.instance_preset = Some(InstancePreset(json!({})));
+        f.reader.put("b.zip", b);
+        assert!(!f.svc.preview_import(Path::new("a.zip")).unwrap().has_preset);
+        assert!(f.svc.preview_import(Path::new("b.zip")).unwrap().has_preset);
+    }
+
+    #[test]
+    fn export_only_writes_zip_files() {
+        let f = fixture(vec![installed("nhat.snow", "1.0.0")]);
+        let id = PluginId::parse("nhat.snow").unwrap();
+        for bad in ["C:/x/run.bat", "C:/x/zip", ""] {
+            let err = f.svc.export(&id, &[], Path::new(bad)).unwrap_err();
+            assert_eq!(err.code, AppErrorCode::InvalidValue, "{bad}");
+        }
+        f.svc.export(&id, &[], Path::new("C:/x/a.ZIP")).unwrap();
     }
 
     #[test]

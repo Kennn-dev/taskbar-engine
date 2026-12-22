@@ -380,3 +380,97 @@ fn global_defaults_match_constraints() {
     );
     assert_eq!(serde_json::to_value(g.language).unwrap(), json!("vi"));
 }
+
+#[test]
+fn preset_roundtrip_keeps_layout_opacity_values_and_images() {
+    use super::preset::InstancePresetData;
+    let p = snow();
+    let mut s = scene();
+    s.add_instance(&p, iid(1));
+    s.update_values(
+        &iid(1),
+        &patch(json!({ "speed": 7 })),
+        p.manifest().settings(),
+    )
+    .unwrap();
+    s.set_layout(&iid(1), Layout::region(0.2, 0.5, 2.0).unwrap(), &p)
+        .unwrap();
+    s.set_opacity(&iid(1), Opacity::new(0.4)).unwrap();
+    s.set_image(
+        &iid(1),
+        "flake",
+        AssetRef::UserFile("ab12.png".into()),
+        p.manifest().settings(),
+    )
+    .unwrap();
+
+    let json = InstancePresetData::of(s.instance(&iid(1)).unwrap()).to_json();
+    assert_eq!(json["schemaVersion"], 1);
+    let back = InstancePresetData::from_json(&json);
+    assert_eq!(
+        back.images.get("flake").map(String::as_str),
+        Some("ab12.png")
+    );
+
+    s.add_instance_with_preset(&p, iid(2), &back);
+    let (a, b) = (s.instance(&iid(1)).unwrap(), s.instance(&iid(2)).unwrap());
+    assert_eq!(a.layout(), b.layout());
+    assert_eq!(a.opacity(), b.opacity());
+    assert_eq!(b.values().get("speed"), Some(&json!(7)));
+    // Ảnh chưa copy: vẫn là mặc định của gói, không trỏ vào file không có.
+    assert_eq!(
+        b.values().image_ref("flake"),
+        Some(AssetRef::Bundled("img/flake.png".into()))
+    );
+}
+
+#[test]
+fn preset_from_stranger_drops_only_bad_parts() {
+    use super::preset::InstancePresetData;
+    let p = plugin_with(
+        "nhat.x",
+        json!([
+            { "key": "speed", "type": "range", "label": "S", "default": 4, "min": 1, "max": 10, "step": 1 },
+            { "key": "n", "type": "number", "label": "N", "default": 1 },
+            { "key": "pic", "type": "image", "label": "P", "default": "a.png" }
+        ]),
+    );
+    let bad = InstancePresetData::from_json(&json!({
+        "layout": { "kind": "region", "from": 0.9, "to": 0.1, "heightRatio": 1.0 },
+        "opacity": 9,
+        "values": {
+            "speed": 99,
+            "n": "không phải số",
+            "lạ": true,
+            "pic": { "kind": "bundled", "path": "../../secret.png" }
+        }
+    }));
+    let mut s = scene();
+    s.add_instance_with_preset(&p, iid(1), &bad);
+    let i = s.instance(&iid(1)).unwrap();
+    assert_eq!(*i.layout(), Layout::default_for(p.manifest()));
+    assert_eq!(i.opacity(), Opacity::new(1.0));
+    assert_eq!(i.values().get("speed").and_then(Value::as_f64), Some(10.0));
+    assert_eq!(i.values().get("n").and_then(Value::as_f64), Some(1.0));
+    assert_eq!(i.values().get("lạ"), None);
+    assert_eq!(
+        i.values().image_ref("pic"),
+        Some(AssetRef::Bundled("a.png".into()))
+    );
+
+    for name in [
+        "../a.png", "a/b.png", "C:a.png", ".a.png", "a.svg", "a.exe", "",
+    ] {
+        let v = json!({ "values": { "pic": { "kind": "userFile", "path": name } } });
+        assert!(
+            InstancePresetData::from_json(&v).images.is_empty(),
+            "{name}"
+        );
+    }
+    for junk in [json!(null), json!([1]), json!({ "values": 3, "layout": 1 })] {
+        assert_eq!(
+            InstancePresetData::from_json(&junk),
+            InstancePresetData::default()
+        );
+    }
+}

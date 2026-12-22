@@ -3,6 +3,9 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use super::catalog_service::ImportPreview;
+use super::plugin_transfer::ImportDone;
+use crate::domain::catalog::capabilities::Capability;
 use crate::domain::catalog::plugin::{Plugin, PluginSource};
 use crate::domain::catalog::setting_schema::{SettingDef, SettingKind};
 use crate::domain::scene::instance::{Instance, InstanceStatus};
@@ -240,6 +243,78 @@ impl From<&Instance> for InstanceDto {
             }
             .to_owned(),
             values: i.values().as_map().clone(),
+        }
+    }
+}
+
+/// Một quyền plugin xin. Nhãn của tín hiệu lấy từ `list_signal_descriptors`.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum CapabilityDto {
+    Signal { name: String },
+    Network { host: String },
+    Interactive,
+}
+
+impl From<&Capability> for CapabilityDto {
+    fn from(c: &Capability) -> Self {
+        match c {
+            Capability::Signal(n) => Self::Signal {
+                name: n.to_string(),
+            },
+            Capability::Network(h) => Self::Network {
+                host: h.as_str().to_owned(),
+            },
+            Capability::Interactive => Self::Interactive,
+        }
+    }
+}
+
+/// Thông tin gói trước khi cài (lệnh `preview_import`).
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportPreviewDto {
+    pub preview_id: String,
+    pub plugin_id: String,
+    pub name: LocalizedDto,
+    pub author: Option<String>,
+    pub version: String,
+    /// Bản đang cài, nếu đây là bản cập nhật.
+    pub current_version: Option<String>,
+    pub capabilities: Vec<CapabilityDto>,
+    /// Gói kèm cấu hình: cài xong thì cảnh đang chạy có thêm một instance.
+    pub has_preset: bool,
+}
+
+impl From<&ImportPreview> for ImportPreviewDto {
+    fn from(p: &ImportPreview) -> Self {
+        let m = &p.manifest_summary;
+        Self {
+            preview_id: p.preview_id.clone(),
+            plugin_id: m.id.clone(),
+            name: (&m.name).into(),
+            author: m.author.clone(),
+            version: m.version.clone(),
+            current_version: p.current_version.clone(),
+            capabilities: p.capabilities.iter().map(CapabilityDto::from).collect(),
+            has_preset: p.has_preset,
+        }
+    }
+}
+
+/// Kết quả `confirm_import`.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportDoneDto {
+    pub plugin_id: String,
+    pub instance_id: Option<String>,
+}
+
+impl From<ImportDone> for ImportDoneDto {
+    fn from(d: ImportDone) -> Self {
+        Self {
+            plugin_id: d.plugin_id,
+            instance_id: d.instance_id.map(|i| i.to_string()),
         }
     }
 }
