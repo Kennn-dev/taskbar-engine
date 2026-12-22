@@ -621,15 +621,17 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `fn should_emit(prev_silent, now_silent) -> bool`
   - `AudioProvider: SignalProvider` (`"audio"`, 60 Hz): cpal WASAPI loopback trên thiết bị output mặc định, tự mở lại stream khi đổi thiết bị.
 
-- [ ] **Step 1:** Viết các test sau:
+- [x] **Step 1:** Viết các test sau:
   - `silence_zero`
   - `sine_1khz_peaks_matching_band`
   - `sine_60hz_low_band`
   - `level_unit_range`
   - `single_zero_frame_on_silence`
-- [ ] **Step 2:** Run `cargo test audio` → FAIL. Implement. Run lại → PASS.
+- [x] **Step 2:** Run `cargo test audio` → FAIL. Implement. Run lại → PASS.
 - [ ] **Step 3:** Kiểm tra thủ công: bật nhạc thì các dải nhảy; tắt nhạc thì nhận một gói toàn 0; rút tai nghe thì stream tự mở lại.
-- [ ] **Step 4:** Commit `feat: audio signal provider`.
+- [x] **Step 4:** Commit `feat: audio signal provider`.
+
+**Lệch plan (2026-12-22, làm trên cloud):** `cpal` 0.18 chỉ khai báo cho `cfg(windows)`; `realfft` 3 dùng chung. Thêm test `audio_mixdown_averages_channels`; tên test có tiền tố `audio_` để `cargo test audio` chọn đúng. Stream do một thread riêng giữ (stream cpal không `Send`); thread kiểm id thiết bị mặc định mỗi 2 s và mở lại khi đổi. Ngoài Windows tín hiệu vẫn được đăng ký nhưng không gửi gì.
 
 ### Task 16: Provider độ sáng (→ M2)
 
@@ -640,10 +642,12 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 **Interfaces:**
 - Produces: `BrightnessProvider: SignalProvider` (`"brightness"`). Dùng `WmiMonitorBrightness` và `WmiMonitorBrightnessEvent`. Kèm `fn payload_from(Option<u8>) -> BrightnessPayload`.
 
-- [ ] **Step 1:** Viết các test: `none_unsupported`, `value_passthrough`.
-- [ ] **Step 2:** Run `cargo test brightness` → FAIL. Implement. Run lại → PASS.
+- [x] **Step 1:** Viết các test: `none_unsupported`, `value_passthrough`.
+- [x] **Step 2:** Run `cargo test brightness` → FAIL. Implement. Run lại → PASS.
 - [ ] **Step 3:** Kiểm tra thủ công: trên laptop thì giá trị đổi khi chỉnh độ sáng; trên màn hình rời thì nhận `supported:false`.
-- [ ] **Step 4:** Commit `feat: brightness signal provider`. **Dừng ở đây để Nhat QA M2.**
+- [x] **Step 4:** Commit `feat: brightness signal provider`. **Dừng ở đây để Nhat QA M2.**
+
+**Lệch plan (2026-12-22, làm trên cloud):** crate `wmi` 0.18 (chỉ `cfg(windows)`, cùng `windows` 0.62 với app). Không dùng `WmiMonitorBrightnessEvent`: iterator sự kiện của `wmi` chặn tới sự kiện kế nên `stop` không dừng được ngay; thay bằng đọc `WmiMonitorBrightness` mỗi giây trên thread riêng, chỉ gửi khi đổi. Tên test có tiền tố `brightness_`. Catalog đổi sang `signals::builtin_known()` (không phải `registry.known()`: catalog dựng trước registry, vì cursor cần overlay mà overlay cần catalog); test `builtin_known_matches_registry` giữ hai bên khớp nhau. Hết lệch plan của Task 13 về `v1_defaults`.
 
 ### Task 17: Tab Plugin — import, gỡ, export
 

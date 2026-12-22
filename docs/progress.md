@@ -1,11 +1,19 @@
 # Progress — sổ bàn giao giữa các session AI
 
 ## Trạng thái hiện tại
-- **Mốc:** M2 ⏳ (M1 đã merge, PR #2) · **Task kế tiếp:** Task 11 (Task 10 đã review xong, chờ QA tay; Task 12, 13 xong trên cloud, đã ở `m2`; còn chờ QA tay 12.1, 13.x) · **Nhánh:** `m2`
+- **Mốc:** M2 ⏳ (M1 đã merge, PR #2) · **Task kế tiếp:** Task 11 (Task 10 đã review xong, chờ QA tay; Task 12, 13, 15, 16 xong trên cloud, đã ở `m2`; còn chờ QA tay 12.1, 13.x, 15.x, 16.x; Task 14 cần máy) · **Nhánh:** `m2`
 - **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–10.7 (phóng to, toàn màn hình, taskbar tự ẩn, khởi động lại Explorer, đổi scale, rút sạc).
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
+
+### 2026-12-22 · Task 15 + 16 — Provider âm thanh và độ sáng · ⏸ chờ kiểm trên Windows (làm trên cloud)
+- Làm ở đâu: session cloud Linux, máy Nhat tắt. Code Windows chỉ được kiểm bằng `cargo clippy --target x86_64-pc-windows-msvc` (biên dịch, chưa chạy thật).
+- Đã làm: `infrastructure/signals/audio.rs` (`compute_frame`: FFT 1024, Hann, 32 dải log 20 Hz–16 kHz, −70..0 dB → 0..1; `should_emit`; `mixdown`; `AudioProvider` loopback cpal trên thread riêng, mở lại khi đổi thiết bị mặc định; 6 test). `infrastructure/signals/brightness.rs` (`payload_from`; `BrightnessProvider` đọc WMI mỗi giây, gửi khi đổi; 2 test). Mỗi provider có hàm `descriptor()` tự do; `signals::builtin_known()` cho catalog (hết lệch plan `v1_defaults` của Task 13); ngoài Windows các tín hiệu chỉ-Windows đăng ký bản không gửi gì. Crate `realfft` 3, `cpal` 0.18 và `wmi` 0.18 (cả ba có trong Tech Stack; `cpal`/`wmi` chỉ `cfg(windows)`). Tổng 228 test Rust (Linux), 61 test TS.
+- Quyết định (đã ghi vào plan): độ sáng đọc định kỳ thay vì `WmiMonitorBrightnessEvent` (để `stop` dừng ngay); catalog dùng `builtin_known()` thay vì `registry.known()` (thứ tự dựng), test `builtin_known_matches_registry` giữ khớp. Task 15 và 16 gộp một commit.
+- Chưa làm: QA tay docs/qa/M2.md 15.1–15.4, 16.1–16.2.
+- Review: không cần theo bảng rủi ro; QA tay là bắt buộc trước khi đóng M2 vì code Windows chưa chạy thật.
+- Session sau bắt đầu từ: Task 11 rồi Task 14 trên máy Nhat; chạy `npm run tauri dev` một lần để QA 12.1, 13.x, 15.x, 16.x.
 
 ### 2026-12-22 · Task 13 — Registry tín hiệu, provider cursor / time / system · ⏸ chờ kiểm trên Windows (làm trên cloud)
 - Làm ở đâu: session cloud Linux, máy Nhat tắt. Code Windows (`cursor`, `system`, `win32/{cursor,theme}.rs`) chỉ được kiểm bằng `cargo clippy --target x86_64-pc-windows-msvc` (biên dịch, chưa chạy thật).

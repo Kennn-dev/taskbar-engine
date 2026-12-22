@@ -13,7 +13,6 @@ use crate::application::ports::{Clock, EventPublisher, FontCatalog, OverlaySurfa
 use crate::application::scene_resolver::ResolvedScene;
 use crate::application::scene_service::{SceneDeps, SceneService};
 use crate::application::signal_registry::SignalRegistry;
-use crate::domain::catalog::capabilities::KnownCapabilities;
 use crate::domain::catalog::manifest::Manifest;
 use crate::domain::shared::ids::{InstanceId, PluginId};
 use crate::infrastructure::fs_asset_store::FsAssetStore;
@@ -21,7 +20,7 @@ use crate::infrastructure::fs_plugin_repository::FsPluginRepository;
 use crate::infrastructure::json_kv_store::JsonKvStore;
 use crate::infrastructure::json_scene_repository::JsonSceneRepository;
 use crate::infrastructure::plugin_protocol::{PluginProtocol, ProtocolLookup};
-use crate::infrastructure::signals::{register_builtin, BuiltinDeps};
+use crate::infrastructure::signals::{builtin_known, register_builtin, BuiltinDeps};
 use crate::infrastructure::tauri_event_publisher::{EventSink, SceneFeed, TauriEventPublisher};
 use crate::infrastructure::zip_package_reader::{
     ZipPackageReader, ZipPackageWriter, MAX_PACKAGE_BYTES, MAX_PACKAGE_FILES,
@@ -79,7 +78,7 @@ pub fn build(a: Adapters) -> AppState {
     let publisher = Arc::new(TauriEventPublisher::new(a.sink));
     let events: Arc<dyn EventPublisher> = publisher.clone();
     let catalog = Arc::new(CatalogService::new(
-        KnownCapabilities::v1_defaults(),
+        builtin_known(),
         CatalogDeps {
             repo: a.plugins,
             reader: a.reader,
@@ -107,8 +106,6 @@ pub fn build(a: Adapters) -> AppState {
         scenes.clone(),
     ));
     let overlay_queue = overlay.clone().spawn();
-    // Catalog vẫn dùng `v1_defaults` tới khi đủ provider `audio`/`brightness` (Task 15–16):
-    // plugin khai báo chúng (plugin debug) không bị chặn cài trong lúc chờ.
     let mut signals = SignalRegistry::new(a.clock.clone(), publisher.clone());
     register_builtin(
         &mut signals,
@@ -396,6 +393,18 @@ mod tests {
             crate::application::errors::AppErrorCode::InstanceNotFound
         );
         assert!(!tmp.path().join("instances").join(id.to_string()).exists());
+    }
+
+    #[test]
+    fn builtin_known_matches_registry() {
+        let tmp = TempDir::new("composition-known");
+        let state = build_in(&tmp, Arc::new(Sink::default()));
+        let known = state.signals.known().signals;
+        assert_eq!(known, builtin_known().signals);
+        for n in ["cursor", "time", "audio", "brightness", "system"] {
+            assert!(known.iter().any(|s| s.to_string() == n), "{n}");
+        }
+        assert_eq!(state.catalog.known_capabilities().signals, known);
     }
 
     #[test]

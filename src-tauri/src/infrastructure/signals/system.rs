@@ -40,14 +40,7 @@ pub struct SystemProvider {
 #[cfg(windows)]
 impl crate::application::ports::SignalProvider for SystemProvider {
     fn descriptor(&self) -> crate::domain::signal::descriptor::SignalDescriptor {
-        crate::domain::signal::descriptor::SignalDescriptor {
-            name: crate::domain::signal::name::SignalName::parse("system").expect("tên hợp lệ"),
-            permission_label: crate::domain::shared::localized::LocalizedText::Map {
-                vi: Some("Biết chế độ sáng/tối, màu nhấn và trạng thái pin".into()),
-                en: Some("Know light/dark mode, accent color and battery state".into()),
-            },
-            max_rate_hz: 2,
-        }
+        descriptor()
     }
 
     fn start(&mut self, emit: crate::application::signal_registry::SignalEmitter) {
@@ -66,6 +59,17 @@ impl crate::application::ports::SignalProvider for SystemProvider {
     }
 }
 
+/// Mô tả tín hiệu `system` (dùng chung cho provider thật và bản không hỗ trợ).
+pub fn descriptor() -> crate::domain::signal::descriptor::SignalDescriptor {
+    crate::domain::signal::descriptor::SignalDescriptor {
+        name: crate::domain::signal::name::SignalName::parse("system").expect("tên hợp lệ"),
+        permission_label: crate::domain::shared::localized::LocalizedText::Map {
+            vi: Some("Biết chế độ sáng/tối, màu nhấn và trạng thái pin".into()),
+            en: Some("Know light/dark mode, accent color and battery state".into()),
+        },
+        max_rate_hz: 2,
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;

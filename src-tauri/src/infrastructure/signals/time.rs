@@ -44,6 +44,19 @@ where
     }
 }
 
+/// Mô tả tín hiệu `time`.
+pub fn descriptor() -> SignalDescriptor {
+    SignalDescriptor {
+        name: SignalName::parse("time").expect("tên hợp lệ"),
+        permission_label: LocalizedText::Map {
+            vi: Some("Đọc giờ hệ thống".into()),
+            en: Some("Read the system clock".into()),
+        },
+        // Gửi một lần mỗi giây; 2 Hz để lần gửi đầu (lúc start) không chặn lần sang giây kế.
+        max_rate_hz: 2,
+    }
+}
+
 #[derive(Default)]
 pub struct TimeProvider {
     ticker: Ticker,
@@ -51,15 +64,7 @@ pub struct TimeProvider {
 
 impl SignalProvider for TimeProvider {
     fn descriptor(&self) -> SignalDescriptor {
-        SignalDescriptor {
-            name: SignalName::parse("time").expect("tên hợp lệ"),
-            permission_label: LocalizedText::Map {
-                vi: Some("Đọc giờ hệ thống".into()),
-                en: Some("Read the system clock".into()),
-            },
-            // Gửi một lần mỗi giây; 2 Hz để lần gửi đầu (lúc start) không chặn lần sang giây kế.
-            max_rate_hz: 2,
-        }
+        descriptor()
     }
 
     fn start(&mut self, emit: SignalEmitter) {

@@ -4,12 +4,6 @@
 use serde::Serialize;
 
 use crate::domain::display::geometry::ScreenRect;
-#[cfg(windows)]
-use crate::domain::shared::localized::LocalizedText;
-#[cfg(windows)]
-use crate::domain::signal::descriptor::SignalDescriptor;
-#[cfg(windows)]
-use crate::domain::signal::name::SignalName;
 
 /// Một lần đọc chuột: toạ độ CSS của overlay và thời điểm (ms).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -68,6 +62,18 @@ pub fn payload(prev: Option<Sample>, cur: Sample, size: (f64, f64)) -> CursorPay
     }
 }
 
+/// Mô tả tín hiệu `cursor` (dùng chung cho provider thật và bản không hỗ trợ).
+pub fn descriptor() -> crate::domain::signal::descriptor::SignalDescriptor {
+    crate::domain::signal::descriptor::SignalDescriptor {
+        name: crate::domain::signal::name::SignalName::parse("cursor").expect("tên hợp lệ"),
+        permission_label: crate::domain::shared::localized::LocalizedText::Map {
+            vi: Some("Biết vị trí con trỏ chuột".into()),
+            en: Some("Know the mouse pointer position".into()),
+        },
+        max_rate_hz: 60,
+    }
+}
+
 /// Provider thật: đọc `GetCursorPos` mỗi 16 ms, chỉ gửi khi chuột đổi chỗ, và một lần nữa
 /// khi chuột dừng (để vận tốc về 0).
 #[cfg(windows)]
@@ -93,15 +99,8 @@ impl CursorProvider {
 
 #[cfg(windows)]
 impl crate::application::ports::SignalProvider for CursorProvider {
-    fn descriptor(&self) -> SignalDescriptor {
-        SignalDescriptor {
-            name: SignalName::parse("cursor").expect("tên hợp lệ"),
-            permission_label: LocalizedText::Map {
-                vi: Some("Biết vị trí con trỏ chuột".into()),
-                en: Some("Know the mouse pointer position".into()),
-            },
-            max_rate_hz: 60,
-        }
+    fn descriptor(&self) -> crate::domain::signal::descriptor::SignalDescriptor {
+        descriptor()
     }
 
     fn start(&mut self, emit: crate::application::signal_registry::SignalEmitter) {
