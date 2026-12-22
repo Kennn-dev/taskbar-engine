@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ResolvedScene } from "../../shared/bindings";
 import { RuntimeManager } from "./RuntimeManager";
-import { FakeBridge, FakeChannel, instance, state } from "./testkit";
+import { FakeBridge, FakeChannel, FakeClock, instance, state } from "./testkit";
 
 let container: HTMLElement;
 let bridge: FakeBridge;
@@ -163,5 +163,117 @@ describe("RuntimeManager", () => {
     expect(manager.get("a")!.state).toBe("ready");
     expect(manager.byWindow(channels.get("a")!.win)).toBe(manager.get("a"));
     expect(manager.byWindow({} as MessageEventSource)).toBeUndefined();
+  });
+});
+
+describe("RuntimeManager watchdog", () => {
+  let clock: FakeClock;
+
+  beforeEach(() => {
+    clock = new FakeClock();
+    manager = new RuntimeManager(
+      container,
+      bridge,
+      (iframe) => {
+        const c = new FakeChannel();
+        channels.set(iframe.dataset.instanceId!, c);
+        return c;
+      },
+      (fn) => fn(),
+      clock,
+    );
+  });
+
+  it("fail_marks_runtime_failed_and_reports", () => {
+    manager.apply(scene(instance("a")), state());
+    ready("a");
+    const rt = manager.get("a")!;
+    for (let i = 0; i < 21; i++) manager.pluginError(rt);
+    expect(rt.state).toBe("failed");
+    expect(bridge.failed).toEqual([["a", "errors"]]);
+    expect(frame("a")).toBeUndefined();
+  });
+
+  it("hung_reports_plugin_hung_once_for_two_instances", () => {
+    manager.apply(scene(instance("a"), instance("b")), state());
+    ready("a");
+    ready("b");
+    expect(channels.get("a")!.kinds()).not.toContain("ping");
+    clock.advance(1000);
+    expect(channels.get("a")!.kinds()).toContain("ping");
+    clock.advance(5000);
+    expect(bridge.hung).toEqual(["nhat.snow"]);
+    expect(manager.get("a")!.state).toBe("failed");
+    expect(manager.get("b")!.state).toBe("failed");
+    // Treo là cấp plugin: Rust đánh dấu cả nhóm, không gửi thêm instanceFailed.
+    expect(bridge.failed).toEqual([]);
+    clock.advance(10000);
+    expect(bridge.hung).toEqual(["nhat.snow"]);
+  });
+
+  it("hung_of_one_plugin_does_not_touch_other_plugin", () => {
+    manager.apply(
+      scene(
+        instance("a"),
+        instance("b", { pluginId: "dev.debug", entryUrl: "http://tdp1.localhost/p/index.html" }),
+      ),
+      state(),
+    );
+    ready("a");
+    ready("b");
+    const b = manager.get("b")!;
+    for (let i = 0; i < 6; i++) {
+      clock.advance(1000);
+      manager.pong(b);
+    }
+    expect(bridge.hung).toEqual(["nhat.snow"]);
+    expect(manager.get("a")!.state).toBe("failed");
+    expect(b.state).toBe("ready");
+  });
+
+  it("errors_stay_instance_level", () => {
+    manager.apply(scene(instance("a"), instance("b")), state());
+    ready("a");
+    ready("b");
+    const a = manager.get("a")!;
+    for (let i = 0; i < 21; i++) manager.pluginError(a);
+    expect(a.state).toBe("failed");
+    expect(manager.get("b")!.state).toBe("ready");
+    expect(bridge.hung).toEqual([]);
+  });
+
+  it("plugin_reloaded_after_hang_can_report_again", () => {
+    manager.apply(scene(instance("a")), state());
+    ready("a");
+    clock.advance(6000);
+    expect(bridge.hung).toEqual(["nhat.snow"]);
+    // Plugin được nạp lại (entryUrl đổi): instance mới, treo lần nữa thì báo lại.
+    manager.apply(scene(instance("a", { entryUrl: "http://tdp0.localhost/p/index.html?v2" })), state());
+    ready("a");
+    clock.advance(6000);
+    expect(bridge.hung).toEqual(["nhat.snow", "nhat.snow"]);
+  });
+});
+
+describe("RuntimeManager hung frames", () => {
+  it("hung_frames_stay_until_host_answers", async () => {
+    // Rust tra renderer theo frame: iframe phải còn trong DOM tới khi giết xong.
+    let answer!: () => void;
+    bridge.pluginHung = (id: string) => {
+      bridge.hung.push(id);
+      return new Promise<void>((r) => (answer = r));
+    };
+    const clock = new FakeClock();
+    manager = new RuntimeManager(container, bridge, () => new FakeChannel(), (fn) => fn(), clock);
+    manager.apply(scene(instance("a")), state());
+    ready("a");
+    clock.advance(6000);
+    expect(manager.get("a")!.state).toBe("failed");
+    expect(frame("a")).toBeDefined();
+    expect(frame("a").style.visibility).toBe("hidden");
+    answer();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(frame("a")).toBeUndefined();
   });
 });

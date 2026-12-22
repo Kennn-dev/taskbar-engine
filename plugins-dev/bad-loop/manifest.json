@@ -1,0 +1,13 @@
+{
+  "id": "dev.bad-loop",
+  "name": { "vi": "Lỗi: vòng lặp", "en": "Bad: busy loop" },
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "author": "Taskbar Decor",
+  "description": { "vi": "Plugin hỏng có chủ ý để thử watchdog (Task 11)", "en": "Deliberately broken plugin for watchdog tests (Task 11)" },
+  "entry": "index.html",
+  "layout": { "default": "region", "allowed": ["region"], "defaultRegion": { "from": 0.7, "to": 0.8 } },
+  "signals": [],
+  "permissions": { "network": [] },
+  "settings": []
+}

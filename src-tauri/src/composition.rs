@@ -9,7 +9,9 @@ use crate::application::catalog_service::{CatalogDeps, CatalogService};
 use crate::application::errors::AppError;
 use crate::application::instance_storage::InstanceStorage;
 use crate::application::overlay_coordinator::{OverlayCoordinator, RefreshQueue};
-use crate::application::ports::{Clock, EventPublisher, FontCatalog, OverlaySurface, SystemProbe};
+use crate::application::ports::{
+    Clock, EventPublisher, FontCatalog, OverlaySurface, PluginProcessControl, SystemProbe,
+};
 use crate::application::scene_resolver::ResolvedScene;
 use crate::application::scene_service::{SceneDeps, SceneService};
 use crate::application::signal_registry::SignalRegistry;
@@ -39,6 +41,7 @@ pub struct Adapters {
     pub probe: Arc<dyn SystemProbe>,
     pub surface: Arc<dyn OverlaySurface>,
     pub fonts: Arc<dyn FontCatalog>,
+    pub processes: Arc<dyn PluginProcessControl>,
 }
 
 impl Adapters {
@@ -51,6 +54,7 @@ impl Adapters {
         probe: Arc<dyn SystemProbe>,
         surface: Arc<dyn OverlaySurface>,
         fonts: Arc<dyn FontCatalog>,
+        processes: Arc<dyn PluginProcessControl>,
     ) -> io::Result<Self> {
         std::fs::create_dir_all(data)?;
         let reader =
@@ -68,6 +72,7 @@ impl Adapters {
             probe,
             surface,
             fonts,
+            processes,
         })
     }
 }
@@ -92,6 +97,7 @@ pub fn build(a: Adapters) -> AppState {
         assets: a.assets.clone(),
         plugins: catalog.clone(),
         events,
+        processes: a.processes,
     }));
     let storage = Arc::new(InstanceStorage::new(a.kv, scenes.clone()));
     let protocol = Arc::new(PluginProtocol::new(Arc::new(Lookup {
@@ -258,6 +264,18 @@ mod tests {
         }
     }
 
+    struct NoProcs;
+    impl PluginProcessControl for NoProcs {
+        fn kill_renderer_of(
+            &self,
+            _p: &PluginId,
+        ) -> Result<crate::application::ports::KillOutcome, AppError> {
+            Err(AppError::new(
+                crate::application::errors::AppErrorCode::RendererKillFailed,
+            ))
+        }
+    }
+
     struct NoFonts;
     impl crate::application::ports::FontCatalog for NoFonts {
         fn families(&self) -> Vec<String> {
@@ -278,6 +296,7 @@ mod tests {
                 Arc::new(Probe),
                 Arc::new(Surface::default()),
                 Arc::new(NoFonts),
+                Arc::new(NoProcs),
             )
             .unwrap(),
         )

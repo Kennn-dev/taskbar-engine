@@ -8,6 +8,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
+use super::errors::AppError;
 use super::overlay_state::OverlayState;
 use super::signal_registry::SignalEmitter;
 use crate::domain::catalog::manifest::{ManifestError, RawManifest};
@@ -242,4 +243,21 @@ pub trait SignalProvider: Send {
 /// sang toạ độ overlay (chuột). `OverlayCoordinator` cài đặt.
 pub trait OverlayGeometrySource: Send + Sync {
     fn geometry(&self) -> Option<OverlayGeometry>;
+}
+
+/// Kết quả giết renderer của một plugin.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KillOutcome {
+    /// PID đã giết.
+    pub killed: Vec<u32>,
+    /// Có renderer chứa frame của plugin nhưng cũng chứa frame khác (overlay, plugin
+    /// khác), nên không giết.
+    pub skipped_shared: bool,
+}
+
+/// Giết tiến trình renderer của một plugin treo (ADR 0007). Application chỉ biết
+/// `PluginId`; adapter tự tra origin. Có thể chờ tới vài giây: không gọi khi giữ khóa,
+/// không gọi trên main thread.
+pub trait PluginProcessControl: Send + Sync {
+    fn kill_renderer_of(&self, plugin: &PluginId) -> Result<KillOutcome, AppError>;
 }

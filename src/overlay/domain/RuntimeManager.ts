@@ -2,6 +2,7 @@
 import type { OverlayState, ResolvedInstance, ResolvedScene } from "../../shared/bindings";
 import { InstanceRuntime, type Later } from "./InstanceRuntime";
 import type { ChannelFactory, HostBridge } from "./ports";
+import { realClock, SPEC_LIMITS, Watchdog, type Clock, type FailReason } from "./Watchdog";
 
 type CursorPayload = { x: number; y: number; [k: string]: unknown };
 
@@ -13,13 +14,23 @@ export class RuntimeManager {
   private runtimes = new Map<string, InstanceRuntime>();
   private paused = false;
   private lastSubs = "";
+  private readonly watchdog: Watchdog;
+  /** Plugin đã báo treo; bỏ qua báo trùng tới khi plugin được dựng lại. */
+  private readonly hungPlugins = new Set<string>();
 
   constructor(
     private readonly container: HTMLElement,
     private readonly bridge: HostBridge,
     private readonly createChannel: ChannelFactory,
     private readonly later?: Later,
-  ) {}
+    clock: Clock = realClock,
+  ) {
+    this.watchdog = new Watchdog({
+      clock,
+      ...SPEC_LIMITS,
+      onFail: (rt, reason) => this.onWatchdogFail(rt.id, reason),
+    });
+  }
 
   /** Đồng bộ theo `id`: thêm, gỡ, cập nhật tại chỗ (không nạp lại iframe nếu không cần). */
   apply(scene: ResolvedScene, state: OverlayState): void {
@@ -75,6 +86,8 @@ export class RuntimeManager {
     const rt = new InstanceRuntime(inst, state, this.bridge, this.createChannel, this.later);
     rt.mount(this.container);
     this.runtimes.set(inst.id, rt);
+    this.hungPlugins.delete(inst.pluginId);
+    this.watchdog.track(rt);
     if (this.paused) rt.pause();
     return rt;
   }
@@ -88,7 +101,43 @@ export class RuntimeManager {
   }
 
   private drop(rt: InstanceRuntime): void {
+    this.watchdog.untrack(rt);
     if (rt.state !== "destroyed") rt.destroy();
+  }
+
+  /** Plugin trả lời ping. */
+  pong(rt: InstanceRuntime): void {
+    this.watchdog.pong(rt);
+  }
+
+  /** Plugin báo một lỗi chưa bắt. */
+  pluginError(rt: InstanceRuntime): void {
+    this.watchdog.error(rt);
+  }
+
+  private onWatchdogFail(id: string, reason: FailReason): void {
+    const rt = this.runtimes.get(id);
+    if (!rt?.alive) return;
+    if (reason === "errors") {
+      rt.fail("errors");
+    } else {
+      // Treo là cấp plugin (ADR 0007): mọi instance chung renderer, không biết ai là
+      // thủ phạm. Báo một lần; Rust giết renderer và đánh dấu cả nhóm.
+      const plugin = rt.instance.pluginId;
+      if (this.hungPlugins.has(plugin)) return;
+      this.hungPlugins.add(plugin);
+      const group = [...this.runtimes.values()].filter(
+        (r) => r.instance.pluginId === plugin && r.alive,
+      );
+      for (const r of group) {
+        this.watchdog.untrack(r);
+        r.fail("hung", false, true);
+      }
+      // Host tìm renderer theo frame: giữ iframe (đã ẩn) tới khi giết xong.
+      const release = () => group.forEach((r) => r.releaseFrame());
+      this.bridge.pluginHung(plugin).then(release, release);
+    }
+    this.publishSubscriptions();
   }
 
   setPaused(paused: boolean): void {

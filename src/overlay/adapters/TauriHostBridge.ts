@@ -1,6 +1,5 @@
 // HostBridge thật, nói chuyện với Rust qua Tauri. Các lệnh chưa có ở mốc này
-// (hit regions: Task 14, instance_failed: Task 11) được thay bằng hành vi an toàn:
-// chỉ ghi console.
+// (hit regions: Task 14) được thay bằng hành vi an toàn: chỉ ghi console.
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { commands, type OverlayState, type ResolvedScene } from "../../shared/bindings";
 import type { HostBridge } from "../domain/ports";
@@ -56,6 +55,17 @@ export class TauriHostBridge implements HostBridge {
   }
   instanceFailed(instanceId: string, reason: string): void {
     console.warn(`[overlay] instance ${instanceId} lỗi: ${reason}`);
+    commands
+      .instanceFailed(instanceId, reason)
+      .catch((e) => console.error("[overlay] instance_failed lỗi", e));
+  }
+  async pluginHung(pluginId: string): Promise<void> {
+    console.warn(`[overlay] plugin ${pluginId} treo`);
+    try {
+      await commands.pluginHung(pluginId);
+    } catch (e) {
+      console.error("[overlay] plugin_hung lỗi", e);
+    }
   }
   reportSubscriptions(names: string[]): void {
     // RuntimeManager chỉ báo khi tập đổi. Lệnh đồng bộ phía Rust nên giữ thứ tự.

@@ -31,12 +31,14 @@ export class MessageRouter {
         rt.onReady();
         return;
       case "pong":
-        return; // Watchdog: Task 11.
+        this.manager.pong(rt);
+        return;
       case "log":
         this.bridge.log(rt.id, "info", Array.isArray(m.data) ? m.data : [m.data]);
         return;
       case "error":
         this.bridge.log(rt.id, "error", [m.data]);
+        this.manager.pluginError(rt);
         return;
       case "hitRegions":
         this.bridge.reportHitRegions(rt.id, m.data);

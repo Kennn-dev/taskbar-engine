@@ -3222,7 +3222,9 @@ dependencies = [
  "tracing-appender",
  "tracing-subscriber",
  "uuid",
+ "webview2-com",
  "windows",
+ "windows-core",
  "wmi",
  "zip",
 ]

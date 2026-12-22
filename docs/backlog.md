@@ -30,3 +30,5 @@ AI chỉ ghi vào đây, **không tự làm**. Nhat chọn mục nào để đư
 - (2026-12-22, Task 13) Spec mục 5 chưa nói định dạng `time.weekday` và `time.timezone`. Host đang gửi `weekday` 0 = Chủ nhật (như JS `getDay()`) và `timezone` dạng `+07:00`. Cần `/spec-change` (loại làm rõ) để ghi vào spec và báo session plugin/host giả.
 - (2026-12-22, Task 13) `system` đọc lại mỗi 2 s; có thể đổi sang `WM_SETTINGCHANGE` + `WM_POWERBROADCAST` từ thread `win32-events` nếu muốn phản hồi tức thì.
 - (2026-12-22, Task 13) Gọi `SignalRegistry::stop_all` khi app thoát (`RunEvent::Exit`) cho gọn.
+- (2026-12-22, Task 11) Overlay đôi khi gọi `get_resolved_scene` trước khi `setup` kịp `manage` state ("state not managed", thấy khi `tauri dev` tự build lại). Overlay vẫn nhận cảnh qua event `scene-changed` nếu đã nghe kịp, nhưng nên thử lại lệnh vài lần khi lỗi. Làm khi gặp overlay trống lúc khởi động
+- (2026-12-22, Task 11) Trạng thái `failed` không lưu (`#[serde(skip)]`): khởi động lại thì plugin treo chạy lại. Có nên nhớ qua lần chạy, kèm nút "Thử lại"?. Hỏi Nhat khi làm UI trạng thái (Task 16)

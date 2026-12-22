@@ -9,7 +9,7 @@ use crate::application::instance_storage::{JsonValue, StorageGetResult};
 
 use crate::application::overlay_state::OverlayState;
 use crate::application::scene_resolver::ResolvedScene;
-use crate::domain::shared::ids::InstanceId;
+use crate::domain::shared::ids::{InstanceId, PluginId};
 use crate::domain::signal::subscription::SubscriptionSet;
 use crate::presentation::app_state::AppState;
 
@@ -67,4 +67,24 @@ pub fn storage_remove(
 #[tauri::command]
 pub fn report_subscriptions(state: State<'_, AppState>, names: Vec<String>) {
     state.signals.apply(&SubscriptionSet::from_names(names));
+}
+
+/// Watchdog của overlay gỡ một instance (lỗi quá nhiều, tự điều hướng…).
+#[tauri::command]
+pub fn instance_failed(
+    state: State<'_, AppState>,
+    instance_id: String,
+    reason: String,
+) -> Result<(), AppError> {
+    let id = InstanceId::parse(&instance_id)?;
+    tracing::warn!(instance = %id, %reason, "overlay báo instance lỗi");
+    state.scenes.mark_failed(&id)
+}
+
+/// Plugin treo (ADR 0007). Async: use case chờ WebView2 tới 3 s, không chạy trên main
+/// thread.
+#[tauri::command(async)]
+pub fn plugin_hung(state: State<'_, AppState>, plugin_id: String) -> Result<(), AppError> {
+    let id = PluginId::parse(&plugin_id)?;
+    state.scenes.plugin_hung(&id)
 }

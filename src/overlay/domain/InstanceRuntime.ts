@@ -175,16 +175,40 @@ export class InstanceRuntime {
     if (this._state !== "loading") this.post("interactionChanged", { enabled });
   }
 
+  /** Watchdog hỏi còn sống không (SDK tự trả `pong`). */
+  ping(): void {
+    if (this._state === "ready") this.post("ping");
+  }
+
   deliver(name: string, payload: unknown): void {
     if (this._state !== "ready") return;
     this.post("signal", { name, payload });
   }
 
-  fail(reason: string): void {
+  /**
+   * Gỡ iframe và đánh dấu lỗi. `report = false` khi host đã được báo theo cách khác
+   * (treo là cấp plugin: `pluginHung` đánh dấu cả nhóm). `hold = true`: chỉ ẩn iframe
+   * và cắt kênh; gỡ hẳn bằng `releaseFrame` (host cần frame còn đó để tìm renderer).
+   */
+  fail(reason: string, report = true, hold = false): void {
     this.expect(["loading", "ready", "paused"], "đánh dấu lỗi");
     this._state = "failed";
-    this.removeIframe();
-    this.bridge.instanceFailed(this.id, reason);
+    if (hold && this.iframe) {
+      this.iframe.style.visibility = "hidden";
+      this.channel = null;
+    } else {
+      this.removeIframe();
+    }
+    if (report) this.bridge.instanceFailed(this.id, reason);
+  }
+
+  /** Gỡ iframe đang giữ sau `fail(…, hold = true)`. */
+  releaseFrame(): void {
+    if (this._state === "failed") this.removeIframe();
+  }
+
+  get alive(): boolean {
+    return this._state === "loading" || this._state === "ready" || this._state === "paused";
   }
 
   destroy(): void {

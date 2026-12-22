@@ -17,6 +17,11 @@ export interface HostBridge {
   storageRemove(instanceId: string, key: string): Promise<void>;
   log(instanceId: string, level: "info" | "error", args: unknown[]): void;
   instanceFailed(instanceId: string, reason: string): void;
+  /**
+   * Plugin treo (cấp plugin, ADR 0007): host giết renderer và đánh dấu mọi instance lỗi.
+   * Xong (kể cả lỗi) thì resolve; tới lúc đó iframe phải còn, vì host tra renderer theo frame.
+   */
+  pluginHung(pluginId: string): Promise<void>;
   reportSubscriptions(names: string[]): void;
   reportHitRegions(instanceId: string, rects: unknown): void;
 }

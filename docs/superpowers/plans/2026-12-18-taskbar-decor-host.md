@@ -509,7 +509,12 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - Lệnh `plugin_hung(pluginId)` là command **async**, chỉ gọi use case.
   - Không có watchdog cấp host (ping overlay): spike cho thấy overlay không treo vì plugin, và reload không cứu được plugin.
 
-- [ ] **Step 1:** Viết các test sau:
+- Ghi chú khi làm (2026-12-22):
+  - `Watchdog` nhận `clock: { now(), every(fn, ms) }` (bản thật `realClock`, test `FakeClock` trong `testkit.ts`); target là interface `Watched { id, state, ping() }`. `RuntimeManager` có tham số thứ 5 `clock` và hai hàm `pong(rt)`, `pluginError(rt)` cho `MessageRouter`.
+  - `HostBridge.pluginHung(pluginId): Promise<void>`. Thử thật cho thấy gỡ iframe trước thì WebView2 không còn liệt kê frame trong renderer, nên không tìm được PID để giết (`killed=[]`). Vì vậy instance treo chuyển `failed` nhưng iframe chỉ **ẩn** (`fail(reason, report, hold)`), và bị gỡ (`releaseFrame`) sau khi `pluginHung` resolve. Có test `hung_frames_stay_until_host_answers`.
+  - Lệnh `instance_failed` (đồng bộ) và `plugin_hung` (async) thêm ở Task này. `WebviewProcesses::connect(pool)` gắn bể origin sau khi dựng `PluginProtocol`. `SceneDeps.processes` là port mới.
+  - Bản debug nạp thêm plugin hỏng bằng biến môi trường `TASKBAR_DEV_PLUGINS=bad-loop,bad-errors,bad-fetch` (tên thư mục trong `plugins-dev/`).
+- [x] **Step 1:** Viết các test sau:
   - `fails_after_5s_without_pong`
   - `pong_resets`
   - `fails_on_21st_error_in_minute`
@@ -521,9 +526,9 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `errors_stay_instance_level`
   - Rust, `scene_service` với port giả: `plugin_hung_kills_then_marks_all_instances_failed`, `kill_error_still_marks_failed`, `no_lock_held_while_killing`
   - Rust, `renderers_to_kill` (hàm thuần): `kills_only_renderer_with_all_frames_in_origin`, `skips_renderer_shared_with_overlay`, `tdp1_is_not_tdp10`, `about_blank_child_counts_as_parent_origin`, `empty_frame_list_not_killed`
-- [ ] **Step 2:** Run `npx vitest run Watchdog RuntimeManager` và `cargo test scene_service webview_processes` → FAIL. Implement. Run lại → PASS.
-- [ ] **Step 3:** Kiểm tra thủ công: `bad-loop` và `bad-errors` bị gỡ, plugin debug vẫn chạy **và không khựng**; tiến trình renderer của `bad-loop` biến mất (Task Manager), CPU về bình thường; `bad-fetch` bị CSP chặn và có lỗi trong log; plugin A không `fetch` được `http://tdp<B>.localhost/p/...` của plugin B; ScenesTab hiện trạng thái `failed`. Nếu được, kiểm lại trên một máy ít RAM (Chromium có thể gom tiến trình khi thiếu bộ nhớ).
-- [ ] **Step 4:** Commit `feat: watchdog`.
+- [x] **Step 2:** Run `npx vitest run Watchdog RuntimeManager` và `cargo test scene_service webview_processes` → FAIL. Implement. Run lại → PASS.
+- [x] **Step 3:** (Claude đo tự động 2026-12-22, phần nhìn bằng mắt trong docs/qa/M2.md 11.x) Kiểm tra thủ công: `bad-loop` và `bad-errors` bị gỡ, plugin debug vẫn chạy **và không khựng**; tiến trình renderer của `bad-loop` biến mất (Task Manager), CPU về bình thường; `bad-fetch` bị CSP chặn và có lỗi trong log; plugin A không `fetch` được `http://tdp<B>.localhost/p/...` của plugin B; ScenesTab hiện trạng thái `failed`. Nếu được, kiểm lại trên một máy ít RAM (Chromium có thể gom tiến trình khi thiếu bộ nhớ).
+- [x] **Step 4:** Commit `feat: watchdog`.
 
 ### Task 12: Storage của instance
 

@@ -5,4 +5,5 @@ pub mod fonts;
 pub mod overlay_surface;
 pub mod system_probe;
 pub mod theme;
+pub mod webview_processes;
 pub mod win_events;

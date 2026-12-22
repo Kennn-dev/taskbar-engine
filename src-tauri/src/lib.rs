@@ -71,6 +71,18 @@ pub fn run() {
 
             let data_dir = app.path().app_data_dir()?;
             let sink: Arc<dyn EventSink> = Arc::new(TauriSink(app.handle().clone()));
+            #[cfg(windows)]
+            let processes = Arc::new(
+                crate::infrastructure::win32::webview_processes::WebviewProcesses::new(
+                    app.handle().clone(),
+                ),
+            );
+            #[cfg(windows)]
+            let process_port: Arc<dyn crate::application::ports::PluginProcessControl> =
+                processes.clone();
+            #[cfg(not(windows))]
+            let process_port: Arc<dyn crate::application::ports::PluginProcessControl> =
+                Arc::new(NoProcesses);
             let adapters = composition::Adapters::on_disk(
                 &data_dir,
                 sink.clone(),
@@ -78,15 +90,35 @@ pub fn run() {
                 probe(),
                 overlay_surface(app),
                 fonts(),
+                process_port,
             )?;
             // `manage` ngay: lệnh (vd `get_resolved_scene`) gọi sớm không lỗi vì thiếu state.
             app.manage(composition::build(adapters));
             let state = app.state::<presentation::app_state::AppState>();
+            // Watchdog giết renderer theo origin của plugin: adapter cần bể origin dùng chung.
+            #[cfg(windows)]
+            processes.connect(state.protocol.pool().clone());
             // Handler `tdpN` tra đúng kiểu `Arc<PluginProtocol>`; sai kiểu thì trả 503 mãi.
             app.manage(state.protocol.clone());
             #[cfg(debug_assertions)]
             if let Err(e) = composition::dev_bootstrap(&state, &composition::debug_plugin_dir()) {
                 tracing::warn!(error = ?e, "không nạp được plugin gỡ lỗi");
+            }
+            // QA Task 11: `TASKBAR_DEV_PLUGINS=bad-loop,bad-errors` nạp thêm plugin hỏng
+            // có chủ ý từ `plugins-dev/` (chỉ bản debug).
+            #[cfg(debug_assertions)]
+            for name in std::env::var("TASKBAR_DEV_PLUGINS")
+                .unwrap_or_default()
+                .split(',')
+                .map(str::trim)
+                .filter(|n| {
+                    !n.is_empty() && n.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+                })
+            {
+                let dir = composition::debug_plugin_dir().join("..").join(name);
+                if let Err(e) = composition::dev_bootstrap(&state, &dir) {
+                    tracing::warn!(plugin = name, error = ?e, "không nạp được plugin dev");
+                }
             }
             // Tray tới Task 19 mới có; bản debug mở sẵn cửa sổ cài đặt để QA M1.
             #[cfg(debug_assertions)]
@@ -192,4 +224,20 @@ impl crate::application::ports::OverlaySurface for NoSurface {
     fn set_click_through(&self, _on: bool) {}
     fn reassert_topmost(&self) {}
     fn show(&self, _visible: bool) {}
+}
+
+#[cfg(not(windows))]
+struct NoProcesses;
+
+#[cfg(not(windows))]
+impl crate::application::ports::PluginProcessControl for NoProcesses {
+    fn kill_renderer_of(
+        &self,
+        _plugin: &crate::domain::shared::ids::PluginId,
+    ) -> Result<crate::application::ports::KillOutcome, crate::application::errors::AppError> {
+        Ok(crate::application::ports::KillOutcome {
+            killed: Vec::new(),
+            skipped_shared: false,
+        })
+    }
 }
