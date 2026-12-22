@@ -97,6 +97,9 @@ const ui: Record<Lang, Dict> = {
     "plugins.import": "Cài từ file zip…",
     "plugins.dropHint": "Hoặc kéo file zip thả vào cửa sổ này.",
     "plugins.dropZip": "Hãy thả một file .zip của plugin.",
+    "plugins.busy": "Đang bận, hãy thả lại file sau khi việc này xong.",
+    "plugins.presetFailed":
+      "Đã cài plugin, nhưng không thêm được cấu hình kèm gói vào cảnh. Bạn có thể tự thêm plugin ở tab Cảnh.",
     "plugins.empty": "Chưa cài plugin nào.",
     "plugins.dev": "(thư mục dev)",
     "plugins.export": "Xuất zip…",
@@ -140,6 +143,9 @@ const ui: Record<Lang, Dict> = {
     "plugins.import": "Install from zip…",
     "plugins.dropHint": "Or drop a zip file onto this window.",
     "plugins.dropZip": "Drop a plugin .zip file.",
+    "plugins.busy": "Busy. Drop the file again when this finishes.",
+    "plugins.presetFailed":
+      "The plugin is installed, but its bundled setup could not be added to the scene. You can add the plugin yourself in the Scene tab.",
     "plugins.empty": "No plugins installed yet.",
     "plugins.dev": "(dev folder)",
     "plugins.export": "Export zip…",
@@ -165,8 +171,18 @@ const ui: Record<Lang, Dict> = {
 
 let current: Lang = "vi";
 
+const listeners = new Set<() => void>();
+
 export function setLang(l: Lang): void {
+  if (l === current) return;
   current = l;
+  for (const cb of [...listeners]) cb();
+}
+
+/** Gọi `cb` khi ngôn ngữ đổi. Trả hàm hủy. */
+export function onLangChange(cb: () => void): () => void {
+  listeners.add(cb);
+  return () => void listeners.delete(cb);
 }
 
 export function getLang(): Lang {

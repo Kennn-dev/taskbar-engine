@@ -474,3 +474,19 @@ fn preset_from_stranger_drops_only_bad_parts() {
         );
     }
 }
+
+#[test]
+fn huge_number_keeps_a_number() {
+    let p = plugin_with(
+        "nhat.x",
+        json!([{ "key": "n", "type": "number", "label": "N", "default": 1 },
+               { "key": "s", "type": "number", "label": "S", "default": 1, "step": 1e-300 }]),
+    );
+    let schema = p.manifest().settings();
+    assert_eq!(
+        schema.coerce("n", &json!(1e300)).unwrap().as_f64(),
+        Some(1e300)
+    );
+    // Tính ra không phải số hữu hạn thì từ chối, không lưu `null`.
+    assert!(schema.coerce("s", &json!(1e300)).is_err());
+}

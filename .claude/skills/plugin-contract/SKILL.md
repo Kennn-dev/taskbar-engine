@@ -42,5 +42,6 @@ description: Use when touching anything plugins can observe — src/shared/proto
 | Đổi `init.instanceId` thành `init.id` | Giữ nguyên; spec là hợp đồng |
 | Mở `connect-src *` cho tiện debug | Khai báo domain trong manifest của plugin debug |
 | Sửa spec trực tiếp | Hook chặn → dùng `/spec-change` |
+| Lưu JSON từ plugin hay gói mà không giới hạn độ sâu và kích thước: `serde_json` ghi được nhưng chỉ đọc lại 128 tầng, cả file bị coi là hỏng (review M2 storage, review Task 17) | Đặt trần độ sâu và kích thước trước khi lưu, kèm test ghi rồi mở lại từ đầu |
 | Gửi `destroy` rồi gỡ iframe ngay cùng tick; plugin không kịp nhận (review Task 7) | Gửi `destroy`, ẩn và cắt kênh, gỡ iframe sau một khoảng ân hạn |
 | Bỏ qua `load` lần hai của iframe (plugin tự điều hướng), vẫn coi `contentWindow` là của instance (review Task 4 và Task 7) | `load` lần hai → `fail("navigated")` |

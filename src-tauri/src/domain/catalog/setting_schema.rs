@@ -103,6 +103,13 @@ impl SettingDef {
     }
 }
 
+/// Trần cho mọi giá trị chuỗi, kể cả khi manifest không khai `maxLength`: `app-data.json`
+/// được ghi lại cả file mỗi lần sửa.
+const MAX_TEXT_CHARS: usize = 32_000;
+/// Trần độ lồng của `default` loại chưa hỗ trợ. `serde_json` chỉ đọc lại được 128 tầng,
+/// vượt thì cả `app-data.json` bị coi là hỏng.
+const MAX_DEFAULT_DEPTH: usize = 32;
+
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum SchemaError {
     #[error("không có tùy chỉnh `{0}`")]
@@ -152,11 +159,15 @@ impl SettingSchema {
             }
             SettingKind::Number { min, max, step, .. } => {
                 let v = finite(value).ok_or_else(|| wrong("number"))?;
-                Ok(number(fit(v, *min, *max, *step)))
+                fit(v, *min, *max, *step)
+                    .map(number)
+                    .ok_or_else(|| wrong("number"))
             }
             SettingKind::Range { min, max, step, .. } => {
                 let v = finite(value).ok_or_else(|| wrong("number"))?;
-                Ok(number(fit(v, Some(*min), Some(*max), Some(*step))))
+                fit(v, Some(*min), Some(*max), Some(*step))
+                    .map(number)
+                    .ok_or_else(|| wrong("number"))
             }
             SettingKind::Boolean { .. } => value
                 .as_bool()
@@ -190,7 +201,7 @@ impl SettingSchema {
             },
             SettingKind::Font { .. } => value
                 .as_str()
-                .map(|s| Value::String(s.to_owned()))
+                .map(|s| Value::String(truncate(s, None)))
                 .ok_or_else(|| wrong("string")),
             SettingKind::Unsupported { default, .. } => Ok(default.clone()),
         }
@@ -263,10 +274,16 @@ fn parse_def(
                 .ok_or_else(|| bad(k)),
         }
     };
-    let req_str = |k: &str| get(k).as_str().map(str::to_owned).ok_or_else(|| bad(k));
+    let req_str = |k: &str| {
+        get(k)
+            .as_str()
+            .filter(|s| s.chars().count() <= MAX_TEXT_CHARS)
+            .map(str::to_owned)
+            .ok_or_else(|| bad(k))
+    };
 
     let kind = if !known.knows_setting_type(type_name) {
-        if default.is_null() {
+        if default.is_null() || !depth_within(default, MAX_DEFAULT_DEPTH) {
             return Err(bad("default"));
         }
         SettingKind::Unsupported {
@@ -396,7 +413,7 @@ fn parse_def(
             },
             // Loại có trong `KnownCapabilities` nhưng chưa có biến thể: coi như chưa hỗ trợ.
             other => {
-                if default.is_null() {
+                if default.is_null() || !depth_within(default, MAX_DEFAULT_DEPTH) {
                     return Err(bad("default"));
                 }
                 SettingKind::Unsupported {
@@ -415,6 +432,15 @@ fn parse_def(
     })
 }
 
+/// JSON lồng không quá `max` tầng mảng/object.
+fn depth_within(v: &Value, max: usize) -> bool {
+    match v {
+        Value::Array(a) => max > 0 && a.iter().all(|x| depth_within(x, max - 1)),
+        Value::Object(o) => max > 0 && o.values().all(|x| depth_within(x, max - 1)),
+        _ => true,
+    }
+}
+
 fn optional_text(v: &Value) -> Result<Option<LocalizedText>, ()> {
     match v {
         Value::Null => Ok(None),
@@ -427,7 +453,8 @@ fn finite(v: &Value) -> Option<f64> {
 }
 
 /// Kẹp vào `[min, max]` và làm tròn theo `step` (tính từ `min`, hoặc từ 0).
-fn fit(v: f64, min: Option<f64>, max: Option<f64>, step: Option<f64>) -> f64 {
+/// `None` khi phép tính tràn khỏi số hữu hạn.
+fn fit(v: f64, min: Option<f64>, max: Option<f64>, step: Option<f64>) -> Option<f64> {
     let clamp = |x: f64| {
         let x = min.map_or(x, |m| x.max(m));
         max.map_or(x, |m| x.min(m))
@@ -443,7 +470,10 @@ fn fit(v: f64, min: Option<f64>, max: Option<f64>, step: Option<f64>) -> f64 {
         x = clamp(x);
     }
     // Bỏ sai số dấu phẩy động (0.1 + 0.2).
-    (x * 1e9).round() / 1e9
+    let rounded = (x * 1e9).round() / 1e9;
+    // Số quá lớn thì `x * 1e9` tràn; lúc đó phần lẻ không còn ý nghĩa, giữ nguyên `x`.
+    let x = if rounded.is_finite() { rounded } else { x };
+    x.is_finite().then_some(x)
 }
 
 /// Số nguyên thì ghi thành số nguyên trong JSON (`4`, không phải `4.0`).
@@ -456,10 +486,8 @@ fn number(x: f64) -> Value {
 }
 
 fn truncate(s: &str, max: Option<u32>) -> String {
-    match max {
-        Some(m) => s.chars().take(m as usize).collect(),
-        None => s.to_owned(),
-    }
+    let max = max.map_or(MAX_TEXT_CHARS, |m| (m as usize).min(MAX_TEXT_CHARS));
+    s.chars().take(max).collect()
 }
 
 /// `#rrggbb` hoặc `#rrggbbaa`.

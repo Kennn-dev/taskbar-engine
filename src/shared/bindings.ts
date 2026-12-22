@@ -136,12 +136,16 @@ export type ImportDoneDto = ImportDoneDto_Serialize | ImportDoneDto_Deserialize;
 export type ImportDoneDto_Deserialize = {
 	pluginId: string,
 	instanceId?: string | null,
+	/**  Đã cài plugin nhưng không thêm được cấu hình kèm gói vào cảnh. */
+	presetFailed: boolean,
 };
 
 /**  Kết quả `confirm_import`. */
 export type ImportDoneDto_Serialize = {
 	pluginId: string,
 	instanceId: string | null,
+	/**  Đã cài plugin nhưng không thêm được cấu hình kèm gói vào cảnh. */
+	presetFailed: boolean,
 };
 
 /**  Thông tin gói trước khi cài (lệnh `preview_import`). */

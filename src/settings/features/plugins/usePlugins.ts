@@ -81,6 +81,7 @@ export function usePlugins(
 
   const openPackage = useCallback(
     async (path: string) => {
+      setRemoving(null);
       const old = previewRef.current;
       showPreview(null);
       if (old) await api.cancelImport(old.previewId);
@@ -98,6 +99,10 @@ export function usePlugins(
     () =>
       api.onFilesDropped((paths) => {
         onAttention?.();
+        if (busyRef.current) {
+          setError(t("plugins.busy"));
+          return;
+        }
         const zip = paths.find((p) => p.toLowerCase().endsWith(".zip"));
         void run(async () => {
           if (zip) await openPackage(zip);
@@ -126,7 +131,8 @@ export function usePlugins(
         const p = previewRef.current;
         if (!p) return;
         try {
-          await api.confirmImport(p.previewId);
+          const done = await api.confirmImport(p.previewId);
+          if (done.presetFailed) setError(t("plugins.presetFailed"));
         } finally {
           // Rust bỏ preview dù cài được hay không; lỗi giữa chừng plugin vẫn có thể đã cài.
           showPreview(null);

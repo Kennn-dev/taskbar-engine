@@ -10,12 +10,18 @@
 ### 2026-12-22 · Task 17 — Tab Plugin: import, gỡ, export · ⏸ chờ QA tay
 - Đã làm: tab Plugin (cài từ zip bằng nút hoặc kéo thả, xem trước quyền, cập nhật, gỡ có báo số chỗ bị ảnh hưởng, xuất zip) và nút "Chia sẻ…" cho từng instance ở tab Cảnh. Gói chia sẻ mang theo giá trị, bố cục, độ mờ và ảnh riêng; mở ra thì instance được dựng lại.
 - Sửa lỗi có sẵn: cập nhật plugin mà overlay vẫn chạy bản cũ, vì `entryUrl` không đổi → kèm `?v=<version>`.
-- Riêng tư: xuất plugin đã cài từ gói chia sẻ thì không kèm cấu hình và ảnh của người gửi trước.
+- Riêng tư: gói xuất ra không kèm cấu hình và ảnh của người gửi trước, file ẩn (`.env`, `.git`), `node_modules`, và gói `.zip` cũ ở gốc thư mục plugin.
 - Chạy thật trên máy Nhat với plugin thử `qa.transfer`: cài, chia sẻ, cập nhật, chặn bản thấp hơn, gỡ, dựng lại từ gói đều đạt; dữ liệu app sau khi thử giống hệt trước.
 - Test Rust thấy đỏ trước. Test giao diện viết cùng lúc với code, chưa thấy đỏ trước.
 - Quyết định: chữ ký khác plan, đã ghi ở cuối Task 17 trong plan.
-- Review: đang chờ (rủi ro cao: thêm quyền `dialog:allow-save` và lệnh nhận đường dẫn).
-- Cần Nhat: docs/qa/M3.md 17.1–17.6.
+- Review vòng 1: FAIL (1 cao, 3 trung bình, 9 thấp). Đã sửa, test đỏ trước rồi mới sửa:
+  - (cao) gói lạ có tùy chỉnh lồng quá sâu làm `app-data.json` không đọc lại được, mất cảnh ở lần mở sau → `default` tối đa 32 tầng;
+  - xuất plugin dev kéo theo `.env`, `.git`, gói cũ; chuỗi trong gói không có trần (nay 32 000 ký tự, manifest và `instance.json` tối đa 1 MB); số quá lớn thành `null`; file tạm đè file của người dùng; cài xong mà thêm cấu hình lỗi thì nay nói rõ là plugin đã cài; tab không đổi theo ngôn ngữ; thả file lúc bận hay lúc đang hỏi gỡ; bù test nối dây ở `client.ts` và `App.tsx`.
+  - Chưa sửa, vì cần đổi spec: xem "Cần Nhat" ngay dưới. Phân quyền lệnh theo cửa sổ dời sang Task 20 (backlog).
+- Review vòng 2: đang chờ.
+- Cần Nhat:
+  - docs/qa/M3.md 17.1–17.6.
+  - **Câu hỏi về spec:** `instance.json` và `instance-files/` ở gốc gói giờ là tên dành riêng cho cấu hình chia sẻ, nhưng `plugin-api-spec.md` chưa ghi. Plugin nào tự dùng hai tên này thì khi xuất sẽ bị thiếu file. Đồng ý chạy `/spec-change` để ghi hai tên này, cùng các trần ở trên (chuỗi 32 000 ký tự, manifest 1 MB, `default` 32 tầng) và những file bị bỏ khi xuất không?
 - Session sau bắt đầu từ: Task 18.
 
 ### 2026-12-22 · /milestone M2 — review cả nhánh, sửa lỗi · ⏸ chờ QA tay

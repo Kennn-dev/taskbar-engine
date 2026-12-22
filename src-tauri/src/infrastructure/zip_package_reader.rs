@@ -25,6 +25,8 @@ use crate::domain::shared::ids::AssetPath;
 
 pub const MAX_PACKAGE_BYTES: u64 = 50 * 1024 * 1024;
 pub const MAX_PACKAGE_FILES: usize = 5_000;
+/// `instance.json` lớn hơn mức này thì bỏ qua cấu hình, plugin vẫn cài được.
+const MAX_PRESET_BYTES: u64 = 1024 * 1024;
 const MANIFEST: &str = "manifest.json";
 
 pub struct ZipPackageReader {
@@ -184,8 +186,11 @@ impl PackageReader for ZipPackageReader {
 fn finish(dir: &Path, files: HashSet<AssetPath>) -> Result<StagedPackage, PackageError> {
     let raw = fs::read(dir.join(MANIFEST)).map_err(|_| PackageError::ManifestNotAtRoot)?;
     let raw_manifest = RawManifest::from_json(&raw)?;
-    let instance_preset = fs::read(dir.join(PRESET_FILE))
+    let preset = dir.join(PRESET_FILE);
+    let instance_preset = fs::metadata(&preset)
         .ok()
+        .filter(|m| m.len() <= MAX_PRESET_BYTES)
+        .and_then(|_| fs::read(&preset).ok())
         .and_then(|b| serde_json::from_slice(&b).ok())
         .map(InstancePreset);
     Ok(StagedPackage {
@@ -217,7 +222,8 @@ fn read_err(e: io::Error) -> PackageError {
     }
 }
 
-/// Nén một thư mục plugin thành zip (để export). Ghi ra `.tmp` rồi đổi tên.
+/// Nén một thư mục plugin thành zip (để export). Ghi ra file tạm tên ngẫu nhiên cạnh
+/// `dest` rồi đổi tên, nên không đụng file nào khác của người dùng.
 pub struct ZipPackageWriter {
     limit_bytes: u64,
     limit_files: usize,
@@ -235,7 +241,7 @@ impl ZipPackageWriter {
 
 impl ZipPackageWriter {
     fn pack(&self, sources: &[(String, ExtraContent)], tmp: &Path) -> Result<(), PackageError> {
-        let mut w = zip::ZipWriter::new(File::create(tmp).map_err(io_err)?);
+        let mut w = zip::ZipWriter::new(File::create_new(tmp).map_err(io_err)?);
         let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
         let mut total: u64 = 0;
         for (name, content) in sources {
@@ -270,13 +276,31 @@ fn is_preset_path(rel: &str) -> bool {
     first.eq_ignore_ascii_case(PRESET_FILE) || first.eq_ignore_ascii_case(PRESET_IMAGES_DIR)
 }
 
+/// File không thuộc về plugin khi export: file ẩn (`.env`, `.git`), `node_modules`, và gói
+/// zip ở gốc (gói đã xuất trước đó, có thể chứa ảnh riêng).
+fn is_private_path(rel: &str) -> bool {
+    let root_zip = !rel.contains('/') && rel.to_ascii_lowercase().ends_with(".zip");
+    root_zip
+        || rel
+            .split('/')
+            .any(|s| s.starts_with('.') || s.eq_ignore_ascii_case("node_modules"))
+}
+
+/// NTFS không phân biệt hoa thường.
+fn same_path(a: &Path, b: &Path) -> bool {
+    a.to_string_lossy()
+        .eq_ignore_ascii_case(&b.to_string_lossy())
+}
+
 impl PackageWriter for ZipPackageWriter {
     fn write(&self, dir: &Path, extra: &[ExtraFile], dest: &Path) -> Result<(), PackageError> {
         // Liệt kê trước khi tạo file tạm: `dest` có thể nằm ngay trong `dir`.
         let mut sources: Vec<(String, ExtraContent)> = walk_files(dir)
             .map_err(io_err)?
             .into_iter()
-            .filter(|rel| !is_preset_path(rel) && dir.join(rel) != dest)
+            .filter(|rel| {
+                !is_preset_path(rel) && !is_private_path(rel) && !same_path(&dir.join(rel), dest)
+            })
             .map(|rel| {
                 let path = dir.join(&rel);
                 (rel, ExtraContent::File(path))
@@ -288,7 +312,7 @@ impl PackageWriter for ZipPackageWriter {
                 limit_files: self.limit_files,
             });
         }
-        let tmp = dest.with_extension("zip.tmp");
+        let tmp = dest.with_file_name(format!("{}.tmp", uuid::Uuid::new_v4()));
         let result = self
             .pack(&sources, &tmp)
             .and_then(|()| fs::rename(&tmp, dest).map_err(io_err));
@@ -668,5 +692,51 @@ mod tests {
         let missing = env.tmp.path().join("khong-co.zip");
         let err = env.reader(1_000_000, 100).stage(&missing).unwrap_err();
         assert!(matches!(err, PackageError::Io(_)), "{err:?}");
+    }
+
+    #[test]
+    fn writer_leaves_out_private_and_build_files() {
+        let env = Env::new();
+        let src = env.tmp.path().join("src");
+        for (f, body) in [
+            ("manifest.json", MANIFEST),
+            ("index.html", "x"),
+            ("lib/a.js", "x"),
+            (".env", "TOKEN=1"),
+            (".git/config", "email"),
+            ("lib/.secret", "x"),
+            ("node_modules/x/index.js", "x"),
+            ("shared.ZIP", "gói chia sẻ cũ, có ảnh riêng"),
+        ] {
+            let p = src.join(f);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, body).unwrap();
+        }
+        let out = env.tmp.path().join("out.zip");
+        ZipPackageWriter::new(1_000_000, 100)
+            .write(&src, &[], &out)
+            .unwrap();
+        let staged = env.reader(1_000_000, 100).stage(&out).unwrap();
+        let mut files: Vec<&str> = staged.files.iter().map(|p| p.as_str()).collect();
+        files.sort_unstable();
+        assert_eq!(files, vec!["index.html", "lib/a.js", "manifest.json"]);
+    }
+
+    #[test]
+    fn writer_never_touches_other_files_next_to_dest() {
+        let env = Env::new();
+        let src = env.tmp.path().join("src");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("manifest.json"), MANIFEST).unwrap();
+        let mine = env.tmp.path().join("out.zip.tmp");
+        std::fs::write(&mine, "của người dùng").unwrap();
+        ZipPackageWriter::new(1_000_000, 100)
+            .write(&src, &[], &env.tmp.path().join("out.zip"))
+            .unwrap();
+        assert_eq!(std::fs::read_to_string(&mine).unwrap(), "của người dùng");
+        assert_eq!(
+            tree(env.tmp.path()),
+            vec!["out.zip", "out.zip.tmp", "src", "src/manifest.json"]
+        );
     }
 }

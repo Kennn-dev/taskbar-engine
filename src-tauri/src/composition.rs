@@ -317,9 +317,13 @@ mod tests {
     }
 
     fn build_with(tmp: &TempDir, sink: Arc<Sink>, surface: Arc<Surface>) -> AppState {
+        build_at(tmp.path(), sink, surface)
+    }
+
+    fn build_at(data: &Path, sink: Arc<Sink>, surface: Arc<Surface>) -> AppState {
         build(
             Adapters::on_disk(
-                tmp.path(),
+                data,
                 sink,
                 Arc::new(Clock0),
                 Platform {
@@ -403,6 +407,106 @@ mod tests {
             .expect("có scene-changed");
         assert_eq!(last["instances"][0]["pluginId"], "dev.debug");
         assert!(events.iter().any(|(n, _)| n == "catalog-changed"));
+    }
+
+    /// Gói lạ có `settings` tùy ý và kèm cấu hình, nên cài xong là có instance.
+    fn hostile_zip(tmp: &TempDir, settings: Value, preset: &str) -> PathBuf {
+        use crate::application::ports::{ExtraContent, ExtraFile, PackageWriter};
+        let src = tmp.path().join("la");
+        std::fs::create_dir_all(&src).unwrap();
+        let manifest = serde_json::json!({
+            "id": "la.la", "name": "Lạ", "version": "1.0.0", "apiVersion": 1,
+            "entry": "index.html", "layout": { "default": "full" }, "settings": settings
+        });
+        std::fs::write(src.join("manifest.json"), manifest.to_string()).unwrap();
+        std::fs::write(src.join("index.html"), "x").unwrap();
+        let zip = tmp.path().join("la.zip");
+        let preset = ExtraFile {
+            name: "instance.json".into(),
+            content: ExtraContent::Bytes(preset.as_bytes().to_vec()),
+        };
+        ZipPackageWriter::new(MAX_PACKAGE_BYTES, MAX_PACKAGE_FILES)
+            .write(&src, &[preset], &zip)
+            .unwrap();
+        zip
+    }
+
+    #[test]
+    fn hostile_package_never_makes_app_data_unreadable() {
+        for depth in [10usize, 40, 100, 118, 119, 120, 121, 122] {
+            let tmp = TempDir::new("composition-deep");
+            let mut v = serde_json::json!(1);
+            for _ in 0..depth {
+                v = Value::Array(vec![v]);
+            }
+            let settings = serde_json::json!([
+                { "key": "m", "type": "map", "label": "M", "default": v }
+            ]);
+            let zip = hostile_zip(&tmp, settings, "{}");
+            let data = tmp.path().join("data");
+            let open = || {
+                let sink = Arc::new(Sink::default());
+                build_at(&data, sink, Arc::new(Surface::default()))
+            };
+            let before = {
+                let state = open();
+                dev_bootstrap(&state, &debug_dir()).unwrap();
+                if let Ok(p) = state.catalog.preview_import(&zip) {
+                    state.transfer.confirm_import(&p.preview_id).unwrap();
+                }
+                state.scenes.snapshot().active_scene().instances().len()
+            };
+            assert!(before >= 1);
+            let after = open().scenes.snapshot().active_scene().instances().len();
+            assert_eq!(after, before, "độ sâu {depth}: mất dữ liệu cảnh");
+        }
+    }
+
+    #[test]
+    fn hostile_preset_cannot_bloat_app_data() {
+        let tmp = TempDir::new("composition-big");
+        let settings = serde_json::json!([
+            { "key": "t", "type": "text", "label": "T", "default": "a" },
+            { "key": "f", "type": "font", "label": "F", "default": "Arial" }
+        ]);
+        let big = "x".repeat(400_000);
+        let preset = serde_json::json!({ "values": { "t": big, "f": big } });
+        let zip = hostile_zip(&tmp, settings.clone(), &preset.to_string());
+        let data = tmp.path().join("data");
+        let state = build_at(
+            &data,
+            Arc::new(Sink::default()),
+            Arc::new(Surface::default()),
+        );
+        import(&state, &zip);
+        let len = std::fs::metadata(data.join("app-data.json")).unwrap().len();
+        assert!(len < 100_000, "app-data.json: {len} byte");
+
+        // Cấu hình lớn quá trần thì bỏ qua cả file, plugin vẫn cài được.
+        let huge = serde_json::json!({ "values": { "t": "x".repeat(2_000_000) } });
+        let zip = hostile_zip(&tmp, settings, &huge.to_string());
+        let other = build_in(&TempDir::new("composition-big2"), Arc::new(Sink::default()));
+        assert!(!other.catalog.preview_import(&zip).unwrap().has_preset);
+    }
+
+    #[test]
+    fn plugin_stays_installed_when_preset_cannot_be_saved() {
+        let tmp = TempDir::new("composition-preset-fail");
+        let zip = hostile_zip(&tmp, serde_json::json!([]), "{}");
+        let data = tmp.path().join("data");
+        let state = build_at(
+            &data,
+            Arc::new(Sink::default()),
+            Arc::new(Surface::default()),
+        );
+        // Chặn việc lưu cảnh sau khi đã cài: `app-data.json` thành thư mục.
+        let p = state.catalog.preview_import(&zip).unwrap();
+        let _ = std::fs::remove_file(data.join("app-data.json"));
+        std::fs::create_dir_all(data.join("app-data.json/x")).unwrap();
+        let done = state.transfer.confirm_import(&p.preview_id).unwrap();
+        assert_eq!(done.instance_id, None);
+        assert!(done.preset_failed);
+        assert_eq!(state.catalog.list().len(), 1);
     }
 
     fn write_plugin(dir: &Path, version: &str) {

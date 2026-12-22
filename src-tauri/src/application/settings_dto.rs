@@ -308,6 +308,8 @@ impl From<&ImportPreview> for ImportPreviewDto {
 pub struct ImportDoneDto {
     pub plugin_id: String,
     pub instance_id: Option<String>,
+    /// Đã cài plugin nhưng không thêm được cấu hình kèm gói vào cảnh.
+    pub preset_failed: bool,
 }
 
 impl From<ImportDone> for ImportDoneDto {
@@ -315,6 +317,7 @@ impl From<ImportDone> for ImportDoneDto {
         Self {
             plugin_id: d.plugin_id,
             instance_id: d.instance_id.map(|i| i.to_string()),
+            preset_failed: d.preset_failed,
         }
     }
 }

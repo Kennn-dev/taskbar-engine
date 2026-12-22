@@ -61,6 +61,7 @@ function fakeApi(over: Partial<PluginsApi> = {}) {
     confirmImport: vi.fn(async () => ({
       pluginId: "nhat.snow",
       instanceId: null,
+      presetFailed: false,
     })),
     cancelImport: vi.fn(async () => {}),
     removePlugin: vi.fn(async () => {}),
@@ -214,6 +215,60 @@ describe("PluginsTab", () => {
     await act(async () => drop.fire(["C:/anh.png"]));
     expect(api.previewImport).not.toHaveBeenCalled();
     expect((await screen.findByRole("alert")).textContent).toContain(".zip");
+  });
+
+  it("busy_ignores_second_action_and_says_so_on_drop", async () => {
+    let finish = () => {};
+    const { api, drop } = fakeApi({
+      confirmImport: vi.fn(
+        () =>
+          new Promise<{
+            pluginId: string;
+            instanceId: null;
+            presetFailed: boolean;
+          }>((r) => {
+            finish = () =>
+              r({ pluginId: "x.y", instanceId: null, presetFailed: false });
+          }),
+      ),
+    });
+    await openDialog(api);
+    const install = screen.getByText("Cài đặt");
+    // Hai cú bấm trong cùng một lượt, trước khi nút kịp bị khóa.
+    await act(async () => {
+      install.click();
+      install.click();
+    });
+    expect(api.confirmImport).toHaveBeenCalledTimes(1);
+    await act(async () => drop.fire(["C:/b.zip"]));
+    expect(api.previewImport).toHaveBeenCalledTimes(1);
+    expect((await screen.findByRole("alert")).textContent).toContain("Đang bận");
+    await act(async () => finish());
+  });
+
+  it("dropping_a_package_closes_the_remove_question", async () => {
+    const { api, drop } = fakeApi();
+    await open(api);
+    await click(document.querySelector("[data-remove]")!);
+    await screen.findByRole("alertdialog");
+    await act(async () => drop.fire(["C:/b.zip"]));
+    await screen.findByRole("dialog");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("preset_failure_says_plugin_is_installed", async () => {
+    const { api } = fakeApi({
+      confirmImport: vi.fn(async () => ({
+        pluginId: "nhat.snow",
+        instanceId: null,
+        presetFailed: true,
+      })),
+    });
+    await openDialog(api);
+    await click(screen.getByText("Cài đặt"));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Đã cài plugin, nhưng",
+    );
   });
 
   it("remove_confirm_shows_affected_count", async () => {

@@ -688,6 +688,8 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 - `PackageWriter::write(dir, &[ExtraFile], dest) -> Result<(), PackageError>`: bỏ qua cấu hình và ảnh của người chia sẻ trước còn nằm trong thư mục plugin; vượt 50 MB hay 5 000 file thì báo lỗi. `CatalogService::export` chỉ ghi file `.zip`. `AssetStore::path_of`.
 - `entryUrl` kèm `?v=<version>`: trước đó cập nhật plugin không đổi URL nên overlay vẫn chạy bản cũ tới khi mở lại app.
 - Lệnh thêm: `cancel_import`, `count_plugin_instances`. Mã lỗi mới `ZipInvalid` (mục backlog của Task 3). Quyền mới `dialog:allow-save` cho cửa sổ settings.
+- `ImportDone.preset_failed`: plugin đã cài nhưng không thêm được cấu hình; không trả lỗi, UI báo riêng.
+- Trần cho dữ liệu từ gói (sau review): giá trị chuỗi 32 000 ký tự kể cả khi không khai `maxLength`, `default` loại chưa hỗ trợ tối đa 32 tầng, manifest và `instance.json` tối đa 1 MB. Khi xuất thì bỏ file ẩn, `node_modules` và `*.zip` ở gốc.
 - Nút "Chia sẻ…" (export instance) nằm ở từng dòng của tab Cảnh. `App.tsx` có thanh tab; hai tab luôn được dựng để kéo thả chạy ở mọi tab.
 
 ### Task 18: Tab Cảnh đầy đủ và tab Cài đặt chung

@@ -220,7 +220,8 @@ class TauriHostBridge implements HostBridge {}   // adapter
 | Use case | Đầu vào | Việc làm | Phát event |
 |---|---|---|---|
 | `PreviewImport` | đường dẫn zip | `PackageReader.stage` → `ManifestValidator` → `Plugin.can_be_replaced_by` | — |
-| `ConfirmImport` | preview id | `PluginRepository.save`; nếu có `instance.json` thì thêm instance | `PluginInstalled`, `SceneChanged` |
+| `ConfirmImport` | preview id | `PluginTransfer`: `CatalogService.confirm_import`, rồi nếu có `instance.json` thì `SceneService.add_instance_from_preset` (không giữ hai khóa cùng lúc) | `CatalogChanged`, `SceneChanged` |
+| `ExportPlugin` / `ExportInstance` | id, file `.zip` đích | `PackageWriter.write`; `ExportInstance` kèm cấu hình và ảnh, qua `PluginTransfer` | — |
 | `RemovePlugin` | plugin id | xóa; `Scene.reconcile` → instance thành `missing` | `PluginRemoved`, `SceneChanged` |
 | `AddInstance` / `UpdateInstance` / `RemoveInstance` / `ReorderInstances` | … | sửa qua `Scene`, lưu `SceneRepository` | `SceneChanged` |
 | `SetInstanceImage` | instance, key, file | copy qua `AssetStore` port → `AssetRef::UserFile` | `SceneChanged` |

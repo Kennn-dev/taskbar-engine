@@ -59,7 +59,7 @@ export function PluginsTab({
             <button
               type="button"
               data-remove
-              disabled={s.busy}
+              disabled={s.busy || s.preview !== null}
               onClick={() => void s.askRemove(p)}
             >
               {t("plugins.remove", lang)}
