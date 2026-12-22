@@ -50,3 +50,5 @@ Tín hiệu được quản lý bằng **registry**. Thêm tín hiệu mới = v
 | Vòng lặp của provider dính liền với nguồn thật (cpal, WMI, Win32) nên không test được (review M2) | Tách phần quyết định ra kiểu thuần nhận `now` và giá trị giả (`OnChange`, `ReopenPolicy`, `cursor::Motion`), test ở đó |
 | Nguồn kiểu đẩy (callback) ngừng gọi thì giá trị cuối kẹt mãi (review M2: `audio`) | Đặt hạn cho dữ liệu cũ (`STALE_AFTER`), quá hạn thì về giá trị nghỉ |
 | Gọi `stop()` (chờ thread kết thúc) từ main thread, hoặc đo khoảng thời gian bằng giờ hệ thống (review M2) | Đổi đăng ký qua `SubscriptionQueue`; đo bằng `Instant` hoặc `SystemClock` đơn điệu |
+| Phân loại lỗi của nguồn (cpal, WMI) viết thẳng trong callback, không test (review M2 vòng 1 và 2) | Phân loại lỗi cũng là quyết định: tách hàm thuần (`kills_stream`) và test. Phần nối còn lại phải có mục QA |
+| Giá trị nhớ đệm sống lâu hơn nguồn của nó (review M2 vòng 1 và 2) | Tín hiệu không còn đăng ký thì xóa khỏi `RuntimeManager.latest`; provider start lại phải gửi giá trị đầu |

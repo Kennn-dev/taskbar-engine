@@ -309,13 +309,29 @@ describe("RuntimeManager latest signal", () => {
     expect(bridge.subs).toEqual([["audio", "cursor"], [], ["audio", "cursor"]]);
   });
 
-  it("resumed_instance_gets_values_missed_while_paused", () => {
-    manager.apply(scene(instance("a", { signals: ["system"] })), state());
+  it("resume_does_not_replay_values_from_before_the_pause", () => {
+    // Provider dừng trong lúc overlay dừng, nên giá trị cũ có thể đã sai từ lâu
+    // (nhạc đã tắt, giờ của 2 tiếng trước). Provider chạy lại sẽ tự gửi giá trị đầu.
+    const s = scene(instance("a", { signals: ["audio"] }));
+    manager.apply(s, state());
     ready("a");
-    manager.setPaused(true);
-    manager.broadcastSignal("system", { theme: "light" });
-    expect(signals("a")).toEqual([]);
-    manager.setPaused(false);
-    expect(signals("a")).toEqual([{ name: "system", payload: { theme: "light" } }]);
+    manager.broadcastSignal("audio", { level: 1 });
+    manager.apply(s, state({ paused: true }));
+    // Gói còn trên đường khi provider vừa bị dừng cũng không được nhớ.
+    manager.broadcastSignal("audio", { level: 0.9 });
+    manager.apply(s, state());
+    expect(signals("a")).toEqual([{ name: "audio", payload: { level: 1 } }]);
+    manager.broadcastSignal("audio", { level: 0 });
+    expect(signals("a").at(-1)).toEqual({ name: "audio", payload: { level: 0 } });
+  });
+
+  it("signal_nobody_needs_anymore_is_forgotten", () => {
+    manager.apply(scene(instance("a", { signals: ["system"] })), state());
+    manager.broadcastSignal("system", { theme: "dark" });
+    manager.apply(scene(), state());
+    manager.apply(scene(instance("b", { signals: ["system"] })), state());
+    frame("b").dispatchEvent(new Event("load"));
+    manager.ready(manager.get("b")!);
+    expect(signals("b")).toEqual([]);
   });
 });

@@ -2,12 +2,12 @@
 
 ## Trạng thái hiện tại
 - **Mốc:** M2 ⏳ (M1 đã merge, PR #2) · **Task kế tiếp:** `/milestone M2`, rồi Task 17 (M3) · Code Task 10–16 xong hết; còn QA tay docs/qa/M2.md · **Nhánh:** `claude/project-thread-unkyka` (tách từ `m2` @29ee79f, có Task 14; cần gộp vào `m2`)
-- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 (click/kéo) và 15.5–15.6 (âm thanh) mới.
+- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 (click/kéo) và 15.5–15.7 (âm thanh) mới.
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
 
-### 2026-12-22 · /milestone M2 — review cả nhánh, sửa lỗi · ⏳ chờ review vòng 2 và QA tay
+### 2026-12-22 · /milestone M2 — review cả nhánh, sửa lỗi · ⏸ chờ QA tay
 - Review vòng 1: **FAIL** (1 cao, 6 trung bình, 5 thấp). Đã sửa 7 mục cao và trung bình:
   - (cao) `audio` kẹt ở mức cuối khi trình phát đóng, và không sống lại khi stream chết mà thiết bị không đổi → `audio_loop.rs`;
   - `report_subscriptions` chờ thread provider kết thúc ngay trên main thread → `SubscriptionQueue`;
@@ -16,9 +16,10 @@
   - gỡ instance đúng lúc đang ghi storage làm thư mục sống lại → `KvStore::discard`;
   - overlay đang dừng mà provider vẫn chạy → `subscriptions()` trả `[]`;
   - vòng lặp provider không có test → `OnChange`, `cursor::Motion`.
-- Mục thấp: `adding-a-signal.md` đã sửa, log lặp khi không có thiết bị âm thanh đã hết, ba mục còn lại vào backlog.
-- Test của đợt sửa này viết cùng lúc với code, chưa thấy đỏ trước (lệch quy tắc TDD).
-- Chạy thật: `cursor`, `time`, `system`, `brightness` tới plugin trước và sau khi nạp lại overlay; CPU host khoảng 1% một nhân. `audio` mới kiểm được lúc im lặng (đồng hồ âm lượng Windows cũng bằng 0), **chưa kiểm lúc có nhạc**: QA 15.1–15.6.
+- Review vòng 2: **PASS_WITH_NOTES** (0 cao, 1 trung bình, 5 thấp). Đã sửa, test đỏ trước: chạy lại sau khi dừng không phát giá trị tín hiệu cũ; ghi storage lỗi đúng lúc gỡ instance không để sót file. Thêm test cho phân loại lỗi cpal và hàng đợi không chặn. Hai mục thấp vào backlog. Reviewer coi QA 15.5 và 15.6 là điều kiện trước khi merge vào `main`.
+- Mục thấp vòng 1: `adding-a-signal.md` đã sửa, log lặp khi không có thiết bị âm thanh đã hết, ba mục còn lại vào backlog.
+- Test của đợt sửa vòng 1 viết cùng lúc với code, chưa thấy đỏ trước (lệch quy tắc TDD).
+- Chạy thật: `cursor`, `time`, `system`, `brightness` tới plugin trước và sau khi nạp lại overlay; CPU host khoảng 1% một nhân lúc im lặng, 4% lúc có âm thanh (bản debug). `audio` đúng cả lúc im lặng lẫn lúc có âm thanh (đối chiếu đồng hồ âm lượng Windows, khoảng 32 gói/giây). **Chưa kiểm**: đóng trình phát, đổi định dạng, đổi thiết bị (QA 15.3, 15.5–15.7).
 - LẶP LẠI: thêm dòng vào skill `task-workflow`, `signal-provider`, `architecture-guard`.
 - Khám sức khỏe: check-architecture sạch, không có code chết. Dependency có bản mới như đã ghi ở M1.
 - Cần Nhat: QA docs/qa/M2.md; đồng ý gộp vào `m2` và mở PR `m2` → `main`.

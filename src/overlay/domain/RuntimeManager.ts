@@ -14,13 +14,16 @@ function same(a: unknown, b: unknown): boolean {
 export class RuntimeManager {
   private runtimes = new Map<string, InstanceRuntime>();
   private paused = false;
-  private lastSubs = "";
+  /** Tập đã báo cho host gần nhất. */
+  private subscribed: ReadonlySet<string> = new Set();
   private readonly watchdog: Watchdog;
   /** Plugin đã báo treo; bỏ qua báo trùng tới khi plugin được dựng lại. */
   private readonly hungPlugins = new Set<string>();
   /**
    * Giá trị mới nhất của từng tín hiệu. `system`, `brightness` chỉ gửi khi đổi, nên
-   * instance sẵn sàng (hay chạy lại) sau lần gửi đó phải được gửi bù.
+   * instance sẵn sàng sau lần gửi đó phải được gửi bù. Chỉ nhớ tín hiệu đang đăng ký:
+   * không ai cần thì provider dừng, giá trị cũ không còn đáng tin, và provider chạy lại
+   * luôn gửi giá trị đầu.
    */
   private readonly latest = new Map<string, unknown>();
   private readonly hits: HitRegionReporter;
@@ -212,7 +215,7 @@ export class RuntimeManager {
 
   /** Gửi tín hiệu cho instance đã khai báo nó. `cursor` (toạ độ overlay) được dịch về toạ độ instance. */
   broadcastSignal(name: string, payload: unknown): void {
-    this.latest.set(name, payload);
+    if (this.subscribed.has(name)) this.latest.set(name, payload);
     for (const rt of this.runtimes.values()) {
       if (rt.instance.signals.includes(name)) this.deliverTo(rt, name, payload);
     }
@@ -250,11 +253,12 @@ export class RuntimeManager {
 
   private publishSubscriptions(): void {
     const subs = this.subscriptions();
-    const key = subs.join(",");
-    if (key !== this.lastSubs) {
-      this.lastSubs = key;
-      this.bridge.reportSubscriptions(subs);
+    if (same(subs, [...this.subscribed])) return;
+    this.subscribed = new Set(subs);
+    for (const name of [...this.latest.keys()]) {
+      if (!this.subscribed.has(name)) this.latest.delete(name);
     }
+    this.bridge.reportSubscriptions(subs);
   }
 }
 

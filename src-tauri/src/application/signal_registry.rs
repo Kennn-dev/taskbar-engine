@@ -314,6 +314,43 @@ mod tests {
     }
 
     #[test]
+    fn signal_queue_does_not_wait_for_a_slow_stop() {
+        struct SlowStop(mpsc::Receiver<()>, mpsc::Sender<()>);
+        impl SignalProvider for SlowStop {
+            fn descriptor(&self) -> SignalDescriptor {
+                SignalDescriptor {
+                    name: SignalName::parse("slow").unwrap(),
+                    permission_label: LocalizedText::Plain("x".into()),
+                    max_rate_hz: 1,
+                }
+            }
+            fn start(&mut self, _: SignalEmitter) {}
+            fn stop(&mut self) {
+                let _ = self.0.recv();
+                let _ = self.1.send(());
+            }
+        }
+        let (release, gate) = mpsc::channel();
+        let (stopped_tx, stopped) = mpsc::channel();
+        let (mut r, _, _) = registry(&[]);
+        r.register(Box::new(SlowStop(gate, stopped_tx)));
+        let q = Arc::new(r).spawn();
+        q.replace(subs(&["slow"]));
+        // `stop` còn đang chờ `release`: nếu `replace` tự áp thì test treo ở đây.
+        let (done_tx, done) = mpsc::channel();
+        std::thread::spawn(move || {
+            q.replace(subs(&[]));
+            let _ = done_tx.send(q);
+        });
+        let wait = std::time::Duration::from_secs(5);
+        let q = done.recv_timeout(wait).expect("replace không được chặn");
+        assert!(stopped.try_recv().is_err());
+        release.send(()).unwrap();
+        stopped.recv_timeout(wait).expect("stop phải chạy xong");
+        drop(q);
+    }
+
+    #[test]
     fn signal_duplicate_name_keeps_first() {
         let (mut r, _, _) = registry(&["time"]);
         r.register(Box::new(Fake {

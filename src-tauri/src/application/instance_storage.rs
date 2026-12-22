@@ -51,8 +51,9 @@ impl InstanceStorage {
     /// Vượt quota thì trả `StorageQuotaExceeded` và giữ nguyên dữ liệu cũ.
     pub fn set(&self, id: &InstanceId, key: &str, value: Value) -> Result<(), AppError> {
         self.check(id)?;
-        self.set_locked(id, key, value)?;
-        self.discard_if_gone(id)
+        let saved = self.set_locked(id, key, value);
+        self.discard_if_gone(id)?;
+        saved
     }
 
     fn set_locked(&self, id: &InstanceId, key: &str, value: Value) -> Result<(), AppError> {
@@ -74,21 +75,24 @@ impl InstanceStorage {
     /// Không có key thì không làm gì.
     pub fn remove(&self, id: &InstanceId, key: &str) -> Result<(), AppError> {
         self.check(id)?;
-        {
-            let _g = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
-            let mut data = self.store.load(id)?;
-            if data.remove(key).is_none() {
-                return Ok(());
-            }
-            self.store.save(id, &data)?;
+        let saved = self.remove_locked(id, key);
+        self.discard_if_gone(id)?;
+        saved
+    }
+
+    fn remove_locked(&self, id: &InstanceId, key: &str) -> Result<(), AppError> {
+        let _g = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut data = self.store.load(id)?;
+        if data.remove(key).is_none() {
+            return Ok(());
         }
-        self.discard_if_gone(id)
+        Ok(self.store.save(id, &data)?)
     }
 
     /// Instance có thể bị gỡ (cùng thư mục dữ liệu) giữa `check` và `save`, khi đó `save`
     /// vừa dựng lại thư mục. Cảnh luôn được sửa trước khi xóa file, và id không dùng lại,
     /// nên kiểm lần nữa **sau** khi ghi là đủ. Kiểm ngoài khóa: không khóa hai service lồng
-    /// nhau.
+    /// nhau. Gọi cả khi ghi lỗi: lần ghi dở có thể đã tạo thư mục.
     fn discard_if_gone(&self, id: &InstanceId) -> Result<(), AppError> {
         let alive = self.check(id);
         if alive.is_err() {
@@ -124,6 +128,8 @@ mod tests {
         saves: Mutex<u32>,
         /// Giả lập instance bị gỡ đúng lúc đang ghi.
         remove_on_save: Option<Arc<Known>>,
+        /// Ghi dở rồi lỗi (đĩa đầy, đổi tên thất bại).
+        fail_save: bool,
     }
 
     impl KvStore for MemKv {
@@ -141,6 +147,9 @@ mod tests {
             self.data.lock().unwrap().insert(*i, d.clone());
             if let Some(known) = &self.remove_on_save {
                 known.0.lock().unwrap().remove(i);
+            }
+            if self.fail_save {
+                return Err(StorageError("đĩa đầy".into()));
             }
             Ok(())
         }
@@ -230,10 +239,12 @@ mod tests {
 
     #[test]
     fn storage_write_racing_with_removal_leaves_nothing() {
-        for remove_key in [false, true] {
+        for (remove_key, fail_save) in [(false, false), (true, false), (false, true), (true, true)]
+        {
             let known = Arc::new(Known(Mutex::new([iid(1)].into_iter().collect())));
             let kv = Arc::new(MemKv {
                 remove_on_save: Some(known.clone()),
+                fail_save,
                 ..MemKv::default()
             });
             let old = [("k".to_owned(), json!(1))].into_iter().collect();

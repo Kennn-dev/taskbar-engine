@@ -181,6 +181,17 @@ mod provider {
         failed: Arc<AtomicBool>,
     }
 
+    /// Lỗi này có làm thread thu của cpal kết thúc không. Loại chưa biết thì coi là có:
+    /// mở lại thừa vô hại, còn sót thì `audio` im mãi.
+    fn kills_stream(kind: cpal::ErrorKind) -> bool {
+        !matches!(
+            kind,
+            cpal::ErrorKind::Xrun
+                | cpal::ErrorKind::RealtimeDenied
+                | cpal::ErrorKind::DeviceChanged
+        )
+    }
+
     /// Mở stream loopback trên thiết bị output mặc định. Không có thiết bị hoặc định dạng
     /// không hỗ trợ thì trả `None` (thử lại sau).
     fn open(ring: &Ring) -> Option<Open> {
@@ -195,16 +206,12 @@ mod provider {
         let config = supported.config();
         let failed = Arc::new(AtomicBool::new(false));
         let flag = failed.clone();
-        let err = move |e: cpal::Error| match e.kind() {
-            // Chỉ trục trặc thoáng qua, stream vẫn chạy.
-            cpal::ErrorKind::Xrun
-            | cpal::ErrorKind::RealtimeDenied
-            | cpal::ErrorKind::DeviceChanged => {
-                tracing::debug!(error = %e, "stream âm thanh trục trặc nhẹ");
-            }
-            _ => {
+        let err = move |e: cpal::Error| {
+            if kills_stream(e.kind()) {
                 tracing::warn!(error = %e, "stream âm thanh lỗi, sẽ mở lại");
                 flag.store(true, Ordering::Relaxed);
+            } else {
+                tracing::debug!(error = %e, "stream âm thanh trục trặc nhẹ");
             }
         };
         let stream = match supported.sample_format() {
@@ -340,6 +347,31 @@ mod provider {
     impl Drop for AudioProvider {
         fn drop(&mut self) {
             self.stop();
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::kills_stream;
+        use cpal::ErrorKind;
+
+        #[test]
+        fn audio_only_transient_errors_keep_the_stream() {
+            for k in [
+                ErrorKind::Xrun,
+                ErrorKind::RealtimeDenied,
+                ErrorKind::DeviceChanged,
+            ] {
+                assert!(!kills_stream(k), "{k:?}");
+            }
+            for k in [
+                ErrorKind::StreamInvalidated,
+                ErrorKind::DeviceNotAvailable,
+                ErrorKind::HostUnavailable,
+                ErrorKind::BackendError,
+            ] {
+                assert!(kills_stream(k), "{k:?}");
+            }
         }
     }
 }
