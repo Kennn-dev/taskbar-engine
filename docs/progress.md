@@ -7,6 +7,12 @@
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
 
+### 2026-12-22 · Sửa sau QA tự động Task 12/13/15/16 trên Windows · ✅ xong
+- Chạy app thật (bản đã gộp code cloud): storage lưu đúng (`kv.json` `runs` tăng mỗi lần mở); `time`, `cursor`, `audio` (gói 0 khi im lặng), `brightness` (`supported: false` trên máy này) tới plugin debug.
+- Lỗi tìm thấy: `system` (và `brightness`) chỉ gửi khi đổi, lần gửi đầu tới lúc instance chưa `ready` nên bị bỏ, plugin không bao giờ nhận. Sửa (commit 997b348): `RuntimeManager` nhớ giá trị mới nhất từng tín hiệu, gửi bù khi instance `ready` (`MessageRouter` gọi `manager.ready`) và khi chạy lại sau pause. Test `ready_instance_gets_latest_value_of_each_signal`, `resumed_instance_gets_values_missed_while_paused`. Kiểm lại trên app thật: đủ 5 tín hiệu.
+- Review: không cần — rủi ro thấp (TS, có test).
+- Cần Nhat: phần nhìn bằng mắt của 12.1, 13.x, 15.x, 16.x (kết quả đo đã ghi vào docs/qa/M2.md).
+
 ### 2026-12-22 · Task 11 — Watchdog và lỗi instance · ⏸ chờ review
 - Đã làm: `overlay/domain/Watchdog.ts` (ping 1 s, treo sau 5 s, hơn 20 lỗi/phút); `RuntimeManager` gom treo theo plugin (báo `pluginHung` một lần, cả nhóm `failed`), lỗi là cấp instance. Rust: port `PluginProcessControl`, `win32/webview_processes.rs` (hàm thuần `renderers_to_kill`, hỏi WebView2 qua `with_webview`, chờ 3 s, giết bằng handle), `SceneService::plugin_hung` (giết ngoài khóa rồi đánh dấu), lệnh `instance_failed`, `plugin_hung`. Thêm crate `webview2-com` 0.39, `windows-core` 0.62 (ADR 0007). Plugin hỏng `plugins-dev/bad-{loop,errors,fetch}`. 199 test Rust, 65 test TS.
 - Chạy thật: bad-loop bị giết đúng renderer, bad-errors bị gỡ, bad-fetch bị CSP chặn cả mạng ngoài lẫn file plugin khác, plugin debug vẫn chạy.
