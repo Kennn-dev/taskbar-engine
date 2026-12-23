@@ -7,10 +7,10 @@
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
 
-### 2026-12-23 · Task 21 — Plugin mèo trắng và tín hiệu `mic` · ⏸ chờ chạy thật
+### 2026-12-23 · Task 21 — Plugin mèo trắng và tín hiệu `mic` · ⏸ chờ QA tay
 - Đã làm: `plugins-dev/meo-trang/` (ngồi, nhìn chuột, đi dạo, chơi len, xoay vòng, ngủ, meo theo câu nói, nhảy khi bấm; 6 tùy chỉnh) và tín hiệu `mic` `{ supported, active, level }`. App không mở micro: chỉ đọc trạng thái phiên thu và đồng hồ mức của Windows.
 - Task này làm song song với M3 theo yêu cầu của Nhat; Task kế tiếp của M3 vẫn là Task 18.
-- Đã chạy: plugin trong Chromium với host giả nhỏ (48 px, 32 px, scale 125%, không tràn, nền sáng và tối, pause, ping, tắt tương tác). Code Windows mới biên dịch và qua clippy, **chưa chạy thật**; chưa biết đồng hồ mức có số khi chỉ app khác đang thu (QA 21.5).
+- Đã chạy: plugin trong Chromium với host giả nhỏ (48 px, 32 px, scale 125%, không tràn, nền sáng và tối, pause, ping, tắt tương tác). Chạy thật trên máy Nhat: mèo hiện đúng trên taskbar, `mic` có `active` và `level` khi chỉ Discord đang thu, log không lỗi. Còn chờ Nhat nói thử để biết mèo meo đúng theo câu (QA 21.5, 21.6).
 - Test viết cùng lúc với code, chưa thấy đỏ trước (lệch quy tắc TDD).
 - Quyết định: spec thêm tín hiệu `mic` (loại *thêm*), Nhat duyệt trong bản mô tả plugin rồi bảo làm (2026-12-23). Không thêm crate hay package.
 - Review: PASS_WITH_NOTES (2 trung bình, 5 thấp). Đã sửa cả 7: mèo nháy khi `resize` và đổi tùy chỉnh trễ lúc ngủ; bù test cho `main.js` (jsdom); một phiên thu lỗi không che phiên khác; vùng click ôm sát dáng; quên mức mic cũ khi `pause`; thêm QA 21.12–21.15. LẶP LẠI: thêm hai dòng vào skill `plugin-contract`.
