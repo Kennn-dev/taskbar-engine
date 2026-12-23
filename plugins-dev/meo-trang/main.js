@@ -38,7 +38,7 @@
   const ground = () => Math.round((geo.taskbarTop + geo.taskbarHeight) * dpr());
 
   /** Đoạn của instance mà mèo ở (tỉ lệ). Bên phải chừa chỗ cho đồng hồ và khay hệ thống. */
-  const PLACES = { left: [0.02, 0.25], center: [0.38, 0.62], right: [0.62, 0.84], all: [0, 1] };
+  const PLACES = { left: [0.02, 0.25], center: [0.38, 0.62], right: [0.6, 0.81], all: [0, 1] };
   /** Hẹp hơn chừng này (ô) thì mèo không có chỗ chơi. */
   const MIN_ROOM = 90;
 

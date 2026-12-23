@@ -110,7 +110,7 @@ it("lives in the chosen part of the taskbar and moves there at once", () => {
     return [Math.min(cat.x, yarn.x), Math.max(cat.x + cat.w, yarn.x + yarn.w)];
   };
   host("resize", { geometry: wide });
-  const bounds = { left: [0, 500], center: [700, 1220], right: [1150, 1640] };
+  const bounds = { left: [0, 500], center: [700, 1220], right: [1150, 1580] };
   for (const [place, [from, to]] of Object.entries(bounds)) {
     host("settingsChanged", { settings: { ...SETTINGS, place } });
     vi.advanceTimersByTime(200);

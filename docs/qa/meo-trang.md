@@ -19,9 +19,9 @@
 | 21.13 | Đổi tên, màu len, độ hiếu động lúc mèo đang chạy | Đổi ngay, mèo không khởi động lại | ___ |
 | 21.14 | Phóng to rồi thu nhỏ một cửa sổ (phần tràn bị cắt rồi hiện lại) | Mèo không nháy hay biến mất | ___ |
 | 21.15 | Đang ghi âm và nói: mở video toàn màn hình rồi thoát, làm 3 lần | Mèo chạy lại, vẫn meo theo câu; không meo khi đã im | ___ |
-| 21.16 | Tùy chỉnh "Chỗ ở của mèo": lần lượt Trái, Giữa, Phải, Cả thanh | Mèo chuyển sang chỗ mới ngay và chỉ đi trong đoạn đó; bên phải không đè lên đồng hồ | ___ |
-| 21.17 | Cầm cuộn len kéo qua lại, nhấc lên cao, kéo ra ngoài đoạn mèo ở, rồi thả hoặc ném | Len theo tay nhưng dừng ở mép đoạn và không bị cắt phía trên; mèo chạy theo, với hoặc nhảy bắt. Thả ra thì len rơi, nảy, lăn và mèo đuổi theo | ___ |
-| 21.18 | Rê chuột qua lại trên mèo vài lượt (không bấm), rồi dừng; sau đó chỉ lướt chuột ngang qua một lần | Vuốt thì mèo lim dim, hiện trái tim, ngừng khoảng 1,5 giây thì thôi. Lướt qua một lần thì chỉ nhìn theo | ___ |
+| 21.16 | Tùy chỉnh "Chỗ ở của mèo": lần lượt Trái, Giữa, Phải, Cả thanh | Mèo chuyển sang chỗ mới ngay và chỉ đi trong đoạn đó; bên phải không đè lên đồng hồ | Chạy thật 2026-12-23 (0.2.0, 1920 px): đủ 4 chỗ; bên phải len chạm nút "^" vài pixel, đã lùi mép ở 0.4.1. (Nhat): ___ |
+| 21.17 | Cầm cuộn len kéo qua lại, nhấc lên cao, kéo ra ngoài đoạn mèo ở, rồi thả hoặc ném | Len theo tay nhưng dừng ở mép đoạn và không bị cắt phía trên; mèo chạy theo, với hoặc nhảy bắt. Thả ra thì len rơi, nảy, lăn và mèo đuổi theo | Giả lập trong app thật (0.4.0): đạt. Chuột thật (Nhat): ___ |
+| 21.18 | Rê chuột qua lại trên mèo vài lượt (không bấm), rồi dừng; sau đó chỉ lướt chuột ngang qua một lần | Vuốt thì mèo lim dim, hiện trái tim, ngừng khoảng 1,5 giây thì thôi. Lướt qua một lần thì chỉ nhìn theo | Giả lập trong app thật (0.4.0): đạt. Chuột thật (Nhat): ___ |
 
 ## Góp ý thêm (sẽ chuyển vào backlog)
 -
