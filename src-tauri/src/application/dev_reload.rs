@@ -1,4 +1,4 @@
-//! Use case của thư mục dev: nạp, theo dõi, tải lại khi file đổi.
+//! Use case của thư mục dev: nạp, theo dõi, tải lại khi file đổi, gỡ.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -42,6 +42,16 @@ impl DevReloader {
             self.restart(&id);
         }
         Ok(plugin)
+    }
+
+    /// Gỡ bản đã cài hoặc thư mục dev. Nếu bản có sẵn hiện ra thay thì chạy lại từ đầu:
+    /// nó có thể cùng version, tức cùng URL, và overlay sẽ giữ code cũ.
+    pub fn remove(&self, id: &PluginId) -> Result<(), AppError> {
+        self.catalog.remove(id)?;
+        if self.catalog.get(id).is_some() {
+            self.restart(id);
+        }
+        Ok(())
     }
 
     /// Theo dõi đúng các thư mục dev đang có trong catalog.

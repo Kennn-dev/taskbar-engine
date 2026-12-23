@@ -28,6 +28,9 @@ fn installer_requires_the_webview2_the_app_needs() {
     );
     assert!(hooks.contains("!macro NSIS_HOOK_PREINSTALL"));
     assert!(hooks.contains("${MINIMUMWEBVIEW2VERSION}"));
+    for stop in ["${If} $R1 = 1", "SetErrorLevel 2", "Abort"] {
+        assert!(hooks.contains(stop), "hook không dừng cài: thiếu {stop}");
+    }
 }
 
 #[test]

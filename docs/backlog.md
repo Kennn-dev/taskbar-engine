@@ -59,3 +59,18 @@ AI chỉ ghi vào đây, **không tự làm**. Nhat chọn mục nào để đư
 - (2026-12-24, Task 20) Bộ cài mới có tiếng Anh (Tauri không kèm sẵn bản dịch tiếng Việt); riêng thông báo WebView2 quá cũ có cả hai thứ tiếng. Muốn tiếng Việt thì thêm file dịch của Tauri.
 - (2026-12-24, Task 20) Bộ cài chưa ký số nên Windows SmartScreen cảnh báo khi tải từ mạng. Chứng chỉ ký tốn tiền; quyết định trước khi phát hành rộng.
 - (2026-12-24, Task 20) Trang nào cũng xin `favicon.ico` nên mỗi lần mở có một dòng `ERROR asset not found: favicon.ico` trong log. Vô hại, nên thêm `<link rel="icon" href="data:,">`.
+
+Từ review cả mốc M3 và Task 20 (2026-12-24, chưa làm):
+- **Cần Nhat quyết trước khi phát hành:** mở app lần hai (bấm shortcut khi app đã chạy ở khay) thì hai bản cùng ghi một file, thay đổi của bản này đè bản kia, và có hai overlay chồng nhau. Đề xuất thêm `tauri-plugin-single-instance` (MIT/Apache-2.0): lần mở thứ hai chỉ mở cửa sổ cài đặt.
+- Thư mục dev có manifest hỏng hoặc nằm trên ổ chưa cắm lúc mở app thì biến mất khỏi tab Dev tới lần mở sau. Nếu nó đang che plugin có sẵn thì app dùng bản có sẵn, và giá trị của các tùy chỉnh chỉ bản dev có sẽ mất. Nên giữ nó ở trạng thái lỗi, kèm nút gỡ.
+- Lưu manifest dev tạm thiếu một tùy chỉnh (đổi tên `key` rồi hoàn tác) thì giá trị đã lưu của tùy chỉnh đó mất ở mọi cảnh.
+- Hai luồng cùng đổi cảnh (khay và tải lại dev) có thể gửi cảnh cũ tới overlay sau cảnh mới. Khe rất hẹp; sửa bằng số thứ tự.
+- Đóng cửa sổ cài đặt khi đang xem trước gói thì bản giải nén nằm lại `staging/` tới lần mở app sau.
+- Nạp thư mục dev hay xuất gói lớn giữ hàng đợi ghi; đóng cửa sổ ngay lúc đó thì tùy chỉnh vừa sửa có thể mất.
+- `GlobalControl` giữ khóa `turn` khi ghi file và publish, khác quy tắc 5 của CLAUDE.md. Không thấy đường khóa chết; ghi ngoại lệ vào ADR hoặc sửa.
+- Trước khi nâng mức WebView2 của bộ cài: thêm bước kiểm sớm. Hiện bộ cài gỡ bản cũ trước rồi mới kiểm, nên máy WebView2 cũ sẽ mất app cũ mà không cài được bản mới.
+- Quyền `core:default` của cửa sổ cài đặt rộng hơn mức cần; thu lại thì phải thử kéo thả và hộp thoại trên bản phát hành.
+- Workflow phát hành: tách job build (chỉ đọc) khỏi job tạo Release, ghim action theo SHA.
+- README mới có tiêu đề; cần hướng dẫn build trước khi mở mã nguồn.
+- Chỉ test dùng: `SceneService::update_global`, `CatalogService::{list, pending_previews}`.
+- Thư viện có bản mới, chưa nâng: React 18 → 19 (kèm `@types`), `windows` 0.62 → 0.101; bản vá nhỏ: vite 8.4.5, tokio 1.55, thiserror 2.0.24, uuid 1.30, zip 9.10.1, plist 1.11.

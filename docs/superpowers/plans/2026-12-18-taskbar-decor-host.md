@@ -76,7 +76,7 @@ src/overlay/{domain/{InstanceRuntime,RuntimeManager,Watchdog,HitRegions,geometry
              adapters/{TauriHostBridge,IframeChannel}.ts, MessageRouter.ts, main.ts, index.html}
 src/settings/{api/client.ts, form/{SettingsForm.tsx, controlRegistry.ts},
               features/{scenes,plugins,global,dev}/, i18n.ts, App.tsx, main.tsx, index.html}
-plugins-dev/{debug, bad-loop, bad-errors, bad-fetch}
+plugins-dev/{debug, bad-loop, bad-errors, bad-fetch, bad-exfil, bad-ipc}
 spikes/webview2-isolation/        # Task 0, code bỏ đi sau khi có kết quả
 ```
 
@@ -769,15 +769,21 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 - Modify: `tauri.conf.json` (NSIS cài cho user hiện tại, `version 0.1.0`, icon), `.github/workflows/release.yml`
 - Create: `docs/perf-check.md`
 
-- [ ] **Step 1:** Workflow chạy khi push tag `v*` trên `windows-latest`: `npm ci`, `node .claude/skills/architecture-guard/scripts/check-architecture.mjs`, `npm test`, `cargo test` (gồm `architecture_rules` và `bindings_are_up_to_date`), `tauri build` (dùng `tauri-apps/tauri-action`), rồi đính file `.exe` vào GitHub Release.
-- [ ] **Step 2:** Cài trên Windows Sandbox, kiểm tra app chạy, file log được tạo, và gỡ cài đặt sạch.
-- [ ] **Step 3:** Đo trong 5 phút, tính cả các tiến trình WebView2 con:
+- [x] **Step 1:** Workflow chạy khi push tag `v*` trên `windows-latest`: `npm ci`, `node .claude/skills/architecture-guard/scripts/check-architecture.mjs`, `npm test`, `cargo test` (gồm `architecture_rules` và `bindings_are_up_to_date`), `tauri build` (dùng `tauri-apps/tauri-action`), rồi đính file `.exe` vào GitHub Release.
+- [ ] **Step 2:** *(đã cài thử và gỡ thử trên máy Nhat; máy sạch: QA 20.4)* Cài trên Windows Sandbox, kiểm tra app chạy, file log được tạo, và gỡ cài đặt sạch.
+- [x] **Step 3:** Đo trong 5 phút, tính cả các tiến trình WebView2 con:
   - plugin debug chỉ nghe `time`: CPU dưới 2%, RAM dưới ~120 MB;
   - 3 plugin khác nhau cùng chạy (mỗi plugin một renderer, ADR 0007): ghi RAM tổng và RAM mỗi renderer;
   - khi đang pause: CPU gần 0.
 
   Ghi kết quả vào `docs/perf-check.md`. Nếu vượt mục tiêu thì chỉ ghi lại nguyên nhân, không tự tối ưu ngoài phạm vi plan.
-- [ ] **Step 4:** Commit `chore: packaging and perf check`. **Dừng ở đây để Nhat QA M3**: import Tuyết / mưa từ session plugin, và chạy plugin debug trên host giả.
+- [x] **Step 4:** Commit `chore: packaging and perf check`. **Dừng ở đây để Nhat QA M3**: Tuyết rơi và Mèo trắng (plugin có sẵn trong app), và chạy plugin debug trên host giả.
+
+**Code thật (2026-12-24):**
+- Thêm so với plan: `src-tauri/permissions/{overlay,settings}.json` và `capabilities/{overlay,settings}.json` thay `default.json` (mỗi cửa sổ chỉ gọi được lệnh của nó; **thêm command mới phải thêm tên vào `permissions/`**, test `command_permissions` nhắc); `src-tauri/installer/hooks.nsh` và `minimumWebview2Version` (WebView2 từ 152, ADR 0010); test `bundle_config`; `plugins-dev/bad-ipc`.
+- Workflow chạy được cả bằng tay (`workflow_dispatch`, chỉ tạo Artifact); tag `v*` thì tạo Release **nháp**, Nhat bấm phát hành. Bộ cài không ký số; không cần khóa nào.
+- Bản phát hành build với `--remap-path-prefix` để không lộ đường dẫn máy build.
+- Workflow chưa chạy thật lần nào (QA 20.6).
 
 ## Ngoài plan gốc
 

@@ -212,6 +212,11 @@
         }
       },
 
+      /** Quên chỗ chuột vừa ở, để lần thấy sau không bị coi là một đường gạt liền. */
+      forgetCursor() {
+        seen = null;
+      },
+
       step(ms) {
         const dt = clamp(ms, 0, MAX_STEP);
         const s = dt / 1000;

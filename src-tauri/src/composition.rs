@@ -885,6 +885,24 @@ mod tests {
     }
 
     #[test]
+    fn plugin_update_runs_failed_instances_again() {
+        let tmp = TempDir::new("composition-update-retry");
+        let state = build_in(&tmp, Arc::new(Sink::default()));
+        let src = tmp.path().join("src");
+        let zip = tmp.path().join("p.zip");
+        write_plugin(&src, "1.0.0");
+        zip_of(&src, &zip);
+        import(&state, &zip);
+        let id = PluginId::parse("nhat.snow").unwrap();
+        let inst = state.scenes.add_instance(&id).unwrap();
+        state.scenes.mark_failed(&inst).unwrap();
+        write_plugin(&src, "1.1.0");
+        zip_of(&src, &zip);
+        import(&state, &zip);
+        assert_eq!(shown(&state), ["nhat.snow"]);
+    }
+
+    #[test]
     fn protocol_serves_debug_plugin_after_build() {
         let tmp = TempDir::new("composition-protocol");
         let state = build_in(&tmp, Arc::new(Sink::default()));
@@ -1032,6 +1050,45 @@ mod tests {
         assert_eq!(version(&state), "0.1.0");
         drop(state);
         assert_eq!(version(&build_with_builtin(&data, dir)), "0.1.0");
+    }
+
+    /// Gỡ bản đang che plugin có sẵn cùng version: URL không đổi, nên phải báo overlay
+    /// dựng lại, và instance từng lỗi phải chạy lại với bản có sẵn.
+    #[test]
+    fn removing_override_restarts_builtin_of_same_version() {
+        let tmp = TempDir::new("composition-uncover");
+        let dir = fake_builtin(&tmp);
+        let dev = tmp.path().join("dev");
+        std::fs::create_dir_all(&dev).unwrap();
+        for f in ["index.html", "manifest.json"] {
+            std::fs::copy(dir.join("builtin.a").join(f), dev.join(f)).unwrap();
+        }
+        let sink = Arc::new(Sink::default());
+        let state = build_full(
+            &tmp.path().join("data"),
+            Some(dir),
+            sink.clone(),
+            Arc::new(Surface::default()),
+        );
+        state.dev.load(&dev).unwrap();
+        let inst = InstanceId::parse(&state.resolved_scene().instances[0].id).unwrap();
+        state.scenes.mark_failed(&inst).unwrap();
+        sink.0.lock().unwrap().clear();
+
+        state
+            .dev
+            .remove(&PluginId::parse("builtin.a").unwrap())
+            .unwrap();
+        let names: Vec<String> = {
+            let e = sink.0.lock().unwrap();
+            e.iter().map(|(n, _)| n.to_string()).collect()
+        };
+        let at = |n: &str| names.iter().position(|x| x == n);
+        assert!(
+            at("kill").is_some() && at("kill") < at("plugin-reloaded"),
+            "{names:?}"
+        );
+        assert_eq!(shown(&state), ["builtin.a"], "instance lỗi chạy lại");
     }
 
     #[test]

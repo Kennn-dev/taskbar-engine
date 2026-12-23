@@ -123,6 +123,7 @@
     running = false;
     clearTimeout(timer);
     timer = null;
+    snow.forgetCursor();
   }
 
   function onSignal(name, p) {
@@ -165,4 +166,5 @@
   });
 
   window.addEventListener("error", (e) => send("error", { message: String(e.message) }));
+  window.addEventListener("unhandledrejection", (e) => send("error", { message: String(e.reason) }));
 })();

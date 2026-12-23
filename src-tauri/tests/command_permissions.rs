@@ -15,6 +15,7 @@ fn json(path: &str) -> serde_json::Value {
 /// Lệnh mà bộ quyền `name` cho phép.
 fn allowed(name: &str) -> BTreeSet<String> {
     let v = json(&format!("permissions/{name}.json"));
+    assert_eq!(v["permission"].as_array().unwrap().len(), 1, "{name}");
     let p = &v["permission"][0];
     assert_eq!(p["identifier"], format!("{name}-commands"));
     let list = p["commands"]["allow"].as_array().unwrap();
@@ -86,6 +87,11 @@ fn capabilities_target_one_window_each() {
     {
         let name = entry.unwrap().file_name().to_string_lossy().into_owned();
         let c = json(&format!("capabilities/{name}"));
+        // `remote` cấp lệnh theo origin, tức có thể cấp cho iframe plugin.
+        assert!(
+            c.get("remote").is_none() && c.get("webviews").is_none(),
+            "{name}"
+        );
         let windows = c["windows"].as_array().unwrap();
         assert_eq!(windows.len(), 1, "{name}");
         let window = windows[0].as_str().unwrap();
@@ -100,11 +106,14 @@ fn capabilities_target_one_window_each() {
         assert!(!perms.iter().any(|p| p.ends_with("-commands") && *p != own));
         if window == "overlay" {
             // Trang overlay chỉ cần nghe event.
-            let core: Vec<_> = perms.iter().filter(|p| p.contains(':')).collect();
+            let mut rest = perms.clone();
+            rest.retain(|p| *p != own);
             assert_eq!(
-                core,
-                [&"core:event:allow-listen", &"core:event:allow-unlisten"]
+                rest,
+                ["core:event:allow-listen", "core:event:allow-unlisten"]
             );
         }
     }
+    let conf = json("tauri.conf.json");
+    assert!(conf["app"]["security"].get("capabilities").is_none());
 }

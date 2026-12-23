@@ -225,6 +225,14 @@ describe("brushing the bed", () => {
     expect(snow.heightAt(700)).toBe(before);
   });
 
+  it("forgets where the cursor was while the plugin was paused", () => {
+    snow.moveCursor({ x: 200, y: Y, vx: 0, vy: 0 });
+    snow.forgetCursor();
+    const before = snow.heightAt(700);
+    snow.moveCursor({ x: 1200, y: Y, vx: 100, vy: 0 });
+    expect(snow.heightAt(700)).toBe(before);
+  });
+
   it("does not clear everything between two far-apart sightings of the cursor", () => {
     snow.moveCursor({ x: 200, y: Y, vx: 0, vy: 0 });
     run(2_000);
