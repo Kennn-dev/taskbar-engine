@@ -272,6 +272,10 @@ impl PluginProtocol {
                     "Content-Security-Policy".into(),
                     csp_for(&manifest, &Origin::for_slot(slot)),
                 ));
+                headers.push((
+                    "Connection-Allowlist".into(),
+                    connection_allowlist_for(&manifest),
+                ));
             }
             Route::User(_, f) => {
                 let ty = content_type(f.as_str());
@@ -355,6 +359,25 @@ pub fn csp_for(m: &Manifest, origin: &Origin) -> String {
         "form-action 'none'".to_owned(),
     ]
     .join("; ")
+}
+
+/// `Connection-Allowlist` của plugin (Chromium 152 trở lên). CSP không quản WebRTC, DNS
+/// prefetch, preconnect hay việc trang tự chuyển đi nơi khác; header này quản hết, và mặc
+/// định chặn WebRTC. `redirects=allow` giữ cho domain khai báo được chuyển hướng: đích vẫn
+/// bị CSP `connect-src` (fetch) và `frame-src` của trang overlay (chuyển trang) kiểm.
+pub fn connection_allowlist_for(m: &Manifest) -> String {
+    let mut hosts: Vec<String> = m
+        .permissions()
+        .network()
+        .iter()
+        .map(|h| format!("\"https://{h}/*\""))
+        .collect();
+    hosts.sort();
+    let list = std::iter::once("response-origin".to_owned())
+        .chain(hosts)
+        .collect::<Vec<_>>()
+        .join(" ");
+    format!("({list}); redirects=allow")
 }
 
 pub fn content_type(file: &str) -> &'static str {
@@ -741,6 +764,59 @@ mod tests {
             )),
             "{csp}"
         );
+    }
+
+    #[test]
+    fn allowlist_only_own_origin_and_declared_domains() {
+        let none = connection_allowlist_for(&manifest("nhat.snow", &[]));
+        assert_eq!(none, "(response-origin); redirects=allow");
+        let some =
+            connection_allowlist_for(&manifest("nhat.snow", &["b.example.org", "a.example.org"]));
+        assert_eq!(
+            some,
+            "(response-origin \"https://a.example.org/*\" \"https://b.example.org/*\"); redirects=allow"
+        );
+        // Không được mở WebRTC: mặc định của header là chặn.
+        assert!(!some.contains("webrtc"), "{some}");
+    }
+
+    #[test]
+    fn every_bundled_response_carries_allowlist() {
+        let env = env();
+        let s = slot(&env, "nhat.snow");
+        // Trang nào trong gói cũng mở được như một trang, và worker có chính sách riêng.
+        for path in ["/p/index.html", "/p/js/app.js"] {
+            let r = env.proto.handle(s, path);
+            assert_eq!(
+                header(&r, "connection-allowlist"),
+                Some("(response-origin \"https://api.open-meteo.com/*\"); redirects=allow"),
+                "{path}"
+            );
+        }
+    }
+
+    /// CSP của plugin không quản được việc iframe tự chuyển trang; `frame-src` của trang
+    /// overlay thì có. Danh sách phải khớp đúng bể origin, không dùng ký tự đại diện.
+    #[test]
+    fn overlay_page_frames_only_plugin_origins() {
+        let html = include_str!("../../../src/overlay/index.html");
+        let policy = html
+            .split_once("http-equiv=\"Content-Security-Policy\"")
+            .and_then(|(_, r)| r.split_once("content=\""))
+            .and_then(|(_, r)| r.split_once('"'))
+            .map(|(c, _)| c)
+            .expect("trang overlay phải có CSP");
+        let want: Vec<String> = (0..POOL_SIZE)
+            .map(|i| Origin::for_slot(i).to_string())
+            .collect();
+        let got: Vec<&str> = policy
+            .split(';')
+            .map(str::trim)
+            .find_map(|d| d.strip_prefix("frame-src "))
+            .expect("phải có frame-src")
+            .split_whitespace()
+            .collect();
+        assert_eq!(got, want);
     }
 
     #[test]
