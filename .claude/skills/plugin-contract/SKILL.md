@@ -16,6 +16,7 @@ description: Use when touching anything plugins can observe — src/shared/proto
 3. **Bất biến bảo mật**, không có ngoại lệ:
    - iframe chỉ có `sandbox="allow-scripts"`;
    - CSP `connect-src` chỉ có origin riêng của plugin (đọc file trong gói, spec mục 7, đổi 2026-12-20) và domain khai báo trong `permissions.network`; không bao giờ có origin plugin khác hay `*`;
+   - trang overlay có `frame-src` đúng 32 origin plugin, và mọi file trong gói trả về kèm `Connection-Allowlist` không mở `webrtc` (ADR 0010); CSP của plugin không chặn được tự chuyển trang và WebRTC;
    - không có script từ nguồn ngoài;
    - `MessageRouter` chỉ nhận tin từ đúng `contentWindow` và đúng định dạng `{ td: 1, kind }`;
    - plugin không nhận phím, không có Tauri IPC, không đọc ổ đĩa;

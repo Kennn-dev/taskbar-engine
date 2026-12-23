@@ -1,0 +1,13 @@
+{
+  "id": "dev.bad-exfil",
+  "name": { "vi": "Lỗi: lén gửi dữ liệu ra ngoài", "en": "Bad: data exfiltration" },
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "author": "Taskbar Decor",
+  "description": { "vi": "Plugin hỏng có chủ ý để thử các đường gửi dữ liệu ra ngoài", "en": "Deliberately broken plugin that tries every way to send data out" },
+  "entry": "index.html",
+  "layout": { "default": "region", "allowed": ["region"], "defaultRegion": { "from": 0.6, "to": 0.7 } },
+  "signals": [],
+  "permissions": { "network": [] },
+  "settings": []
+}
