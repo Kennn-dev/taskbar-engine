@@ -59,6 +59,14 @@
       ctx.fill();
     }
     ctx.globalAlpha = 1;
+    if (snow.puffs.length === 0) return;
+    ctx.beginPath();
+    for (const p of snow.puffs) {
+      ctx.moveTo(p.x + p.r, p.y);
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    }
+    ctx.stroke();
+    ctx.fill();
   }
 
   function drawBed() {

@@ -172,6 +172,103 @@ describe("cursor wind", () => {
   });
 });
 
+describe("brushing the bed", () => {
+  const Y = H - 2;
+  /** Rê chuột từ `from` tới `to` ở độ cao `y`, 16 ms một lần báo. */
+  const sweep = (from, to, y = Y) => {
+    for (let i = 0; i <= 10; i++) {
+      snow.moveCursor({ x: from + ((to - from) * i) / 10, y, vx: 1000, vy: 0 });
+      snow.step(16);
+    }
+  };
+  beforeEach(() => run(300_000));
+
+  it("clears the snow where the cursor passes and nowhere else", () => {
+    const [before, beside] = [snow.heightAt(700), snow.heightAt(1000)];
+    sweep(600, 800);
+    for (const x of [620, 660, 700, 740, 780]) expect(snow.heightAt(x)).toBeLessThan(before * 0.4);
+    expect(snow.heightAt(1000)).toBeGreaterThan(beside * 0.9);
+  });
+
+  it("throws snow up, which falls back and is gone", () => {
+    sweep(600, 800);
+    expect(snow.puffs.length).toBeGreaterThan(5);
+    expect(snow.puffs.length).toBeLessThanOrEqual(80);
+    expect(snow.puffs.some((p) => p.vy < 0)).toBe(true);
+    run(4_000);
+    expect(snow.puffs).toHaveLength(0);
+  });
+
+  it("fills the gap again after a while", () => {
+    sweep(600, 800);
+    run(300_000);
+    expect(snow.heightAt(700)).toBeGreaterThan(H * 0.2 * 0.4);
+  });
+
+  it("does nothing above the snow, for a resting cursor, or when turned off", () => {
+    const same = (act) => {
+      const before = snow.heightAt(700);
+      act();
+      expect(snow.heightAt(700)).toBeGreaterThan(before * 0.9);
+      expect(snow.puffs).toHaveLength(0);
+    };
+    same(() => sweep(600, 800, 20));
+    same(() => sweep(700, 700));
+    snow.configure({ ...CONFIG, brush: false });
+    same(() => sweep(600, 800));
+  });
+
+  it("starts at the point of contact when the cursor dives in from above", () => {
+    const before = snow.heightAt(700);
+    snow.moveCursor({ x: 600, y: 10, vx: 1000, vy: 0 });
+    snow.moveCursor({ x: 800, y: Y, vx: 1000, vy: 0 });
+    expect(snow.heightAt(700)).toBe(before);
+  });
+
+  it("does not clear everything between two far-apart sightings of the cursor", () => {
+    snow.moveCursor({ x: 200, y: Y, vx: 0, vy: 0 });
+    run(2_000);
+    const before = snow.heightAt(700);
+    snow.moveCursor({ x: 1200, y: Y, vx: 100, vy: 0 });
+    expect(snow.heightAt(700)).toBeCloseTo(before, 1);
+  });
+});
+
+describe("gusts", () => {
+  /** Tốc độ ngang trung bình của cả màn tuyết, theo từng giây. */
+  const speeds = (seconds) =>
+    Array.from({ length: seconds }, () => {
+      const x0 = snow.flakes.map((f) => f.x);
+      const y0 = snow.flakes.map((f) => f.y);
+      snow.step(100);
+      const moved = snow.flakes.map((f, i) => [f.x - x0[i], f.y - y0[i]]).filter(([dx, dy]) => dy > 0 && Math.abs(dx) < 50);
+      const v = average(moved.map(([dx]) => dx)) * 10;
+      for (let k = 0; k < 9; k++) snow.step(100);
+      return v;
+    });
+
+  it("come and go: mostly calm, sometimes the whole snowfall leans, in both directions", () => {
+    const v = speeds(900);
+    expect(v.filter((x) => Math.abs(x) < 5).length).toBeGreaterThan(450);
+    expect(Math.max(...v)).toBeGreaterThan(40);
+    expect(Math.min(...v)).toBeLessThan(-40);
+    expect(Math.max(...v.map(Math.abs))).toBeLessThan(200);
+  });
+
+  it("keep the bar evenly filled", () => {
+    speeds(300);
+    expect(new Set(snow.flakes.map((f) => Math.floor((f.x / W) * 10))).size).toBeGreaterThanOrEqual(9);
+  });
+
+  it("stop at once when turned off", () => {
+    let blowing = false;
+    for (let i = 0; i < 200 && !blowing; i++) blowing = Math.abs(speeds(1)[0]) > 25;
+    expect(blowing).toBe(true);
+    snow.configure({ ...CONFIG, gusts: false });
+    expect(Math.max(...speeds(120).map(Math.abs))).toBeLessThan(5);
+  });
+});
+
 it("falls back to sane values for missing or broken settings", () => {
   snow.configure({ density: "x", speed: undefined, drift: null, depth: NaN });
   run(5_000);

@@ -3,7 +3,7 @@
 (function () {
   "use strict";
 
-  const DEFAULTS = { density: 80, speed: 5, drift: 5, settle: true, depth: 20 };
+  const DEFAULTS = { density: 80, speed: 5, drift: 5, settle: true, depth: 20, brush: true, gusts: true };
   /** `density` là số hạt trên chừng này pixel chiều ngang. */
   const DENSITY_WIDTH = 1920;
   /** Máy ngủ dậy hay timer bị bóp: không nhảy cóc. */
@@ -18,6 +18,12 @@
   const MAX_WIND = 160;
   /** Hạt trôi ra ngoài mép chừng này thì vòng sang mép kia. */
   const MARGIN = 8;
+  /** Chuột gạt sạch tuyết trong khoảng này quanh đường đi, thoải dần ra mép. */
+  const BRUSH = 16;
+  /** Hai lần thấy chuột cách nhau lâu hơn (ms) thì không coi là một đường gạt. */
+  const BRUSH_GAP = 150;
+  const MAX_PUFFS = 80;
+  const GRAVITY = 160;
 
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const number = (v, fallback, lo, hi) => (typeof v === "number" && Number.isFinite(v) ? clamp(v, lo, hi) : fallback);
@@ -29,7 +35,31 @@
     let bed = new Float32Array(0);
     let spare = new Float32Array(0);
     const flakes = [];
+    /** Tuyết bị chuột hất tung lên: bay lên rồi rơi xuống, không đọng thêm. */
+    const puffs = [];
+    let clock = 0;
+    let seen = null; // lần cuối chuột ở ngang tầm lớp tuyết: { x, at }
+    let gust = nextGust(6_000, 15_000);
     const waves = [260, 97, 41].map((length) => ({ length, phase: random() * Math.PI * 2 }));
+
+    const between = (lo, hi) => lo + random() * (hi - lo);
+
+    function nextGust(lo, hi) {
+      const start = clock + lo + random() * (hi - lo);
+      const force = (50 + random() * 60) * (random() < 0.5 ? -1 : 1);
+      return { start, length: 4_000 + random() * 3_000, force };
+    }
+
+    /** Tốc độ gió lúc này (px/giây): nổi lên từ từ rồi lặng dần, giữa hai cơn thì bằng 0. */
+    function breeze() {
+      if (!cfg.gusts || clock < gust.start) return 0;
+      const part = (clock - gust.start) / gust.length;
+      if (part >= 1) {
+        gust = nextGust(20_000, 60_000);
+        return 0;
+      }
+      return gust.force * Math.sin(part * Math.PI) ** 2;
+    }
 
     /** Độ dày tối đa ở một cột: gợn thoai thoải để không thành một dải phẳng. */
     function limit(i) {
@@ -91,8 +121,43 @@
       [bed, spare] = [spare, bed];
     }
 
+    function sweep(from, to, y) {
+      if (y > height + 2) return;
+      const lo = Math.min(from, to);
+      const hi = Math.max(from, to);
+      let lifted = 0;
+      const first = Math.max(0, Math.ceil((lo - BRUSH) / COL));
+      const last = Math.min(bed.length - 1, Math.floor((hi + BRUSH) / COL));
+      for (let i = first; i <= last; i++) {
+        const x = i * COL;
+        // Chuột phải chạm vào tuyết mới gạt; phần đã gạt lõm xuống thì xét theo độ dày tối đa.
+        if (y < height - limit(i) - 2) continue;
+        const away = Math.max(0, lo - x, x - hi) / BRUSH;
+        const taken = bed[i] * 0.8 * (1 - away * away);
+        bed[i] -= taken;
+        lifted += taken * COL;
+      }
+      const way = Math.sign(to - from);
+      const n = Math.min(MAX_PUFFS - puffs.length, Math.round(lifted / 12));
+      for (let k = 0; k < n; k++) {
+        const x = clamp(between(lo, hi), 0, width);
+        puffs.push({ x, y: height - 1, vx: way * between(10, 90), vy: -between(35, 95), r: between(0.7, 1.5) });
+      }
+    }
+
+    function movePuffs(s) {
+      for (let i = puffs.length - 1; i >= 0; i--) {
+        const p = puffs[i];
+        p.vy += GRAVITY * s;
+        p.x += p.vx * s;
+        p.y += p.vy * s;
+        if (p.vy > 0 && p.y >= height - heightAt(p.x)) puffs.splice(i, 1);
+      }
+    }
+
     return {
       flakes,
+      puffs,
       COL,
       heightAt,
 
@@ -125,13 +190,21 @@
           drift: number(v.drift, DEFAULTS.drift, 0, 10),
           depth: number(v.depth, DEFAULTS.depth, 0, 100),
           settle: v.settle !== false,
+          brush: v.brush !== false,
+          gusts: v.gusts !== false,
         };
         fitCount();
       },
 
-      /** Chuột vừa đi qua: hạt ở gần bị cuốn theo, càng gần càng mạnh. */
+      /** Chuột vừa đi qua: gạt lớp tuyết đọng, và cuốn theo hạt ở gần, càng gần càng mạnh. */
       moveCursor({ x, y, vx }) {
-        if (cfg.drift === 0 || ![x, y, vx].every(Number.isFinite)) return;
+        if (![x, y, vx].every(Number.isFinite)) return;
+        // Chuột còn ở trên cao thì chưa bắt đầu đường gạt: lao chéo xuống chỉ gạt từ chỗ chạm.
+        const low = y >= height - (height * cfg.depth) / 100 - 2;
+        const from = low && seen && clock - seen.at <= BRUSH_GAP ? seen.x : x;
+        seen = low ? { x, at: clock } : null;
+        if (cfg.brush && Math.abs(x - from) >= 1) sweep(from, x, y);
+        if (cfg.drift === 0) return;
         const target = clamp(vx * 0.05 * cfg.drift, -MAX_WIND, MAX_WIND);
         for (const f of flakes) {
           const d = Math.hypot(f.x - x, f.y - y);
@@ -143,10 +216,13 @@
         const dt = clamp(ms, 0, MAX_STEP);
         const s = dt / 1000;
         const calm = Math.exp(-dt / 700);
+        clock += dt;
+        const blow = breeze();
         settleBed(dt);
+        movePuffs(s);
         for (const f of flakes) {
           f.swing += s * (0.8 + f.near);
-          f.x += (Math.sin(f.swing) * 5 + f.wind) * s;
+          f.x += (Math.sin(f.swing) * 5 + f.wind + blow * (0.7 + 0.6 * f.near)) * s;
           f.y += (2.4 + f.near * 3.2) * cfg.speed * s;
           f.wind *= calm;
           if (f.x < -MARGIN) f.x += width + 2 * MARGIN;
