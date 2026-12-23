@@ -69,6 +69,20 @@ impl SceneService {
         self.book.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Lần đầu mở app: chưa có gì được lưu thì thêm các plugin này vào cảnh đang chạy.
+    /// Đã có dữ liệu thì không làm gì, nên người dùng gỡ khỏi cảnh rồi thì nó không quay lại.
+    /// Plugin nào thiếu hay lỗi thì bỏ qua, app vẫn mở được.
+    pub fn seed_first_run(&self, plugins: &[PluginId]) {
+        if self.deps.repo.exists() {
+            return;
+        }
+        for id in plugins {
+            if let Err(e) = self.add_instance(id) {
+                tracing::warn!(plugin = %id, error = ?e, "không thêm được plugin có sẵn vào cảnh đầu tiên");
+            }
+        }
+    }
+
     pub fn snapshot(&self) -> SceneBook {
         self.lock().clone()
     }
@@ -495,6 +509,9 @@ mod tests {
         fn load(&self) -> SceneBook {
             let sid = SceneId::from_uuid(uuid::Uuid::from_bytes([1; 16]));
             SceneBook::new(sid, SceneName::parse("Mặc định").unwrap())
+        }
+        fn exists(&self) -> bool {
+            !self.saved.lock().unwrap().is_empty()
         }
         fn save(&self, b: &SceneBook) -> Result<(), StorageError> {
             if self.fail.load(Ordering::SeqCst) {

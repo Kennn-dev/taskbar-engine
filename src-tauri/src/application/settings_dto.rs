@@ -190,7 +190,7 @@ pub struct PluginDto {
     pub id: String,
     pub name: LocalizedDto,
     pub version: String,
-    /// `"installed"` hoặc `"dev"`.
+    /// `"builtin"`, `"installed"` hoặc `"dev"`.
     pub source: String,
     pub settings: Vec<SettingDefDto>,
 }
@@ -203,6 +203,7 @@ impl From<&Plugin> for PluginDto {
             name: m.name().into(),
             version: m.version().to_string(),
             source: match p.source() {
+                PluginSource::Builtin => "builtin",
                 PluginSource::Installed => "installed",
                 PluginSource::DevFolder => "dev",
             }

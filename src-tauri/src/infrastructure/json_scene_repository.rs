@@ -96,6 +96,10 @@ impl SceneRepository for JsonSceneRepository {
         }
     }
 
+    fn exists(&self) -> bool {
+        self.path.exists()
+    }
+
     fn save(&self, book: &SceneBook) -> Result<(), StorageError> {
         let bytes = serde_json::to_vec_pretty(book).map_err(|e| StorageError(e.to_string()))?;
         Self::parse(&bytes)
@@ -123,6 +127,9 @@ mod tests {
         assert_eq!(book.scenes().len(), 1);
         assert_eq!(book.active_scene().name().as_str(), "Mặc định");
         assert!(tree(tmp.path()).is_empty());
+        assert!(!JsonSceneRepository::new(tmp.path()).exists());
+        JsonSceneRepository::new(tmp.path()).save(&book).unwrap();
+        assert!(JsonSceneRepository::new(tmp.path()).exists());
     }
 
     #[test]

@@ -94,6 +94,7 @@ pub fn run() {
                 Arc::new(NoProcesses);
             let adapters = composition::Adapters::on_disk(
                 &data_dir,
+                composition::builtin_plugins_dir(app.path().resource_dir().ok()),
                 sink.clone(),
                 Arc::new(SystemClock),
                 composition::Platform {

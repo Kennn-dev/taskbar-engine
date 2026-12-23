@@ -224,9 +224,11 @@ Là một trang web dùng để phát triển và kiểm thử plugin khi chưa 
 
 **Định nghĩa "xong" cho một plugin**: chạy đúng trên host giả; manifest hợp lệ; dừng vẽ khi `pause`; áp dụng cài đặt mà không tải lại trang; không gọi mạng ngoài những domain đã khai báo.
 
-## 11. Plugin có sẵn (viết ở session plugin) _(Nhat quyết định: chỉ tuyết và mưa)_
+## 11. Plugin có sẵn
 
-Chỉ có **một** plugin: **Tuyết / mưa** (`id`: `builtin.weather-fall`) _(gộp thành một plugin là lựa chọn của Claude)_.
+_(Bổ sung 2026-12-23, Nhat quyết định)_ App có thêm một plugin có sẵn: **Mèo trắng** (`id`: `builtin.white-cat`), viết trong repo app ở `plugins/builtin/white-cat/`. Plugin có sẵn theo đúng đặc tả này, không có đặc quyền. Tiền tố id `builtin.` dành cho plugin đi kèm app; plugin khác không nên dùng.
+
+Plugin có sẵn viết ở session plugin: **Tuyết / mưa** (`id`: `builtin.weather-fall`) _(gộp thành một plugin là lựa chọn của Claude)_.
 
 | Tùy chỉnh | Loại | Mặc định |
 |---|---|---|
@@ -254,3 +256,4 @@ Nếu viết plugin mà thấy bộ khung thiếu, thì **ghi lại và đề xu
 | 2026-12-20 | Plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng của plugin) | thêm |
 | 2026-12-23 | Ghi rõ tên dành riêng `instance.json`, `instance-files/`; file bị bỏ khi xuất (file ẩn, `node_modules`, `.zip`); giới hạn manifest / `instance.json` 1 MB, chuỗi 32 000 ký tự, `default` 32 tầng. Plugin có sẵn (Tuyết / mưa, debug) không bị ảnh hưởng | làm rõ (siết, không lên `apiVersion` vì v1 chưa phát hành) |
 | 2026-12-23 | Tín hiệu mới `mic` `{ supported, active, level }`: có app nào đang thu micro không và độ to, không có âm thanh. Plugin có sẵn (Tuyết / mưa) không bị ảnh hưởng; host giả nên thêm công tắc `supported`/`active` và thanh trượt `level` | thêm |
+| 2026-12-23 | Mục 11: thêm plugin có sẵn Mèo trắng (`builtin.white-cat`); tiền tố id `builtin.` dành cho plugin đi kèm app | làm rõ |

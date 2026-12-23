@@ -280,6 +280,8 @@ src/
     features/{scenes,plugins,global,dev}/   # mỗi feature: components + hooks
     form/{SettingsForm.tsx, controlRegistry.ts}
     i18n.ts, App.tsx
+plugins/                      # plugin có sẵn, tách khỏi code app (ADR 0009, plugins/README.md)
+  builtin/{builtin.json, <tên>/…}, tests/
 plugins-dev/{debug, bad-loop, bad-errors, bad-fetch}
 ```
 

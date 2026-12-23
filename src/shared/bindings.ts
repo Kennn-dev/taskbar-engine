@@ -106,7 +106,7 @@ export const tauriEvents = {
 /* Types */
 export type AppError = AppError_Serialize | AppError_Deserialize;
 
-export type AppErrorCode = "ZipUnsafePath" | "ZipTooLarge" | "ZipTooManyFiles" | "ZipInvalid" | "ManifestNotAtRoot" | "ManifestInvalid" | "PluginNeedsNewerApp" | "VersionNotHigher" | "PluginNotFound" | "PluginIdConflict" | "PreviewNotFound" | "SceneNotFound" | "InstanceNotFound" | "InvalidValue" | "LastSceneCannotBeDeleted" | "StorageQuotaExceeded" | "OriginPoolExhausted" | "RendererKillFailed" | "Io" | "FileTooLarge";
+export type AppErrorCode = "ZipUnsafePath" | "ZipTooLarge" | "ZipTooManyFiles" | "ZipInvalid" | "ManifestNotAtRoot" | "ManifestInvalid" | "PluginNeedsNewerApp" | "VersionNotHigher" | "PluginNotFound" | "PluginIdConflict" | "PluginBuiltin" | "PreviewNotFound" | "SceneNotFound" | "InstanceNotFound" | "InvalidValue" | "LastSceneCannotBeDeleted" | "StorageQuotaExceeded" | "OriginPoolExhausted" | "RendererKillFailed" | "Io" | "FileTooLarge";
 
 export type AppError_Deserialize = {
 	code: AppErrorCode,
@@ -237,7 +237,7 @@ export type PluginDto_Deserialize = {
 	id: string,
 	name: LocalizedDto_Deserialize,
 	version: string,
-	/**  `"installed"` hoặc `"dev"`. */
+	/**  `"builtin"`, `"installed"` hoặc `"dev"`. */
 	source: string,
 	settings: SettingDefDto_Deserialize[],
 };
@@ -246,7 +246,7 @@ export type PluginDto_Serialize = {
 	id: string,
 	name: LocalizedDto_Serialize,
 	version: string,
-	/**  `"installed"` hoặc `"dev"`. */
+	/**  `"builtin"`, `"installed"` hoặc `"dev"`. */
 	source: string,
 	settings: SettingDefDto_Serialize[],
 };

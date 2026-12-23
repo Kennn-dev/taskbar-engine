@@ -40,6 +40,15 @@ export const RULES = [
   { id: "sandbox-invariant", scope: "src/", ext: [".ts", ".tsx", ".html"],
     deny: /allow-same-origin/,
     msg: "Iframe plugin tuyệt đối không có allow-same-origin (plugin-api-spec mục 7)." },
+  { id: "engine-knows-no-plugin", scope: "src-tauri/src/", ext: [".rs"],
+    deny: /["'`]builtin\.(?!json\b|a\b|not-there\b)[a-z]|plugins\/builtin\/[a-z]/,
+    msg: "App không nhắc tên plugin có sẵn nào: nó quét thư mục plugins/builtin và đọc builtin.json (ADR 0009)." },
+  { id: "engine-knows-no-plugin", scope: "src/", ext: [".ts", ".tsx", ".html"],
+    deny: /["'`]builtin\.[a-z]|plugins\/builtin\//,
+    msg: "App không nhắc tên hay import code của plugin có sẵn (ADR 0009)." },
+  { id: "plugin-standalone", scope: "plugins/builtin/", ext: [".js", ".mjs", ".html", ".css"],
+    deny: /\.\.\/|@tauri-apps|__TAURI|(src|href)\s*=\s*["']?(https?:)?\/\/|from\s+["'][^."']/,
+    msg: "Plugin có sẵn chỉ dùng file trong thư mục của nó và giao thức postMessage, không import code của app (ADR 0009)." },
 ];
 
 const SKIP = new Set(["node_modules", "target", "dist", ".git", "spikes", "gen"]);
@@ -75,7 +84,7 @@ export function checkFile(path) {
 
 function main() {
   const i = process.argv.indexOf("--file");
-  const files = i > -1 ? [resolve(process.argv[i + 1])] : [...walk(join(ROOT, "src-tauri/src")), ...walk(join(ROOT, "src"))];
+  const files = i > -1 ? [resolve(process.argv[i + 1])] : [...walk(join(ROOT, "src-tauri/src")), ...walk(join(ROOT, "src")), ...walk(join(ROOT, "plugins/builtin"))];
   const all = files.flatMap(checkFile);
   if (all.length) {
     console.error(`Vi phạm kiến trúc (${all.length}):\n${all.join("\n")}\nĐọc skill architecture-guard để biết code nên nằm ở đâu.`);

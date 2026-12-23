@@ -1,10 +1,10 @@
 # QA plugin mèo trắng và tín hiệu `mic`
 
-**Bản build:** nhánh `claude/project-thread-w24q2s` · **Chuẩn bị:** `npm run tauri dev`, rồi tab Plugin → "Cài từ file zip…" → gói mèo trắng (nén nội dung thư mục `plugins-dev/meo-trang/`).
+**Bản build:** nhánh `claude/project-thread-w24q2s` · **Chuẩn bị:** `npm run tauri dev`, mèo là plugin có sẵn: máy chưa có dữ liệu thì mèo có ngay, máy đang dùng thì thêm "Mèo trắng" ở tab Cảnh.
 
 | # | Bước | Kỳ vọng | Kết quả (✅ / ❌ + ghi chú) |
 |---|---|---|---|
-| 21.1 | Cài gói mèo, xem hộp thoại quyền | Có dòng "Biết khi micro đang được dùng và độ to (không nghe được nội dung)" và "Nhận click và kéo chuột" | ___ |
+| 21.1 | "Xuất zip…" mèo, tăng `version` trong gói rồi cài lại, xem hộp thoại quyền | Có dòng "Biết khi micro đang được dùng và độ to (không nghe được nội dung)" và "Nhận click và kéo chuột" | ___ |
 | 21.2 | Nhìn taskbar vài phút | Mèo đứng sát đáy taskbar, pixel nét; lúc ngồi, lúc đi, lúc chơi len, đôi khi xoay vòng | Chạy thật 2026-12-23: đứng sát đáy, hình nét; đã thấy ngồi, đi, meo; chưa thấy xoay vòng và ngủ. (Nhat): ___ |
 | 21.3 | Đưa chuột lại gần mèo, qua trái rồi qua phải | Mèo ngồi lại, mắt nhìn theo | ___ |
 | 21.4 | Bấm vào mèo; bấm vào cuộn len | Mèo nhảy, hiện tên. Cuộn len lăn, mèo chạy theo khều | ___ |
@@ -22,6 +22,10 @@
 | 21.16 | Tùy chỉnh "Chỗ ở của mèo": lần lượt Trái, Giữa, Phải, Cả thanh | Mèo chuyển sang chỗ mới ngay và chỉ đi trong đoạn đó; bên phải không đè lên đồng hồ | Chạy thật 2026-12-23 (0.2.0, 1920 px): đủ 4 chỗ; bên phải len chạm nút "^" vài pixel, đã lùi mép ở 0.4.1. (Nhat): ___ |
 | 21.17 | Cầm cuộn len kéo qua lại, nhấc lên cao, kéo ra ngoài đoạn mèo ở, rồi thả hoặc ném | Len theo tay nhưng dừng ở mép đoạn và không bị cắt phía trên; mèo chạy theo, với hoặc nhảy bắt. Thả ra thì len rơi, nảy, lăn và mèo đuổi theo | Giả lập trong app thật (0.4.0): đạt. Chuột thật (Nhat): ___ |
 | 21.18 | Rê chuột qua lại trên mèo vài lượt (không bấm), rồi dừng; sau đó chỉ lướt chuột ngang qua một lần | Vuốt thì mèo lim dim, hiện trái tim, ngừng khoảng 1,5 giây thì thôi. Lướt qua một lần thì chỉ nhìn theo | Giả lập trong app thật (0.4.0): đạt. Chuột thật (Nhat): ___ |
+| 22.1 | Tắt app, đổi tên thư mục dữ liệu `%APPDATA%\\app.decorhost.desktop`, mở app (giả lập người dùng mới) | Mèo có ngay trên taskbar và trong tab Plugin, ghi "(có sẵn)", không có nút "Gỡ" | ___ |
+| 22.2 | Bỏ mèo khỏi cảnh, mở lại app | Mèo không tự quay lại; vẫn thêm lại được từ danh sách plugin | ___ |
+| 22.3 | Sửa một file trong `plugins/builtin/white-cat/`, mở lại app dev | Thấy thay đổi, không phải build lại Rust | ___ |
+| 22.4 | Cài zip mèo có version cao hơn, rồi bấm "Gỡ" | Chạy bản zip; gỡ xong thì quay về bản có sẵn, mèo vẫn trên taskbar | ___ |
 
 ## Góp ý thêm (sẽ chuyển vào backlog)
 -

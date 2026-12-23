@@ -1,6 +1,6 @@
 ---
 name: architecture-guard
-description: Use when creating, moving, or editing any file under src-tauri/src or src/, when unsure which layer or folder new code belongs in, when adding an import between modules, or when the architecture check / PostToolUse hook reports a violation (domain-pure, application-no-infra, presentation-thin, overlay-domain-pure, settings-via-client, sandbox-invariant).
+description: Use when creating, moving, or editing any file under src-tauri/src, src/ or plugins/, when unsure which layer or folder new code belongs in, when adding an import between modules, or when the architecture check / PostToolUse hook reports a violation (domain-pure, application-no-infra, presentation-thin, overlay-domain-pure, settings-via-client, sandbox-invariant, engine-knows-no-plugin, plugin-standalone).
 ---
 
 # Architecture guard
@@ -27,6 +27,7 @@ Phía TS:
 | Vòng đời iframe, giao thức, watchdog, hit regions (logic) | `src/overlay/domain/` (class, không import Tauri) |
 | Gọi `invoke`, `listen`, hay `postMessage` thật | `src/overlay/adapters/` |
 | Màn hình cài đặt | `src/settings/features/<feature>/`, gọi Rust qua `src/settings/api/client.ts` |
+| Hình, hành vi, tùy chỉnh của một plugin có sẵn | `plugins/builtin/<tên>/` (ADR 0009). Engine không nhắc tên plugin, plugin không import code engine |
 | Kiểu dữ liệu dùng chung | Sinh ra trong `src/shared/bindings.ts`. Không viết tay |
 
 ## Dấu hiệu đặt sai chỗ

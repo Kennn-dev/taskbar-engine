@@ -766,7 +766,7 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 Nhat chọn "nhân vật biết phản ứng" làm hướng đầu tiên cho bản dùng cá nhân, và yêu cầu làm luôn mà không chờ hết M3. Rủi ro **cao** (đổi hợp đồng plugin, thêm Win32).
 
 **Files:**
-- Create: `plugins-dev/meo-trang/{manifest.json, index.html, sprites.js, brain.js, main.js, icon.png}`, `plugins-dev/tests/meo-trang.test.js`, `infrastructure/signals/mic.rs`, `infrastructure/win32/mic.rs`
+- Create: `plugins/builtin/white-cat/{manifest.json, index.html, sprites.js, brain.js, main.js, icon.png}`, `plugins/tests/white-cat.test.js`, `infrastructure/signals/mic.rs`, `infrastructure/win32/mic.rs`
 - Modify: `signals/mod.rs`, `win32/mod.rs`, `Cargo.toml` (thêm feature `Win32_Media_Audio`, `Win32_Media_Audio_Endpoints`, `Win32_System_Com` cho crate `windows` có sẵn), spec mục 5 và 8, `plugins-dev/debug/manifest.json`, `vitest.config.ts`
 
 **Interfaces:**
@@ -775,4 +775,14 @@ Nhat chọn "nhân vật biết phản ứng" làm hướng đầu tiên cho b�
 
 - [x] **Step 1:** Plugin mèo: trạng thái, click, tùy chỉnh, test.
 - [x] **Step 2:** Tín hiệu `mic`, spec, plugin debug, test.
-- [ ] **Step 3:** Chạy thật trên Windows theo `docs/qa/meo-trang.md`.
+- [ ] **Step 3:** Chạy thật trên Windows theo `docs/qa/white-cat.md`.
+
+### Task 22: Plugin có sẵn đi kèm app (Nhat yêu cầu 2026-12-23, ADR 0009)
+
+**Files:** chuyển mèo sang `plugins/builtin/white-cat/` (id `builtin.white-cat`), test sang `plugins/tests/`; `plugins/builtin/builtin.json`, `plugins/README.md`; `domain/catalog/plugin.rs`, `application/{catalog_service, scene_service, ports, errors, settings_dto}.rs`, `infrastructure/{fs_plugin_repository, json_scene_repository}.rs`, `composition.rs`, `lib.rs`, `tauri.conf.json` (`bundle.resources`), tab Plugin, `check-architecture.mjs`.
+
+**Interfaces:**
+- `PluginSource::Builtin`, `Plugin::takes_precedence_over(&other)`; `FsPluginRepository::{with_builtin(dir), first_run_plugins()}`; `SceneRepository::exists()`; `SceneService::seed_first_run(&[PluginId])`; `composition::builtin_plugins_dir(resources)`; `Adapters::on_disk` thêm tham số `builtin`. Mã lỗi `PluginBuiltin`. `PluginDto.source` có thêm `"builtin"`.
+
+- [x] **Step 1:** Nạp, ưu tiên phiên bản, không cho gỡ, lần mở đầu; test.
+- [ ] **Step 2:** Chạy thật trên Windows (QA 22.1–22.4). Task 20 kiểm lại trên bản cài đặt.

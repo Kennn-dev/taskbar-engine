@@ -25,9 +25,9 @@ beforeAll(async () => {
   );
   canvas.getContext = () => ctx;
   window.postMessage = (m) => sent.push(m);
-  await import("../meo-trang/sprites.js");
-  await import("../meo-trang/brain.js");
-  await import("../meo-trang/main.js");
+  await import("../builtin/white-cat/sprites.js");
+  await import("../builtin/white-cat/brain.js");
+  await import("../builtin/white-cat/main.js");
 });
 afterAll(() => vi.useRealTimers());
 

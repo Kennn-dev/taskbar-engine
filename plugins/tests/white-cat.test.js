@@ -4,8 +4,8 @@ let brainApi;
 let sprites;
 beforeAll(async () => {
   // Script thường (không phải module), tự gắn vào globalThis như trong iframe.
-  await import("../meo-trang/sprites.js");
-  await import("../meo-trang/brain.js");
+  await import("../builtin/white-cat/sprites.js");
+  await import("../builtin/white-cat/brain.js");
   brainApi = globalThis.MeoBrain;
   sprites = globalThis.MeoSprites;
 });

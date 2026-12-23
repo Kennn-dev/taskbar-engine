@@ -22,6 +22,7 @@ pub enum AppErrorCode {
     VersionNotHigher,
     PluginNotFound,
     PluginIdConflict,
+    PluginBuiltin,
     PreviewNotFound,
     SceneNotFound,
     InstanceNotFound,
@@ -35,7 +36,7 @@ pub enum AppErrorCode {
 }
 
 impl AppErrorCode {
-    pub const ALL: [AppErrorCode; 20] = [
+    pub const ALL: [AppErrorCode; 21] = [
         Self::ZipUnsafePath,
         Self::ZipTooLarge,
         Self::ZipTooManyFiles,
@@ -46,6 +47,7 @@ impl AppErrorCode {
         Self::VersionNotHigher,
         Self::PluginNotFound,
         Self::PluginIdConflict,
+        Self::PluginBuiltin,
         Self::PreviewNotFound,
         Self::SceneNotFound,
         Self::InstanceNotFound,
@@ -102,6 +104,10 @@ impl AppErrorCode {
             PluginIdConflict => (
                 "Đã có plugin cùng id (bản cài hoặc thư mục dev). Hãy gỡ nó trước.",
                 "A plugin with the same id (installed or dev folder) already exists. Remove it first.",
+            ),
+            PluginBuiltin => (
+                "Plugin này đi kèm app nên không gỡ được. Bạn có thể tắt hoặc bỏ nó khỏi cảnh.",
+                "This plugin comes with the app and cannot be removed. You can turn it off or take it out of the scene.",
             ),
             PreviewNotFound => (
                 "Phiên cài đặt đã hết hạn, hãy chọn lại file.",

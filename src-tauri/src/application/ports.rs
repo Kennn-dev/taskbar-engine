@@ -112,7 +112,8 @@ pub trait PackageWriter: Send + Sync {
 }
 
 pub trait PluginRepository: Send + Sync {
-    /// Mọi plugin trên ổ đĩa: đã cài và thư mục dev đã đăng ký.
+    /// Mọi plugin trên ổ đĩa: đã cài, thư mục dev đã đăng ký, và plugin có sẵn của app.
+    /// Cùng một id có thể xuất hiện ở nhiều nguồn; service chọn bản nào được dùng.
     fn scan(&self) -> Vec<StoredPackage>;
     /// Chuyển gói từ staging vào chỗ cài; thay bản cũ cùng id một cách nguyên tử.
     /// Trả về thư mục của plugin sau khi cài.
@@ -154,6 +155,8 @@ pub trait SceneRepository: Send + Sync {
     /// Đọc dữ liệu. Không có file, file hỏng hay schema lạ thì trả bản mặc định
     /// (một cảnh "Mặc định"); file hỏng được giữ lại thành `.bak`.
     fn load(&self) -> SceneBook;
+    /// Đã từng lưu dữ liệu chưa. `false` là lần đầu mở app.
+    fn exists(&self) -> bool;
     /// Ghi nguyên tử (`.tmp` rồi đổi tên).
     fn save(&self, book: &SceneBook) -> Result<(), StorageError>;
 }
