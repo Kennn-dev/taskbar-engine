@@ -13,17 +13,19 @@ use super::errors::{AppError, AppErrorCode};
 #[cfg(test)]
 use super::ports::ImportError;
 use super::ports::{
-    AssetStore, AssetUrls, EventPublisher, KillOutcome, PluginLookup, PluginProcessControl,
-    SceneRepository,
+    AssetStore, AssetUrls, EventPublisher, ExtraContent, ExtraFile, InstancePreset, KillOutcome,
+    PluginLookup, PluginProcessControl, SceneRepository, PRESET_FILE, PRESET_IMAGES_DIR,
 };
 use super::scene_resolver::{ResolvedScene, SceneResolver};
 use crate::domain::catalog::capabilities::KnownCapabilities;
 use crate::domain::catalog::plugin::Plugin;
+use crate::domain::catalog::setting_schema::SettingKind;
 use crate::domain::events::DomainEvent;
 use crate::domain::scene::asset_ref::{is_image_file_name, AssetRef};
 use crate::domain::scene::global_settings::GlobalSettings;
 use crate::domain::scene::instance::{InstanceStatus, Opacity};
 use crate::domain::scene::layout::Layout;
+use crate::domain::scene::preset::InstancePresetData;
 use crate::domain::scene::scene::{Scene, SceneError, SceneName};
 use crate::domain::scene::scene_book::SceneBook;
 use crate::domain::shared::ids::{InstanceId, PluginId, SceneId};
@@ -34,6 +36,13 @@ pub struct SceneDeps {
     pub plugins: Arc<dyn PluginLookup>,
     pub events: Arc<dyn EventPublisher>,
     pub processes: Arc<dyn PluginProcessControl>,
+}
+
+/// Cấu hình một instance, sẵn sàng đưa vào gói.
+#[derive(Debug, Clone, PartialEq)]
+pub struct InstanceExport {
+    pub plugin_id: PluginId,
+    pub files: Vec<ExtraFile>,
 }
 
 pub struct SceneService {
@@ -58,6 +67,20 @@ impl SceneService {
 
     fn lock(&self) -> MutexGuard<'_, SceneBook> {
         self.book.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Lần đầu mở app: chưa có gì được lưu thì thêm các plugin này vào cảnh đang chạy.
+    /// Đã có dữ liệu thì không làm gì, nên người dùng gỡ khỏi cảnh rồi thì nó không quay lại.
+    /// Plugin nào thiếu hay lỗi thì bỏ qua, app vẫn mở được.
+    pub fn seed_first_run(&self, plugins: &[PluginId]) {
+        if self.deps.repo.exists() {
+            return;
+        }
+        for id in plugins {
+            if let Err(e) = self.add_instance(id) {
+                tracing::warn!(plugin = %id, error = ?e, "không thêm được plugin có sẵn vào cảnh đầu tiên");
+            }
+        }
     }
 
     pub fn snapshot(&self) -> SceneBook {
@@ -146,6 +169,82 @@ impl SceneService {
             b.active_scene_mut().add_instance(&plugin, id);
             Ok(id)
         })
+    }
+
+    /// Thêm instance theo cấu hình kèm trong gói (`plugin_dir` là thư mục plugin vừa cài).
+    /// Ảnh được copy vào dữ liệu của instance; ảnh nào không copy được thì dùng mặc định.
+    pub fn add_instance_from_preset(
+        &self,
+        plugin_id: &PluginId,
+        preset: &InstancePreset,
+        plugin_dir: &Path,
+    ) -> Result<InstanceId, AppError> {
+        let plugin = self.plugin(plugin_id)?;
+        let schema = plugin.manifest().settings();
+        let preset = InstancePresetData::from_json(&preset.0);
+        let id = InstanceId::from_uuid(uuid::Uuid::new_v4());
+        let mut images = Vec::new();
+        for (key, file) in &preset.images {
+            let is_image = schema
+                .get(key)
+                .is_some_and(|d| matches!(d.kind(), SettingKind::Image { .. }));
+            if !is_image {
+                continue;
+            }
+            let src = plugin_dir.join(PRESET_IMAGES_DIR).join(file);
+            match self.deps.assets.import(&id, &src) {
+                Ok(name) => images.push((key, AssetRef::UserFile(name))),
+                Err(e) => tracing::warn!(%key, error = %e, "không lấy được ảnh kèm trong gói"),
+            }
+        }
+        let res = self.mutate(&Self::changed(), |b| {
+            let s = b.active_scene_mut();
+            s.add_instance_with_preset(&plugin, id, &preset);
+            for (key, r) in images {
+                s.set_image(&id, key, r, schema)?;
+            }
+            Ok(id)
+        });
+        if res.is_err() {
+            self.deps.assets.remove_instance(&id);
+        }
+        res
+    }
+
+    /// Cấu hình của instance để đóng gói: `instance.json` và ảnh người dùng chọn.
+    pub fn export_instance(&self, id: &InstanceId) -> Result<InstanceExport, AppError> {
+        let (plugin_id, preset) = {
+            let book = self.lock();
+            let scene = book.scene_of(id).ok_or(SceneError::InstanceNotFound)?;
+            book.scene(&scene)
+                .and_then(|s| s.instance(id))
+                .map(|i| (i.plugin_id().clone(), InstancePresetData::of(i)))
+                .ok_or(SceneError::InstanceNotFound)?
+        };
+        let mut files = vec![ExtraFile {
+            name: PRESET_FILE.to_owned(),
+            content: ExtraContent::Bytes(preset.to_json().to_string().into_bytes()),
+        }];
+        for file in preset.images.values() {
+            // Ảnh đã mất trên ổ đĩa: người nhận dùng ảnh mặc định.
+            if let Some(path) = self.deps.assets.path_of(id, file) {
+                files.push(ExtraFile {
+                    name: format!("{PRESET_IMAGES_DIR}/{file}"),
+                    content: ExtraContent::File(path),
+                });
+            }
+        }
+        Ok(InstanceExport { plugin_id, files })
+    }
+
+    /// Số instance dùng plugin này, ở mọi cảnh (báo trước khi gỡ plugin).
+    pub fn count_instances_of(&self, plugin: &PluginId) -> usize {
+        self.lock()
+            .scenes()
+            .iter()
+            .flat_map(|s| s.instances())
+            .filter(|i| i.plugin_id() == plugin)
+            .count()
     }
 
     pub fn update_values(
@@ -411,6 +510,9 @@ mod tests {
             let sid = SceneId::from_uuid(uuid::Uuid::from_bytes([1; 16]));
             SceneBook::new(sid, SceneName::parse("Mặc định").unwrap())
         }
+        fn exists(&self) -> bool {
+            !self.saved.lock().unwrap().is_empty()
+        }
         fn save(&self, b: &SceneBook) -> Result<(), StorageError> {
             if self.fail.load(Ordering::SeqCst) {
                 return Err(StorageError("đĩa đầy".into()));
@@ -424,16 +526,28 @@ mod tests {
     struct Assets {
         files: Mutex<Vec<(InstanceId, String)>>,
         removed_dirs: Mutex<Vec<InstanceId>>,
+        imported: Mutex<Vec<std::path::PathBuf>>,
         next: Mutex<u32>,
     }
     impl AssetStore for Assets {
         fn import(&self, i: &InstanceId, src: &Path) -> Result<String, ImportError> {
+            self.imported.lock().unwrap().push(src.to_path_buf());
+            if src.to_string_lossy().contains("missing") {
+                return Err(StorageError("không có file".into()).into());
+            }
             let mut n = self.next.lock().unwrap();
             *n += 1;
             let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("bin");
             let name = format!("f{n}.{ext}");
             self.files.lock().unwrap().push((*i, name.clone()));
             Ok(name)
+        }
+        fn path_of(&self, i: &InstanceId, file: &str) -> Option<std::path::PathBuf> {
+            let files = self.files.lock().unwrap();
+            files
+                .iter()
+                .any(|(x, f)| x == i && f == file)
+                .then(|| std::path::PathBuf::from(format!("data/{file}")))
         }
         fn delete(&self, i: &InstanceId, file: &str) {
             self.files
@@ -719,5 +833,118 @@ mod tests {
         f.svc.add_instance(&snow_id()).unwrap();
         f.svc.plugin_hung(&snow_id()).unwrap();
         assert_eq!(*f.procs.calls.lock().unwrap(), vec![(snow_id(), true)]);
+    }
+
+    #[test]
+    fn export_carries_values_and_user_images_only() {
+        let f = fx();
+        let id = f.svc.add_instance(&snow_id()).unwrap();
+        f.svc
+            .update_values(&id, json!({ "n": 3 }).as_object().unwrap())
+            .unwrap();
+        let e = f.svc.export_instance(&id).unwrap();
+        assert_eq!(e.plugin_id, snow_id());
+        assert_eq!(e.files.len(), 1, "ảnh mặc định đã có trong gói");
+
+        f.svc
+            .set_instance_image(&id, "flake", Path::new("C:/anh.png"))
+            .unwrap();
+        let e = f.svc.export_instance(&id).unwrap();
+        let names: Vec<&str> = e.files.iter().map(|x| x.name.as_str()).collect();
+        assert_eq!(names, vec!["instance.json", "instance-files/f1.png"]);
+        assert_eq!(e.files[1].content, ExtraContent::File("data/f1.png".into()));
+        let ExtraContent::Bytes(b) = &e.files[0].content else {
+            panic!("instance.json phải là bytes")
+        };
+        let v: Value = serde_json::from_slice(b).unwrap();
+        assert_eq!(v["values"]["n"].as_f64(), Some(3.0));
+        assert_eq!(v["values"]["flake"]["path"], "f1.png");
+        // Không lộ id nội bộ hay đường dẫn trên máy.
+        assert!(!String::from_utf8_lossy(b).contains(&id.to_string()));
+    }
+
+    #[test]
+    fn preset_adds_instance_and_copies_images() {
+        let f = fx();
+        let preset = InstancePreset(json!({
+            "opacity": 0.5,
+            "values": { "n": 4, "flake": { "kind": "userFile", "path": "a.png" } }
+        }));
+        let id = f
+            .svc
+            .add_instance_from_preset(&snow_id(), &preset, Path::new("plugins/nhat.snow"))
+            .unwrap();
+        assert_eq!(
+            *f.assets.imported.lock().unwrap(),
+            vec![Path::new("plugins/nhat.snow")
+                .join("instance-files")
+                .join("a.png")]
+        );
+        let book = f.svc.snapshot();
+        let i = book.active_scene().instance(&id).unwrap();
+        assert_eq!(i.values().get("n").and_then(Value::as_f64), Some(4.0));
+        assert_eq!(
+            i.values().image_ref("flake"),
+            Some(AssetRef::UserFile("f1.png".into()))
+        );
+        // Một lần lưu, một event: overlay không dựng iframe hai lần.
+        assert_eq!(f.repo.saved.lock().unwrap().len(), 1);
+        assert_eq!(
+            *f.events.seen.lock().unwrap(),
+            vec![(DomainEvent::SceneChanged, 1)]
+        );
+    }
+
+    #[test]
+    fn preset_image_that_cannot_be_copied_falls_back_to_default() {
+        let f = fx();
+        let preset = InstancePreset(json!({
+            "values": {
+                "flake": { "kind": "userFile", "path": "missing.png" },
+                "n": { "kind": "userFile", "path": "b.png" }
+            }
+        }));
+        let id = f
+            .svc
+            .add_instance_from_preset(&snow_id(), &preset, Path::new("p"))
+            .unwrap();
+        let book = f.svc.snapshot();
+        let i = book.active_scene().instance(&id).unwrap();
+        assert_eq!(
+            i.values().image_ref("flake"),
+            Some(AssetRef::Bundled("f.png".into()))
+        );
+        assert_eq!(i.values().get("n").and_then(Value::as_f64), Some(1.0));
+        // `n` không phải ảnh: không copy file cho nó.
+        assert_eq!(f.assets.imported.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn preset_save_error_leaves_no_files() {
+        let f = fx();
+        f.repo.fail.store(true, Ordering::SeqCst);
+        let preset = InstancePreset(json!({
+            "values": { "flake": { "kind": "userFile", "path": "a.png" } }
+        }));
+        let err = f
+            .svc
+            .add_instance_from_preset(&snow_id(), &preset, Path::new("p"))
+            .unwrap_err();
+        assert_eq!(err.code, AppErrorCode::Io);
+        assert!(f.assets.files.lock().unwrap().is_empty());
+        assert!(f.svc.snapshot().active_scene().instances().is_empty());
+    }
+
+    #[test]
+    fn counts_instances_in_every_scene() {
+        let f = fx();
+        assert_eq!(f.svc.count_instances_of(&snow_id()), 0);
+        f.svc.add_instance(&snow_id()).unwrap();
+        let other = f.svc.create_scene("Khác").unwrap();
+        f.svc.set_active(&other).unwrap();
+        f.svc.add_instance(&snow_id()).unwrap();
+        assert_eq!(f.svc.count_instances_of(&snow_id()), 2);
+        let none = PluginId::parse("nhat.none").unwrap();
+        assert_eq!(f.svc.count_instances_of(&none), 0);
     }
 }

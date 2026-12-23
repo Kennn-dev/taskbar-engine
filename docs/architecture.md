@@ -120,7 +120,7 @@ struct SettingSchema(Vec<SettingDef>);   // biết default, kẹp giá trị, nh
 struct Permissions { network: Vec<Hostname> }
 
 // Entity / aggregate root
-struct Plugin { manifest: Manifest, source: PluginSource /* Installed | DevFolder */ }
+struct Plugin { manifest: Manifest, source: PluginSource /* Builtin | Installed | DevFolder */ }
 impl Plugin {
     fn can_be_replaced_by(&self, incoming: &Manifest) -> Result<(), CatalogError>; // chỉ version cao hơn
     fn declared_capabilities(&self) -> Vec<Capability>;  // để UI hiện quyền
@@ -220,7 +220,8 @@ class TauriHostBridge implements HostBridge {}   // adapter
 | Use case | Đầu vào | Việc làm | Phát event |
 |---|---|---|---|
 | `PreviewImport` | đường dẫn zip | `PackageReader.stage` → `ManifestValidator` → `Plugin.can_be_replaced_by` | — |
-| `ConfirmImport` | preview id | `PluginRepository.save`; nếu có `instance.json` thì thêm instance | `PluginInstalled`, `SceneChanged` |
+| `ConfirmImport` | preview id | `PluginTransfer`: `CatalogService.confirm_import`, rồi nếu có `instance.json` thì `SceneService.add_instance_from_preset` (không giữ hai khóa cùng lúc) | `CatalogChanged`, `SceneChanged` |
+| `ExportPlugin` / `ExportInstance` | id, file `.zip` đích | `PackageWriter.write`; `ExportInstance` kèm cấu hình và ảnh, qua `PluginTransfer` | — |
 | `RemovePlugin` | plugin id | xóa; `Scene.reconcile` → instance thành `missing` | `PluginRemoved`, `SceneChanged` |
 | `AddInstance` / `UpdateInstance` / `RemoveInstance` / `ReorderInstances` | … | sửa qua `Scene`, lưu `SceneRepository` | `SceneChanged` |
 | `SetInstanceImage` | instance, key, file | copy qua `AssetStore` port → `AssetRef::UserFile` | `SceneChanged` |
@@ -260,10 +261,10 @@ src-tauri/src/
     errors.rs                 # AppError { code, message_vi, message_en } gửi lên UI
   infrastructure/
     fs_plugin_repository.rs, zip_package_reader.rs, json_scene_repository.rs (+ migrations),
-    fs_asset_store.rs, json_kv_store.rs, plugin_protocol.rs (bể origin tdpN + CSP), dev_folder_watcher.rs,
+    fs_asset_store.rs, json_kv_store.rs, plugin_protocol.rs (bể origin tdpN + CSP + Connection-Allowlist, ADR 0010), dev_folder_watcher.rs,
     tauri_event_publisher.rs, log_sink.rs
     win32/   {system_probe.rs, overlay_surface.rs, win_events.rs, fonts.rs, webview_processes.rs}
-    signals/ {cursor.rs, time.rs, system.rs, audio.rs, brightness.rs}
+    signals/ {cursor.rs, time.rs, system.rs, audio.rs, brightness.rs, mic.rs}
   presentation/
     commands/ {catalog.rs, scenes.rs, global.rs, overlay.rs, dev.rs}
     tray.rs
@@ -279,7 +280,9 @@ src/
     features/{scenes,plugins,global,dev}/   # mỗi feature: components + hooks
     form/{SettingsForm.tsx, controlRegistry.ts}
     i18n.ts, App.tsx
-plugins-dev/{debug, bad-loop, bad-errors, bad-fetch}
+plugins/                      # plugin có sẵn, tách khỏi code app (ADR 0009, plugins/README.md)
+  builtin/{builtin.json, <tên>/…}, tests/
+plugins-dev/{debug, bad-loop, bad-errors, bad-fetch, bad-exfil}
 ```
 
 ---

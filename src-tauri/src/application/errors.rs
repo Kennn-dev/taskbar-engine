@@ -15,12 +15,14 @@ pub enum AppErrorCode {
     ZipUnsafePath,
     ZipTooLarge,
     ZipTooManyFiles,
+    ZipInvalid,
     ManifestNotAtRoot,
     ManifestInvalid,
     PluginNeedsNewerApp,
     VersionNotHigher,
     PluginNotFound,
     PluginIdConflict,
+    PluginBuiltin,
     PreviewNotFound,
     SceneNotFound,
     InstanceNotFound,
@@ -34,16 +36,18 @@ pub enum AppErrorCode {
 }
 
 impl AppErrorCode {
-    pub const ALL: [AppErrorCode; 19] = [
+    pub const ALL: [AppErrorCode; 21] = [
         Self::ZipUnsafePath,
         Self::ZipTooLarge,
         Self::ZipTooManyFiles,
+        Self::ZipInvalid,
         Self::ManifestNotAtRoot,
         Self::ManifestInvalid,
         Self::PluginNeedsNewerApp,
         Self::VersionNotHigher,
         Self::PluginNotFound,
         Self::PluginIdConflict,
+        Self::PluginBuiltin,
         Self::PreviewNotFound,
         Self::SceneNotFound,
         Self::InstanceNotFound,
@@ -73,6 +77,10 @@ impl AppErrorCode {
                 "Gói plugin có quá nhiều file (tối đa 5 000).",
                 "The plugin package has too many files (5,000 max).",
             ),
+            ZipInvalid => (
+                "File này không phải gói zip, hoặc đã bị hỏng.",
+                "This file is not a zip package, or it is damaged.",
+            ),
             ManifestNotAtRoot => (
                 "Không thấy manifest.json ở gốc file zip.",
                 "manifest.json is not at the root of the zip.",
@@ -96,6 +104,10 @@ impl AppErrorCode {
             PluginIdConflict => (
                 "Đã có plugin cùng id (bản cài hoặc thư mục dev). Hãy gỡ nó trước.",
                 "A plugin with the same id (installed or dev folder) already exists. Remove it first.",
+            ),
+            PluginBuiltin => (
+                "Plugin này đi kèm app nên không gỡ được. Bạn có thể tắt hoặc bỏ nó khỏi cảnh.",
+                "This plugin comes with the app and cannot be removed. You can turn it off or take it out of the scene.",
             ),
             PreviewNotFound => (
                 "Phiên cài đặt đã hết hạn, hãy chọn lại file.",
@@ -196,6 +208,7 @@ impl From<PackageError> for AppError {
             PackageError::UnsafePath(p) => Self::with(AppErrorCode::ZipUnsafePath, p),
             PackageError::TooLarge { .. } => Self::new(AppErrorCode::ZipTooLarge),
             PackageError::TooManyFiles { .. } => Self::new(AppErrorCode::ZipTooManyFiles),
+            PackageError::BadZip(d) => Self::with(AppErrorCode::ZipInvalid, d),
             PackageError::ManifestNotAtRoot => Self::new(AppErrorCode::ManifestNotAtRoot),
             PackageError::Manifest(m) => m.into(),
             PackageError::Io(d) => Self::with(AppErrorCode::Io, d),

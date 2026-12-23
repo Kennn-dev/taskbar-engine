@@ -7,6 +7,7 @@ use crate::application::instance_storage::InstanceStorage;
 use crate::application::interaction_tracker::HitRegionQueue;
 use crate::application::overlay_coordinator::{OverlayCoordinator, RefreshQueue};
 use crate::application::overlay_state::OverlayState;
+use crate::application::plugin_transfer::PluginTransfer;
 use crate::application::ports::FontCatalog;
 use crate::application::scene_resolver::ResolvedScene;
 use crate::application::scene_service::SceneService;
@@ -17,6 +18,8 @@ use crate::infrastructure::plugin_protocol::PluginProtocol;
 pub struct AppState {
     pub catalog: Arc<CatalogService>,
     pub scenes: Arc<SceneService>,
+    /// Import có kèm cấu hình, chia sẻ instance.
+    pub transfer: PluginTransfer,
     /// `decor.storage` của plugin.
     pub storage: Arc<InstanceStorage>,
     /// Cũng được `manage` riêng (`Arc<PluginProtocol>`) cho handler `tdpN`.

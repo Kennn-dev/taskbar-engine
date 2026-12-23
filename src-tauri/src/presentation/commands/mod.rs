@@ -34,6 +34,13 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             catalog::list_system_fonts,
             catalog::image_extensions,
             catalog::list_signal_descriptors,
+            catalog::preview_import,
+            catalog::confirm_import,
+            catalog::cancel_import,
+            catalog::remove_plugin,
+            catalog::count_plugin_instances,
+            catalog::export_plugin,
+            catalog::export_instance,
         ])
         .events(collect_events![])
 }

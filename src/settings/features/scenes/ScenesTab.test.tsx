@@ -64,6 +64,7 @@ function fakeApi(over: Partial<ScenesApi> = {}): ScenesApi {
     setInstanceEnabled: vi.fn(async () => {}),
     updateInstanceValues: vi.fn(async () => {}),
     pickAndSetImage: vi.fn(async () => {}),
+    exportInstance: vi.fn(async () => {}),
     onChanged: () => () => {},
     ...over,
   };
@@ -110,6 +111,19 @@ describe("ScenesTab", () => {
       fireEvent.click(document.querySelector('[data-setting="on"] input')!);
     });
     expect(api.updateInstanceValues).toHaveBeenCalledWith("i0", { on: false });
+  });
+
+  it("share_instance_exports_it", async () => {
+    const api = fakeApi();
+    render(<ScenesTab api={api} />);
+    await waitFor(() => expect(rows().length).toBe(1));
+    await act(async () => {
+      fireEvent.click(inRow("i0", "[data-export]"));
+    });
+    expect(api.exportInstance).toHaveBeenCalledWith(
+      "i0",
+      "dev.debug-0.1.0.zip",
+    );
   });
 
   it("error_code_translated", async () => {

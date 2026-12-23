@@ -1,6 +1,7 @@
 //! `SceneBook` trong `app-data.json`.
 //!
-//! - Ghi nguyên tử: `app-data.json.tmp` rồi đổi tên.
+//! - Ghi nguyên tử: `app-data.json.tmp` rồi đổi tên. Trước đó tự đọc lại: dữ liệu không
+//!   đọc lại được thì báo lỗi và giữ file cũ, thay vì mất mọi cảnh ở lần mở sau.
 //! - File hỏng, không đọc được, hay của bản app mới hơn: đổi thành `.bak` (không ghi
 //!   đè bản cũ hơn đã có), ghi cảnh báo, dùng bản mặc định.
 //! - File bản cũ: nâng qua `migrations`, lưu lại ngay (bản gốc giữ ở `.v<N>.bak`).
@@ -49,11 +50,17 @@ impl JsonSceneRepository {
         }
     }
 
-    fn try_load(&self, bytes: &[u8]) -> Result<SceneBook, String> {
+    /// Đọc và nâng cấp; trả kèm phiên bản gốc của dữ liệu.
+    fn parse(bytes: &[u8]) -> Result<(u64, SceneBook), String> {
         let raw: serde_json::Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
         let from = migrations::version_of(&raw).map_err(|e| e.to_string())?;
         let migrated = migrations::migrate(raw).map_err(|e| e.to_string())?;
-        let book: SceneBook = serde_json::from_value(migrated).map_err(|e| e.to_string())?;
+        let book = serde_json::from_value(migrated).map_err(|e| e.to_string())?;
+        Ok((from, book))
+    }
+
+    fn try_load(&self, bytes: &[u8]) -> Result<SceneBook, String> {
+        let (from, book) = Self::parse(bytes)?;
         if from < u64::from(SCHEMA_VERSION) {
             if let Err(e) = fs::copy(
                 &self.path,
@@ -89,8 +96,15 @@ impl SceneRepository for JsonSceneRepository {
         }
     }
 
+    /// File hỏng vừa được đổi thành `.bak` cũng tính là đã từng có dữ liệu.
+    fn exists(&self) -> bool {
+        self.path.exists() || self.path.with_extension("json.bak").exists()
+    }
+
     fn save(&self, book: &SceneBook) -> Result<(), StorageError> {
         let bytes = serde_json::to_vec_pretty(book).map_err(|e| StorageError(e.to_string()))?;
+        Self::parse(&bytes)
+            .map_err(|e| StorageError(format!("dữ liệu ghi ra không đọc lại được: {e}")))?;
         if let Some(dir) = self.path.parent() {
             fs::create_dir_all(dir).map_err(|e| StorageError(e.to_string()))?;
         }
@@ -114,6 +128,13 @@ mod tests {
         assert_eq!(book.scenes().len(), 1);
         assert_eq!(book.active_scene().name().as_str(), "Mặc định");
         assert!(tree(tmp.path()).is_empty());
+        assert!(!JsonSceneRepository::new(tmp.path()).exists());
+        JsonSceneRepository::new(tmp.path()).save(&book).unwrap();
+        assert!(JsonSceneRepository::new(tmp.path()).exists());
+        fs::write(tmp.path().join("app-data.json"), "{ hỏng").unwrap();
+        let repo = JsonSceneRepository::new(tmp.path());
+        repo.load();
+        assert!(repo.exists(), "dữ liệu hỏng không phải lần mở đầu");
     }
 
     #[test]
@@ -182,5 +203,28 @@ mod tests {
             future
         );
         assert_eq!(tree(tmp.path()), vec!["app-data.json", "app-data.json.bak"]);
+    }
+
+    #[test]
+    fn save_refuses_what_it_cannot_read_back() {
+        let tmp = TempDir::new("scene-unreadable");
+        fs::write(tmp.path().join(FILE_NAME), V0).unwrap();
+        let repo = JsonSceneRepository::new(tmp.path());
+        let good = repo.load();
+        let text = fs::read_to_string(tmp.path().join(FILE_NAME)).unwrap();
+        // Lúc này khóa đặc biệt không đứng đầu nên đọc được; ghi ra thì nó lên đầu.
+        let bad = text.replacen(
+            "\"values\": {",
+            r#""values": { "zz": { "a": 1, "$serde_json::private::RawValue": "xin chao" },"#,
+            1,
+        );
+        assert_ne!(bad, text);
+        let bad: SceneBook = serde_json::from_str(&bad).unwrap();
+        assert!(repo.save(&bad).is_err());
+        assert_eq!(repo.load(), good);
+        assert_eq!(
+            tree(tmp.path()),
+            vec!["app-data.json", "app-data.json.v0.bak"]
+        );
     }
 }

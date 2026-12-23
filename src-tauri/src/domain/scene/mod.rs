@@ -4,6 +4,7 @@ pub mod asset_ref;
 pub mod global_settings;
 pub mod instance;
 pub mod layout;
+pub mod preset;
 // Tên file theo plan (`domain/scene/scene.rs`).
 #[allow(clippy::module_inception)]
 pub mod scene;

@@ -66,6 +66,19 @@ export function ScenesTab({ api }: { api: ScenesApi }) {
                   {t("scenes.edit", lang)}
                 </button>
               )}
+              {p && (
+                <button
+                  type="button"
+                  data-export
+                  onClick={() =>
+                    void s.run(() =>
+                      api.exportInstance(inst.id, `${p.id}-${p.version}.zip`),
+                    )
+                  }
+                >
+                  {t("scenes.export", lang)}
+                </button>
+              )}
               <button
                 type="button"
                 data-remove

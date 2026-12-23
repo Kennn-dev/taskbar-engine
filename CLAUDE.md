@@ -10,6 +10,7 @@ App Windows chạy plugin web (HTML/JS trong iframe sandbox) trên một overlay
 | Lấy task | `docs/superpowers/plans/2026-12-18-taskbar-decor-host.md` (đúng task đó) |
 | Viết hay di chuyển code | skill `architecture-guard`; chi tiết ở `docs/architecture.md` |
 | Đụng tới plugin, giao thức, CSP, sandbox | skill `plugin-contract`; `docs/superpowers/specs/2026-12-18-plugin-api-spec.md` |
+| Sửa hay thêm plugin có sẵn | `plugins/README.md` |
 | Định đổi một quyết định cũ | `docs/decisions/` (ADR) |
 
 Đừng đọc cả docs/ "cho chắc". Chỉ đọc phần task đang cần.
@@ -33,6 +34,9 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 5. **Khóa**: khóa → sửa → lưu → **nhả khóa** → publish event. Không giữ khóa khi gọi Win32, IO chậm hay emit.
 6. **Lỗi lên UI** là `AppError { code, detail }`. UI dịch theo `code`.
 7. **TDD**: viết test trước, thấy test đỏ, rồi mới implement. Task chỉ "xong" khi `cargo test`, `vitest`, `clippy` và `check-architecture` đều xanh.
+8. **Plugin tách khỏi engine** (ADR 0009): plugin có sẵn đi kèm app nhưng code chỉ nằm trong `plugins/`. Sửa, cập nhật plugin thì chỉ đụng `plugins/`, không sửa `src/` hay `src-tauri/`. Engine không nhắc tên plugin nào, plugin không import code engine. Plugin cần thứ engine chưa có thì thêm khả năng chung qua `/spec-change`, không viết riêng cho một plugin.
+
+**Hướng open source** (ADR 0008, chưa có máy kiểm): thư viện mới phải có giấy phép mở dễ dùng (MIT, Apache-2.0, BSD, MPL-2.0…), tránh GPL khi app chưa chốt giấy phép; build được từ bản clone sạch, không cần khóa hay máy chủ riêng; không đưa khóa, email hay đường dẫn cá nhân vào repo; tài nguyên phải ghi nguồn và giấy phép.
 
 ## Quy trình
 

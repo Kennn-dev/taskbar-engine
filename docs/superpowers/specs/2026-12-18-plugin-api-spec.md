@@ -27,6 +27,9 @@ Mỗi lần plugin được thêm vào một cảnh thì tạo ra một **instan
 - Chia sẻ dưới dạng **file zip**, trong đó `manifest.json` nằm ở gốc zip.
 - **Mọi thư viện phải đóng gói sẵn trong plugin.** Không được tải từ CDN, vì mạng bị chặn mặc định (mục 7).
 - Kích thước gói tối đa 50 MB.
+- **Tên dành riêng ở gốc gói:** `instance.json` và thư mục `instance-files/`. Host dùng hai tên này khi người dùng "Chia sẻ…" một instance (gửi kèm cấu hình và ảnh của họ). Plugin không được tự đặt file hay thư mục trùng hai tên này (không phân biệt hoa thường): khi xuất gói, host bỏ chúng đi và thay bằng cấu hình chia sẻ (nếu có).
+- **File bị bỏ khi xuất gói:** file hay thư mục ẩn (tên bắt đầu bằng `.`, ví dụ `.env`, `.git`), thư mục `node_modules`, và mọi file `.zip`. Plugin cần thư viện thì đóng gói sẵn thành file thường (ví dụ `lib/three.min.js`).
+- **Giới hạn khác:** `manifest.json` tối đa 1 MB; `instance.json` tối đa 1 MB; mọi giá trị chuỗi của tùy chỉnh tối đa 32 000 ký tự (kể cả khi không khai `maxLength`); `default` của loại tùy chỉnh host chưa hỗ trợ lồng tối đa 32 tầng.
 
 ## 3. manifest.json
 
@@ -108,8 +111,15 @@ Plugin chỉ nhận những tín hiệu đã khai báo trong `signals` hoặc `o
 | `audio` | `{ level, bands }` (`level` 0–1; `bands`: mảng 32 số 0–1, từ trầm đến cao) | ~30–60 Hz khi có âm thanh; một gói toàn 0 khi im lặng |
 | `brightness` | `{ supported, value }` (`value` 0–100 hoặc `null`) | Khi bắt đầu và mỗi khi thay đổi |
 | `system` | `{ theme: "light"\|"dark", accent: "#rrggbb", onBattery }` | Khi bắt đầu và mỗi khi thay đổi |
+| `mic` | `{ supported, active, level }` (`active`: có app nào đang thu micro không; `level` 0–1: độ to, luôn 0 khi `active` là `false`) | Khi bắt đầu và mỗi khi thay đổi, tối đa ~25 Hz khi có người dùng micro |
 
 Lưu ý cho người viết plugin: `brightness.supported` thường là `false` với màn hình rời. Plugin phải có cách xử lý khi đó, ví dụ ẩn đi hoặc dùng giá trị mặc định.
+
+Lưu ý về `mic` (thêm 2026-12-23):
+- Host **không mở micro và không thu âm**. Plugin chỉ biết có người đang dùng micro và độ to, không bao giờ nhận được âm thanh hay nội dung.
+- `supported` là `false` khi máy không có micro hoặc host không đọc được; khi đó `active` là `false`, `level` là 0. Giá trị này đổi được lúc đang chạy (cắm, rút micro).
+- `level` theo thang dB như `audio.level` (0 là −70 dB trở xuống, 1 là mức tối đa) và gồm cả tiếng ồn nền. Muốn bắt tiếng nói thì so với mức nền, đừng so với 0. Một số app giữ micro mở cả khi không ai nói, nên `active` không có nghĩa là đang có người nói.
+- Bản app cũ chưa có tín hiệu này: khai báo trong `optionalSignals` nếu plugin vẫn chạy được khi thiếu nó.
 
 ### 5.1 Quy tắc mở rộng tín hiệu
 
@@ -174,7 +184,7 @@ decor.on("resize", ({ geometry }) => {});
 decor.on("pause", () => {});
 decor.on("resume", () => {});
 decor.on("destroy", () => {});
-decor.on("cursor" | "time" | "audio" | "brightness" | "system", (data) => {});
+decor.on("cursor" | "time" | "audio" | "brightness" | "system" | "mic", (data) => {});
 
 await decor.storage.get(key);          // → giá trị JSON hoặc undefined
 await decor.storage.set(key, value);   // giá trị JSON, tổng tối đa 1 MB mỗi instance
@@ -214,9 +224,11 @@ Là một trang web dùng để phát triển và kiểm thử plugin khi chưa 
 
 **Định nghĩa "xong" cho một plugin**: chạy đúng trên host giả; manifest hợp lệ; dừng vẽ khi `pause`; áp dụng cài đặt mà không tải lại trang; không gọi mạng ngoài những domain đã khai báo.
 
-## 11. Plugin có sẵn (viết ở session plugin) _(Nhat quyết định: chỉ tuyết và mưa)_
+## 11. Plugin có sẵn
 
-Chỉ có **một** plugin: **Tuyết / mưa** (`id`: `builtin.weather-fall`) _(gộp thành một plugin là lựa chọn của Claude)_.
+_(Bổ sung 2026-12-23, Nhat quyết định)_ App có thêm một plugin có sẵn: **Mèo trắng** (`id`: `builtin.white-cat`), viết trong repo app ở `plugins/builtin/white-cat/`. Plugin có sẵn theo đúng đặc tả này, không có đặc quyền. Tiền tố id `builtin.` dành cho plugin đi kèm app; plugin khác không nên dùng.
+
+Plugin có sẵn viết ở session plugin: **Tuyết / mưa** (`id`: `builtin.weather-fall`) _(gộp thành một plugin là lựa chọn của Claude)_.
 
 | Tùy chỉnh | Loại | Mặc định |
 |---|---|---|
@@ -242,3 +254,6 @@ Nếu viết plugin mà thấy bộ khung thiếu, thì **ghi lại và đề xu
 |---|---|---|
 | 2026-12-18 | Bản đầu tiên của API v1: tín hiệu mở rộng được, `optionalSignals`, `interactive` + hit regions, một plugin có sẵn (Tuyết / mưa) | — |
 | 2026-12-20 | Plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng của plugin) | thêm |
+| 2026-12-23 | Ghi rõ tên dành riêng `instance.json`, `instance-files/`; file bị bỏ khi xuất (file ẩn, `node_modules`, `.zip`); giới hạn manifest / `instance.json` 1 MB, chuỗi 32 000 ký tự, `default` 32 tầng. Plugin có sẵn (Tuyết / mưa, debug) không bị ảnh hưởng | làm rõ (siết, không lên `apiVersion` vì v1 chưa phát hành) |
+| 2026-12-23 | Tín hiệu mới `mic` `{ supported, active, level }`: có app nào đang thu micro không và độ to, không có âm thanh. Plugin có sẵn (Tuyết / mưa) không bị ảnh hưởng; host giả nên thêm công tắc `supported`/`active` và thanh trượt `level` | thêm |
+| 2026-12-23 | Mục 11: thêm plugin có sẵn Mèo trắng (`builtin.white-cat`); tiền tố id `builtin.` dành cho plugin đi kèm app | làm rõ |

@@ -6,6 +6,9 @@
 //! <root>/installed/.trash-*        thư mục chờ xóa (xóa ngoài khóa, qua `purge_trash`)
 //! <root>/dev-folders.json          { "schema_version": 1, "folders": { "<id>": "<thư mục>" } }
 //! ```
+//! Ngoài `<root>` còn thư mục plugin có sẵn của app (`with_builtin`): chỉ đọc, mỗi thư mục
+//! con một plugin, kèm `builtin.json` `{ "firstRun": ["<id>"] }`.
+//!
 //! Dưới khóa của service chỉ **đổi tên** thư mục (nhanh). Xóa đệ quy làm sau, trong
 //! `purge_trash`, khi service đã nhả khóa.
 //!
@@ -31,6 +34,7 @@ use crate::domain::shared::ids::{AssetPath, PluginId};
 use crate::infrastructure::zip_package_reader::{walk_files, MAX_PACKAGE_FILES};
 
 const DEV_FOLDERS: &str = "dev-folders.json";
+const BUILTIN_INDEX: &str = "builtin.json";
 const DEV_SCHEMA_VERSION: u32 = 1;
 const TRASH_PREFIX: &str = ".trash-";
 
@@ -40,8 +44,16 @@ struct DevFolders {
     folders: BTreeMap<String, PathBuf>,
 }
 
+/// `builtin.json`: plugin nào được thêm vào cảnh ở lần mở đầu.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct BuiltinIndex {
+    first_run: Vec<String>,
+}
+
 pub struct FsPluginRepository {
     installed: PathBuf,
+    builtin: Option<PathBuf>,
     dev_file: PathBuf,
     /// Chỉ để tuần tự hóa việc ghi `dev-folders.json`.
     dev_lock: Mutex<()>,
@@ -56,11 +68,57 @@ impl FsPluginRepository {
         recover_interrupted_installs(&installed);
         let repo = Self {
             installed,
+            builtin: None,
             dev_file: root.join(DEV_FOLDERS),
             dev_lock: Mutex::new(()),
         };
         repo.purge_trash();
         Ok(repo)
+    }
+
+    /// Thư mục plugin đi kèm app. Không có hay đọc không được thì app chạy như không có
+    /// plugin nào có sẵn.
+    pub fn with_builtin(mut self, dir: PathBuf) -> Self {
+        self.builtin = Some(dir);
+        self
+    }
+
+    /// Plugin có sẵn cần có mặt trên cảnh ở lần mở đầu, theo thứ tự trong `builtin.json`.
+    pub fn first_run_plugins(&self) -> Vec<PluginId> {
+        let Some(path) = self.builtin.as_ref().map(|d| d.join(BUILTIN_INDEX)) else {
+            return Vec::new();
+        };
+        let index = fs::read(&path)
+            .map_err(|e| e.to_string())
+            .and_then(|b| serde_json::from_slice(&b).map_err(|e| e.to_string()))
+            .unwrap_or_else(|e| {
+                tracing::warn!(file = %path.display(), error = %e, "không đọc được danh sách plugin có sẵn");
+                BuiltinIndex::default()
+            });
+        index
+            .first_run
+            .iter()
+            .filter_map(|s| PluginId::parse(s).ok())
+            .collect()
+    }
+
+    fn scan_builtin(&self) -> Vec<StoredPackage> {
+        let Some(rd) = self.builtin.as_ref().and_then(|d| fs::read_dir(d).ok()) else {
+            return Vec::new();
+        };
+        let mut dirs: Vec<PathBuf> = rd
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_dir())
+            .collect();
+        dirs.sort();
+        dirs.iter()
+            .filter_map(|dir| {
+                read_package(dir, PluginSource::Builtin)
+                    .map_err(|e| tracing::warn!(dir = %dir.display(), error = %e, "bỏ qua plugin có sẵn bị hỏng"))
+                    .ok()
+            })
+            .collect()
     }
 
     /// Đọc `dev-folders.json`. File hỏng hoặc thuộc schema lạ thì đổi thành `.bak`,
@@ -163,6 +221,7 @@ impl PluginRepository for FsPluginRepository {
                 ),
             }
         }
+        out.extend(self.scan_builtin());
         out
     }
 
@@ -208,6 +267,7 @@ impl PluginRepository for FsPluginRepository {
 
     fn remove(&self, id: &PluginId, source: PluginSource) -> Result<(), StorageError> {
         match source {
+            PluginSource::Builtin => Err(StorageError("plugin có sẵn chỉ đọc".into())),
             PluginSource::Installed => {
                 let target = self.installed.join(id.as_str());
                 match fs::rename(&target, self.trash_path(id)) {

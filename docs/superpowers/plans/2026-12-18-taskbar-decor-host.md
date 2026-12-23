@@ -673,14 +673,24 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `ImportDialog`: hiện tên, tác giả, phiên bản (kèm "cập nhật từ x.y.z" nếu là cập nhật), và danh sách quyền. Nhãn của tín hiệu lấy từ `list_signal_descriptors`; `network` hiện là "Kết nối tới: …"; `interactive` hiện là "Nhận click và kéo chuột". Hỗ trợ kéo thả file zip vào cửa sổ.
   - Xác nhận gỡ plugin báo số instance sẽ chuyển sang `missing`.
 
-- [ ] **Step 1:** Viết các test sau:
+- [x] **Step 1:** Viết các test sau:
   - `permission_labels_from_descriptors`
   - `update_shows_version_change`
   - `error_code_message_shown`
   - `remove_confirm_shows_affected_count`
   - Rust: `export_instance_roundtrip_recreates_instance_with_values`
-- [ ] **Step 2:** Run test → FAIL. Implement. Run lại → PASS.
-- [ ] **Step 3:** Commit `feat(settings): plugins tab`.
+- [x] **Step 2:** Run test → FAIL. Implement. Run lại → PASS.
+- [x] **Step 3:** Commit `feat(settings): plugins tab`.
+
+**Code thật (2026-12-22), khác bản đầu:**
+- `application/plugin_transfer.rs` (`PluginTransfer::{confirm_import, export_instance}`) nối `CatalogService` với `SceneService`, không giữ hai khóa cùng lúc. `SceneService` thêm `add_instance_from_preset(plugin_id, preset, plugin_dir)`, `export_instance(id) -> InstanceExport`, `count_instances_of(plugin)`.
+- `domain/scene/preset.rs` (`InstancePresetData`): `instance.json` = `{ schemaVersion: 1, layout, opacity, values }`; có thêm `opacity`. Ảnh người dùng nằm ở `instance-files/` trong gói. Đọc dễ dãi: phần sai thì dùng mặc định, vì gói đến từ người lạ.
+- `PackageWriter::write(dir, &[ExtraFile], dest) -> Result<(), PackageError>`: bỏ qua cấu hình và ảnh của người chia sẻ trước còn nằm trong thư mục plugin; vượt 50 MB hay 5 000 file thì báo lỗi. `CatalogService::export` chỉ ghi file `.zip`. `AssetStore::path_of`.
+- `entryUrl` kèm `?v=<version>`: trước đó cập nhật plugin không đổi URL nên overlay vẫn chạy bản cũ tới khi mở lại app.
+- Lệnh thêm: `cancel_import`, `count_plugin_instances`. Mã lỗi mới `ZipInvalid` (mục backlog của Task 3). Quyền mới `dialog:allow-save` cho cửa sổ settings.
+- `ImportDone.preset_failed`: plugin đã cài nhưng không thêm được cấu hình; không trả lỗi, UI báo riêng.
+- Trần cho dữ liệu từ gói (sau review): giá trị chuỗi 32 000 ký tự kể cả khi không khai `maxLength`, `default` loại chưa hỗ trợ tối đa 32 tầng, manifest và `instance.json` tối đa 1 MB. Khi xuất thì bỏ file ẩn, `node_modules` và mọi `*.zip`. `JsonSceneRepository::save` tự đọc lại dữ liệu trước khi thay file cũ.
+- Nút "Chia sẻ…" (export instance) nằm ở từng dòng của tab Cảnh. `App.tsx` có thanh tab; hai tab luôn được dựng để kéo thả chạy ở mọi tab.
 
 ### Task 18: Tab Cảnh đầy đủ và tab Cài đặt chung
 
@@ -748,3 +758,31 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 
   Ghi kết quả vào `docs/perf-check.md`. Nếu vượt mục tiêu thì chỉ ghi lại nguyên nhân, không tự tối ưu ngoài phạm vi plan.
 - [ ] **Step 4:** Commit `chore: packaging and perf check`. **Dừng ở đây để Nhat QA M3**: import Tuyết / mưa từ session plugin, và chạy plugin debug trên host giả.
+
+## Ngoài plan gốc
+
+### Task 21: Plugin mèo trắng và tín hiệu `mic` (Nhat yêu cầu 2026-12-23, làm song song M3)
+
+Nhat chọn "nhân vật biết phản ứng" làm hướng đầu tiên cho bản dùng cá nhân, và yêu cầu làm luôn mà không chờ hết M3. Rủi ro **cao** (đổi hợp đồng plugin, thêm Win32).
+
+**Files:**
+- Create: `plugins/builtin/white-cat/{manifest.json, index.html, sprites.js, brain.js, main.js, icon.png}`, `plugins/tests/white-cat.test.js`, `infrastructure/signals/mic.rs`, `infrastructure/win32/mic.rs`
+- Modify: `signals/mod.rs`, `win32/mod.rs`, `Cargo.toml` (thêm feature `Win32_Media_Audio`, `Win32_Media_Audio_Endpoints`, `Win32_System_Com` cho crate `windows` có sẵn), spec mục 5 và 8, `plugins-dev/debug/manifest.json`, `vitest.config.ts`
+
+**Interfaces:**
+- `mic::{MicPayload { supported, active, level }, MicSource, MicPoller, MicProvider}`; `win32::mic::CaptureMeters::{refresh_devices, refresh_sessions, peak}`. `audio::to_unit` thành `pub(super)` để dùng chung thang dB.
+- Mèo: `brain.js` (logic, không đụng DOM, có test), `sprites.js` (hình, vẽ bằng code), `main.js` (nói chuyện với host, vẽ canvas). Script thường gắn vào `globalThis.MeoBrain` / `MeoSprites`, không cần bước build.
+
+- [x] **Step 1:** Plugin mèo: trạng thái, click, tùy chỉnh, test.
+- [x] **Step 2:** Tín hiệu `mic`, spec, plugin debug, test.
+- [ ] **Step 3:** Chạy thật trên Windows theo `docs/qa/white-cat.md`.
+
+### Task 22: Plugin có sẵn đi kèm app (Nhat yêu cầu 2026-12-23, ADR 0009)
+
+**Files:** chuyển mèo sang `plugins/builtin/white-cat/` (id `builtin.white-cat`), test sang `plugins/tests/`; `plugins/builtin/builtin.json`, `plugins/README.md`; `domain/catalog/plugin.rs`, `application/{catalog_service, scene_service, ports, errors, settings_dto}.rs`, `infrastructure/{fs_plugin_repository, json_scene_repository}.rs`, `composition.rs`, `lib.rs`, `tauri.conf.json` (`bundle.resources`), tab Plugin, `check-architecture.mjs`.
+
+**Interfaces:**
+- `PluginSource::Builtin`, `Plugin::overrides_builtin(&builtin)`; `FsPluginRepository::{with_builtin(dir), first_run_plugins()}`; `SceneRepository::exists()`; `SceneService::seed_first_run(&[PluginId])`; `composition::builtin_plugins_dir(resources)`; `Adapters::on_disk` thêm tham số `builtin`. Mã lỗi `PluginBuiltin`. `PluginDto.source` có thêm `"builtin"`.
+
+- [x] **Step 1:** Nạp, ưu tiên phiên bản, không cho gỡ, lần mở đầu; test.
+- [ ] **Step 2:** Chạy thật trên Windows (QA 22.1–22.4). Task 20 kiểm lại trên bản cài đặt.

@@ -1,6 +1,6 @@
 ---
 name: architecture-guard
-description: Use when creating, moving, or editing any file under src-tauri/src or src/, when unsure which layer or folder new code belongs in, when adding an import between modules, or when the architecture check / PostToolUse hook reports a violation (domain-pure, application-no-infra, presentation-thin, overlay-domain-pure, settings-via-client, sandbox-invariant).
+description: Use when creating, moving, or editing any file under src-tauri/src, src/ or plugins/, when unsure which layer or folder new code belongs in, when adding an import between modules, or when the architecture check / PostToolUse hook reports a violation (domain-pure, application-no-infra, presentation-thin, overlay-domain-pure, settings-via-client, sandbox-invariant, engine-knows-no-plugin, plugin-standalone).
 ---
 
 # Architecture guard
@@ -27,6 +27,7 @@ Phía TS:
 | Vòng đời iframe, giao thức, watchdog, hit regions (logic) | `src/overlay/domain/` (class, không import Tauri) |
 | Gọi `invoke`, `listen`, hay `postMessage` thật | `src/overlay/adapters/` |
 | Màn hình cài đặt | `src/settings/features/<feature>/`, gọi Rust qua `src/settings/api/client.ts` |
+| Hình, hành vi, tùy chỉnh của một plugin có sẵn | `plugins/builtin/<tên>/` (ADR 0009). Engine không nhắc tên plugin, plugin không import code engine |
 | Kiểu dữ liệu dùng chung | Sinh ra trong `src/shared/bindings.ts`. Không viết tay |
 
 ## Dấu hiệu đặt sai chỗ
@@ -61,3 +62,5 @@ Script này cũng chạy trong pre-commit và CI.
 | Trait port khai báo ngoài `application/ports.rs` (review Task 10: `GlobalSettingsSource` trong `overlay_coordinator.rs`) | Mọi `pub trait` của `application/` nằm trong `ports.rs`; script kiểm bằng luật `ports-in-ports-rs` |
 | `lock().expect(...)`/`lock().unwrap()` trong code chạy thật: một panic làm poison mutex, sau đó mọi lời gọi đều panic (review Task 3 và Task 4, 2026-12-20/21) | Dùng `lock().unwrap_or_else(PoisonError::into_inner)` khi dữ liệu sau khóa không thể ở trạng thái dở dang. `expect` chỉ dùng trong test |
 | Trạng thái do overlay báo lên (đăng ký tín hiệu, vùng nhận click) còn nguyên ở host sau khi trang overlay nạp lại (review Task 14 và review M2, 2026-12-22) | Mỗi trạng thái như vậy phải được xóa trong `AppState::overlay_page_started()` (gọi ở `PageLoadEvent::Started`), kèm test. Renderer chết thì không có event này: xem backlog |
+| Luật regex mới vừa lách được vừa báo nhầm (review Task 22) | Luật mới phải có test với ca bắt được, ca lách và ca hợp lệ (mẫu: `plugins/tests/boundary.test.js`) |
+| Cửa sổ trong `tauri.conf.json` được Tauri tạo trước `setup`, trang gọi lệnh khi chưa có state (máy Nhat, 2026-12-23: overlay trống 6/10 lần mở) | Cửa sổ nào cũng `create: false`; `create_windows` chạy sau mọi `app.manage` |

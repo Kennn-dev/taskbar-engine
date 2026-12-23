@@ -18,6 +18,10 @@ const errors: Record<AppErrorCode | "Unknown", [string, string]> = {
     "Gói plugin có quá nhiều file (tối đa 5 000).",
     "The plugin package has too many files (5,000 max).",
   ],
+  ZipInvalid: [
+    "File này không phải gói zip, hoặc đã bị hỏng.",
+    "This file is not a zip package, or it is damaged.",
+  ],
   ManifestNotAtRoot: [
     "Không thấy manifest.json ở gốc file zip.",
     "manifest.json is not at the root of the zip.",
@@ -32,6 +36,10 @@ const errors: Record<AppErrorCode | "Unknown", [string, string]> = {
     "This version is not newer than the installed one.",
   ],
   PluginNotFound: ["Không tìm thấy plugin.", "Plugin not found."],
+  PluginBuiltin: [
+    "Plugin này đi kèm app nên không gỡ được. Bạn có thể tắt hoặc bỏ nó khỏi cảnh.",
+    "This plugin comes with the app and cannot be removed. You can turn it off or take it out of the scene.",
+  ],
   PluginIdConflict: [
     "Đã có plugin cùng id (bản cài hoặc thư mục dev). Hãy gỡ nó trước.",
     "A plugin with the same id (installed or dev folder) already exists. Remove it first.",
@@ -79,6 +87,7 @@ const ui: Record<Lang, Dict> = {
     "scenes.enabled": "Bật",
     "scenes.edit": "Tùy chỉnh",
     "scenes.remove": "Gỡ",
+    "scenes.export": "Chia sẻ…",
     "scenes.missing": "Plugin không còn được cài",
     "scenes.failed": "Plugin bị lỗi",
     "form.unsupported":
@@ -86,6 +95,35 @@ const ui: Record<Lang, Dict> = {
     "form.pickImage": "Chọn ảnh…",
     "form.noImage": "(chưa có ảnh)",
     "form.close": "Đóng",
+    "tab.scenes": "Cảnh",
+    "tab.plugins": "Plugin",
+    "plugins.title": "Plugin đã cài",
+    "plugins.import": "Cài từ file zip…",
+    "plugins.dropHint": "Hoặc kéo file zip thả vào cửa sổ này.",
+    "plugins.dropZip": "Hãy thả một file .zip của plugin.",
+    "plugins.busy": "Đang bận, hãy thả lại file sau khi việc này xong.",
+    "plugins.presetFailed":
+      "Đã cài plugin, nhưng không thêm được cấu hình kèm gói vào cảnh. Bạn có thể tự thêm plugin ở tab Cảnh.",
+    "plugins.empty": "Chưa cài plugin nào.",
+    "plugins.dev": "(thư mục dev)",
+    "plugins.builtin": "(có sẵn)",
+    "plugins.export": "Xuất zip…",
+    "plugins.remove": "Gỡ",
+    "plugins.removeAsk": "Gỡ plugin {name}?",
+    "plugins.removeAffects":
+      "{count} chỗ đang dùng plugin này trên các cảnh sẽ ngừng hiện. Cài lại plugin thì chúng hiện lại.",
+    "plugins.version": "Phiên bản {version}",
+    "plugins.updateFrom": "cập nhật từ {version}",
+    "plugins.author": "Tác giả: {author}",
+    "plugins.permissions": "Plugin này có thể:",
+    "plugins.noPermissions": "Không cần quyền nào.",
+    "plugins.network": "Kết nối tới: {host}",
+    "plugins.interactive": "Nhận click và kéo chuột",
+    "plugins.hasPreset":
+      "Gói có kèm cấu hình. Cài xong, plugin được thêm vào cảnh đang chạy.",
+    "plugins.install": "Cài đặt",
+    "plugins.update": "Cập nhật",
+    cancel: "Hủy",
     loading: "Đang tải…",
   },
   en: {
@@ -96,6 +134,7 @@ const ui: Record<Lang, Dict> = {
     "scenes.enabled": "On",
     "scenes.edit": "Customize",
     "scenes.remove": "Remove",
+    "scenes.export": "Share…",
     "scenes.missing": "Plugin is no longer installed",
     "scenes.failed": "Plugin failed",
     "form.unsupported":
@@ -103,14 +142,53 @@ const ui: Record<Lang, Dict> = {
     "form.pickImage": "Pick image…",
     "form.noImage": "(no image)",
     "form.close": "Close",
+    "tab.scenes": "Scene",
+    "tab.plugins": "Plugins",
+    "plugins.title": "Installed plugins",
+    "plugins.import": "Install from zip…",
+    "plugins.dropHint": "Or drop a zip file onto this window.",
+    "plugins.dropZip": "Drop a plugin .zip file.",
+    "plugins.busy": "Busy. Drop the file again when this finishes.",
+    "plugins.presetFailed":
+      "The plugin is installed, but its bundled setup could not be added to the scene. You can add the plugin yourself in the Scene tab.",
+    "plugins.empty": "No plugins installed yet.",
+    "plugins.dev": "(dev folder)",
+    "plugins.builtin": "(built-in)",
+    "plugins.export": "Export zip…",
+    "plugins.remove": "Remove",
+    "plugins.removeAsk": "Remove plugin {name}?",
+    "plugins.removeAffects":
+      "{count} use(s) of this plugin across your scenes will stop showing. They come back if you reinstall it.",
+    "plugins.version": "Version {version}",
+    "plugins.updateFrom": "update from {version}",
+    "plugins.author": "Author: {author}",
+    "plugins.permissions": "This plugin can:",
+    "plugins.noPermissions": "No permissions needed.",
+    "plugins.network": "Connect to: {host}",
+    "plugins.interactive": "Receive clicks and drags",
+    "plugins.hasPreset":
+      "The package carries a setup. After installing, the plugin is added to the active scene.",
+    "plugins.install": "Install",
+    "plugins.update": "Update",
+    cancel: "Cancel",
     loading: "Loading…",
   },
 };
 
 let current: Lang = "vi";
 
+const listeners = new Set<() => void>();
+
 export function setLang(l: Lang): void {
+  if (l === current) return;
   current = l;
+  for (const cb of [...listeners]) cb();
+}
+
+/** Gọi `cb` khi ngôn ngữ đổi. Trả hàm hủy. */
+export function onLangChange(cb: () => void): () => void {
+  listeners.add(cb);
+  return () => void listeners.delete(cb);
 }
 
 export function getLang(): Lang {

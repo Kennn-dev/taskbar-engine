@@ -41,6 +41,9 @@ pub struct RawManifest {
     pub(super) fields: Map<String, Value>,
 }
 
+/// Manifest lớn hơn mức này bị từ chối: giá trị mặc định trong đó đi vào `app-data.json`.
+const MAX_MANIFEST_BYTES: usize = 1024 * 1024;
+
 const REQUIRED: [&str; 6] = ["id", "name", "version", "apiVersion", "entry", "layout"];
 
 impl RawManifest {
@@ -55,6 +58,9 @@ impl RawManifest {
     }
 
     pub fn from_json(bytes: &[u8]) -> Result<Self, ManifestError> {
+        if bytes.len() > MAX_MANIFEST_BYTES {
+            return Err(ManifestError::field("manifest"));
+        }
         let v: Value =
             serde_json::from_slice(bytes).map_err(|_| ManifestError::field("manifest"))?;
         Self::from_value(v)

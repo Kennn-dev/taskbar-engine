@@ -16,6 +16,7 @@ description: Use when touching anything plugins can observe — src/shared/proto
 3. **Bất biến bảo mật**, không có ngoại lệ:
    - iframe chỉ có `sandbox="allow-scripts"`;
    - CSP `connect-src` chỉ có origin riêng của plugin (đọc file trong gói, spec mục 7, đổi 2026-12-20) và domain khai báo trong `permissions.network`; không bao giờ có origin plugin khác hay `*`;
+   - trang overlay có `frame-src` đúng 32 origin plugin, và mọi file trong gói trả về kèm `Connection-Allowlist` không mở `webrtc` (ADR 0010); CSP của plugin không chặn được tự chuyển trang và WebRTC;
    - không có script từ nguồn ngoài;
    - `MessageRouter` chỉ nhận tin từ đúng `contentWindow` và đúng định dạng `{ td: 1, kind }`;
    - plugin không nhận phím, không có Tauri IPC, không đọc ổ đĩa;
@@ -42,5 +43,9 @@ description: Use when touching anything plugins can observe — src/shared/proto
 | Đổi `init.instanceId` thành `init.id` | Giữ nguyên; spec là hợp đồng |
 | Mở `connect-src *` cho tiện debug | Khai báo domain trong manifest của plugin debug |
 | Sửa spec trực tiếp | Hook chặn → dùng `/spec-change` |
+| Lưu JSON từ plugin hay gói mà không giới hạn độ sâu và kích thước: `serde_json` ghi được nhưng chỉ đọc lại 128 tầng, cả file bị coi là hỏng; khóa `$serde_json::private::RawValue` cũng vậy (review M2 storage, review Task 17 hai vòng) | Adapter lưu JSON phải tự đọc lại bytes trước khi thay file cũ; thêm trần độ sâu và kích thước ở chỗ nhận, kèm test ghi rồi mở lại từ đầu |
 | Gửi `destroy` rồi gỡ iframe ngay cùng tick; plugin không kịp nhận (review Task 7) | Gửi `destroy`, ẩn và cắt kênh, gỡ iframe sau một khoảng ân hạn |
 | Bỏ qua `load` lần hai của iframe (plugin tự điều hướng), vẫn coi `contentWindow` là của instance (review Task 4 và Task 7) | `load` lần hai → `fail("navigated")` |
+| Plugin mẫu chỉ test phần logic, không test file nói chuyện với host (review Task 21; cùng loại với "chỗ nối dây" ở M2) | Test nạp file đó với jsdom và đồng hồ giả: `pause` còn 0 timer, `ping`, vùng click, `resize`, `settingsChanged` (mẫu: `plugins/tests/white-cat-host.test.js`) |
+| Gán `canvas.width` khi `resize` rồi chờ nhịp sau mới vẽ: hình nháy (review Task 21) | Chỉ gán khi kích thước đổi, và vẽ lại ngay trong cùng handler |
+| Test cách ưu tiên plugin theo từng cặp nguồn, bỏ sót ca đủ ba nguồn và ca mở lại app (review Task 22) | Đổi nguồn hay cách ưu tiên thì test đủ builtin + zip + thư mục dev cùng id, kèm dựng lại service từ đĩa |

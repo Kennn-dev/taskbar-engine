@@ -10,6 +10,7 @@ use crate::application::errors::AppError;
 use crate::application::instance_storage::InstanceStorage;
 use crate::application::interaction_tracker::InteractionTracker;
 use crate::application::overlay_coordinator::{OverlayCoordinator, RefreshQueue};
+use crate::application::plugin_transfer::PluginTransfer;
 use crate::application::ports::{
     Clock, EventPublisher, FontCatalog, OverlaySurface, PluginProcessControl, PointerProbe,
     SystemProbe,
@@ -54,9 +55,11 @@ pub struct Adapters {
 
 impl Adapters {
     /// Adapter file trong thư mục dữ liệu của app:
-    /// `plugins/`, `staging/`, `instances/<id>/{files,storage}`, `scenes.json` ở gốc.
+    /// `plugins/`, `staging/`, `instances/<id>/{files,storage}`, `app-data.json` ở gốc.
+    /// `builtin`: thư mục plugin đi kèm app (ngoài thư mục dữ liệu, chỉ đọc).
     pub fn on_disk(
         data: &Path,
+        builtin: Option<PathBuf>,
         sink: Arc<dyn EventSink>,
         clock: Arc<dyn Clock>,
         platform: Platform,
@@ -66,8 +69,13 @@ impl Adapters {
             ZipPackageReader::new(data.join("staging"), MAX_PACKAGE_BYTES, MAX_PACKAGE_FILES);
         // Gói tạm của lần chạy trước (app tắt giữa lúc xem trước) không còn ai dùng.
         reader.clean_staging();
+        let mut plugins = FsPluginRepository::new(data.join("plugins"))?;
+        match builtin {
+            Some(dir) => plugins = plugins.with_builtin(dir),
+            None => tracing::warn!("không tìm thấy thư mục plugin có sẵn"),
+        }
         Ok(Self {
-            plugins: Arc::new(FsPluginRepository::new(data.join("plugins"))?),
+            plugins: Arc::new(plugins),
             reader: Arc::new(reader),
             scenes: Arc::new(JsonSceneRepository::new(data)),
             assets: Arc::new(FsAssetStore::new(data.join("instances"))),
@@ -83,6 +91,7 @@ impl Adapters {
 /// nối publisher. Publisher và lookup giữ `Weak` tới service để không tạo vòng `Arc`.
 pub fn build(a: Adapters) -> AppState {
     let os = a.platform;
+    let first_run = a.plugins.first_run_plugins();
     let publisher = Arc::new(TauriEventPublisher::new(a.sink));
     let events: Arc<dyn EventPublisher> = publisher.clone();
     let catalog = Arc::new(CatalogService::new(
@@ -90,7 +99,7 @@ pub fn build(a: Adapters) -> AppState {
         CatalogDeps {
             repo: a.plugins,
             reader: a.reader,
-            writer: Arc::new(ZipPackageWriter),
+            writer: Arc::new(ZipPackageWriter::new(MAX_PACKAGE_BYTES, MAX_PACKAGE_FILES)),
             events: events.clone(),
             clock: a.clock.clone(),
         },
@@ -102,6 +111,7 @@ pub fn build(a: Adapters) -> AppState {
         events,
         processes: os.processes,
     }));
+    scenes.seed_first_run(&first_run);
     let storage = Arc::new(InstanceStorage::new(a.kv, scenes.clone()));
     let protocol = Arc::new(PluginProtocol::new(Arc::new(Lookup {
         catalog: Arc::downgrade(&catalog),
@@ -134,6 +144,7 @@ pub fn build(a: Adapters) -> AppState {
         overlay: overlay_queue.clone(),
     }));
     AppState {
+        transfer: PluginTransfer::new(catalog.clone(), scenes.clone()),
         catalog,
         scenes,
         storage,
@@ -144,6 +155,21 @@ pub fn build(a: Adapters) -> AppState {
         signals,
         subscriptions,
         hit_regions,
+    }
+}
+
+/// Thư mục plugin đi kèm app: bản debug đọc thẳng `plugins/builtin` trong repo (sửa file,
+/// mở lại app là thấy), bản phát hành đọc bản chép trong thư mục tài nguyên. `None` khi
+/// không biết thư mục tài nguyên ở đâu: app chạy như không có plugin có sẵn.
+pub fn builtin_plugins_dir(resources: Option<PathBuf>) -> Option<PathBuf> {
+    #[cfg(debug_assertions)]
+    {
+        let _ = resources;
+        Some(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../plugins/builtin"))
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        resources.map(|r| r.join("plugins"))
     }
 }
 
@@ -165,6 +191,7 @@ pub fn dev_bootstrap(state: &AppState, dir: &Path) -> Result<(), AppError> {
 }
 
 /// Thư mục plugin gỡ lỗi trong repo (chỉ dùng ở debug build).
+#[cfg(debug_assertions)]
 pub fn debug_plugin_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../plugins-dev/debug")
 }
@@ -315,9 +342,24 @@ mod tests {
     }
 
     fn build_with(tmp: &TempDir, sink: Arc<Sink>, surface: Arc<Surface>) -> AppState {
+        build_at(tmp.path(), sink, surface)
+    }
+
+    /// Hầu hết test không cần plugin có sẵn: trỏ vào thư mục không tồn tại.
+    fn build_at(data: &Path, sink: Arc<Sink>, surface: Arc<Surface>) -> AppState {
+        build_full(data, None, sink, surface)
+    }
+
+    fn build_full(
+        data: &Path,
+        builtin: Option<PathBuf>,
+        sink: Arc<Sink>,
+        surface: Arc<Surface>,
+    ) -> AppState {
         build(
             Adapters::on_disk(
-                tmp.path(),
+                data,
+                builtin,
                 sink,
                 Arc::new(Clock0),
                 Platform {
@@ -384,8 +426,8 @@ mod tests {
         assert_eq!(scene.instances.len(), 1);
         let inst = &scene.instances[0];
         assert_eq!(inst.plugin_id, "dev.debug");
-        assert_eq!(inst.entry_url, "http://tdp0.localhost/p/index.html");
-        assert_eq!(inst.signals.len(), 5);
+        assert_eq!(inst.entry_url, "http://tdp0.localhost/p/index.html?v=0.1.0");
+        assert_eq!(inst.signals.len(), 6);
         // Ảnh mặc định trong gói thành URL cùng origin.
         assert_eq!(
             inst.settings["picture"],
@@ -401,6 +443,236 @@ mod tests {
             .expect("có scene-changed");
         assert_eq!(last["instances"][0]["pluginId"], "dev.debug");
         assert!(events.iter().any(|(n, _)| n == "catalog-changed"));
+    }
+
+    /// Gói lạ có `settings` tùy ý và kèm cấu hình, nên cài xong là có instance.
+    fn hostile_zip(tmp: &TempDir, settings: Value, preset: &str) -> PathBuf {
+        use crate::application::ports::{ExtraContent, ExtraFile, PackageWriter};
+        let src = tmp.path().join("la");
+        std::fs::create_dir_all(&src).unwrap();
+        let manifest = serde_json::json!({
+            "id": "la.la", "name": "Lạ", "version": "1.0.0", "apiVersion": 1,
+            "entry": "index.html", "layout": { "default": "full" }, "settings": settings
+        });
+        std::fs::write(src.join("manifest.json"), manifest.to_string()).unwrap();
+        std::fs::write(src.join("index.html"), "x").unwrap();
+        let zip = tmp.path().join("la.zip");
+        let preset = ExtraFile {
+            name: "instance.json".into(),
+            content: ExtraContent::Bytes(preset.as_bytes().to_vec()),
+        };
+        ZipPackageWriter::new(MAX_PACKAGE_BYTES, MAX_PACKAGE_FILES)
+            .write(&src, &[preset], &zip)
+            .unwrap();
+        zip
+    }
+
+    #[test]
+    fn hostile_package_never_makes_app_data_unreadable() {
+        // Khóa mà `serde_json` hiểu là JSON thô khi đọc lại (feature `raw_value`).
+        const RAW: &str = "$serde_json::private::RawValue";
+        let map = |default: Value| serde_json::json!([{ "key": "m", "type": "map", "label": "M", "default": default }]);
+        let mut cases = vec![
+            (
+                "khóa RawValue".to_owned(),
+                false,
+                serde_json::json!([{ "key": RAW, "type": "text", "label": "R", "default": "xin chao" }]),
+            ),
+            (
+                "RawValue trong default".to_owned(),
+                false,
+                map(serde_json::json!({ "a": 1, RAW: "xin chao" })),
+            ),
+        ];
+        for depth in [10usize, 32, 33, 40, 118, 121, 122] {
+            let mut v = serde_json::json!(1);
+            for _ in 0..depth {
+                v = Value::Array(vec![v]);
+            }
+            cases.push((format!("độ sâu {depth}"), depth <= 32, map(v)));
+        }
+        for (case, accepted, settings) in cases {
+            let tmp = TempDir::new("composition-deep");
+            let zip = hostile_zip(&tmp, settings, "{}");
+            let data = tmp.path().join("data");
+            let open = || {
+                let sink = Arc::new(Sink::default());
+                build_at(&data, sink, Arc::new(Surface::default()))
+            };
+            let before = {
+                let state = open();
+                dev_bootstrap(&state, &debug_dir()).unwrap();
+                if let Ok(p) = state.catalog.preview_import(&zip) {
+                    state.transfer.confirm_import(&p.preview_id).unwrap();
+                }
+                state.scenes.snapshot().active_scene().instances().len()
+            };
+            assert_eq!(before, if accepted { 2 } else { 1 }, "{case}");
+            let after = open().scenes.snapshot().active_scene().instances().len();
+            assert_eq!(after, before, "{case}: mất dữ liệu cảnh");
+        }
+    }
+
+    #[test]
+    fn hostile_preset_cannot_bloat_app_data() {
+        let tmp = TempDir::new("composition-big");
+        let settings = serde_json::json!([
+            { "key": "t", "type": "text", "label": "T", "default": "a" },
+            { "key": "f", "type": "font", "label": "F", "default": "Arial" }
+        ]);
+        let big = "x".repeat(400_000);
+        let preset = serde_json::json!({ "values": { "t": big, "f": big } });
+        let zip = hostile_zip(&tmp, settings.clone(), &preset.to_string());
+        let data = tmp.path().join("data");
+        let state = build_at(
+            &data,
+            Arc::new(Sink::default()),
+            Arc::new(Surface::default()),
+        );
+        import(&state, &zip);
+        let len = std::fs::metadata(data.join("app-data.json")).unwrap().len();
+        assert!(len < 100_000, "app-data.json: {len} byte");
+
+        // Cấu hình lớn quá trần thì bỏ qua cả file, plugin vẫn cài được.
+        let huge = serde_json::json!({ "values": { "t": "x".repeat(2_000_000) } });
+        let zip = hostile_zip(&tmp, settings, &huge.to_string());
+        let other = build_in(&TempDir::new("composition-big2"), Arc::new(Sink::default()));
+        assert!(!other.catalog.preview_import(&zip).unwrap().has_preset);
+    }
+
+    #[test]
+    fn plugin_stays_installed_when_preset_cannot_be_saved() {
+        let tmp = TempDir::new("composition-preset-fail");
+        let zip = hostile_zip(&tmp, serde_json::json!([]), "{}");
+        let data = tmp.path().join("data");
+        let state = build_at(
+            &data,
+            Arc::new(Sink::default()),
+            Arc::new(Surface::default()),
+        );
+        // Chặn việc lưu cảnh sau khi đã cài: `app-data.json` thành thư mục.
+        let p = state.catalog.preview_import(&zip).unwrap();
+        let _ = std::fs::remove_file(data.join("app-data.json"));
+        std::fs::create_dir_all(data.join("app-data.json/x")).unwrap();
+        let done = state.transfer.confirm_import(&p.preview_id).unwrap();
+        assert_eq!(done.instance_id, None);
+        assert!(done.preset_failed);
+        assert_eq!(state.catalog.list().len(), 1);
+    }
+
+    fn write_plugin(dir: &Path, version: &str) {
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(
+            dir.join("manifest.json"),
+            serde_json::json!({
+                "id": "nhat.snow", "name": "Tuyết", "version": version, "apiVersion": 1,
+                "entry": "index.html",
+                "layout": { "default": "full", "allowed": ["full", "region"],
+                    "defaultRegion": { "from": 0.0, "to": 0.5 } },
+                "settings": [
+                    { "key": "n", "type": "number", "label": "N", "default": 1 },
+                    { "key": "pic", "type": "image", "label": "P" }
+                ]
+            })
+            .to_string(),
+        )
+        .unwrap();
+        std::fs::write(dir.join("index.html"), "x").unwrap();
+    }
+
+    fn zip_of(dir: &Path, out: &Path) {
+        use crate::application::ports::PackageWriter;
+        ZipPackageWriter::new(MAX_PACKAGE_BYTES, MAX_PACKAGE_FILES)
+            .write(dir, &[], out)
+            .unwrap();
+    }
+
+    fn import(state: &AppState, zip: &Path) -> crate::application::plugin_transfer::ImportDone {
+        let p = state.catalog.preview_import(zip).unwrap();
+        state.transfer.confirm_import(&p.preview_id).unwrap()
+    }
+
+    #[test]
+    fn export_instance_roundtrip_recreates_instance_with_values() {
+        use crate::domain::scene::layout::Layout;
+        let tmp = TempDir::new("composition-transfer");
+        let (src, plain) = (tmp.path().join("src"), tmp.path().join("plain.zip"));
+        write_plugin(&src, "1.0.0");
+        zip_of(&src, &plain);
+        let photo = tmp.path().join("photo.png");
+        std::fs::write(&photo, "ảnh của tôi").unwrap();
+        let shared = tmp.path().join("shared.zip");
+
+        // Máy người gửi.
+        let a_dir = TempDir::new("composition-transfer-a");
+        let a = build_in(&a_dir, Arc::new(Sink::default()));
+        let done = import(&a, &plain);
+        assert_eq!(done.plugin_id, "nhat.snow");
+        assert_eq!(done.instance_id, None, "gói thường không tự thêm instance");
+        let id = a
+            .scenes
+            .add_instance(&PluginId::parse("nhat.snow").unwrap())
+            .unwrap();
+        let patch = serde_json::json!({ "n": 42 });
+        a.scenes
+            .update_values(&id, patch.as_object().unwrap())
+            .unwrap();
+        a.scenes.set_instance_image(&id, "pic", &photo).unwrap();
+        let layout = Layout::region(0.25, 0.75, 2.0).unwrap();
+        a.scenes.set_layout(&id, layout).unwrap();
+        a.transfer.export_instance(&id, &shared).unwrap();
+
+        // Máy người nhận.
+        let b_dir = TempDir::new("composition-transfer-b");
+        let b = build_in(&b_dir, Arc::new(Sink::default()));
+        let got = import(&b, &shared).instance_id.expect("có instance mới");
+        let book = b.scenes.snapshot();
+        let i = book.active_scene().instance(&got).unwrap();
+        assert_eq!(i.values().get("n").and_then(Value::as_f64), Some(42.0));
+        assert_eq!(*i.layout(), layout);
+        let file = i.values().user_files().pop().expect("có ảnh riêng");
+        let copied = b_dir
+            .path()
+            .join("instances")
+            .join(got.to_string())
+            .join("files")
+            .join(file);
+        assert_eq!(std::fs::read_to_string(copied).unwrap(), "ảnh của tôi");
+
+        // Người nhận xuất riêng plugin: không kèm cấu hình và ảnh của người gửi.
+        let again = tmp.path().join("again.zip");
+        let pid = PluginId::parse("nhat.snow").unwrap();
+        b.catalog.export(&pid, &[], &again).unwrap();
+        let c_dir = TempDir::new("composition-transfer-c");
+        let c = build_in(&c_dir, Arc::new(Sink::default()));
+        assert_eq!(import(&c, &again).instance_id, None);
+        assert!(!c_dir
+            .path()
+            .join("plugins/nhat.snow/instance-files")
+            .exists());
+    }
+
+    #[test]
+    fn plugin_update_changes_entry_url_so_overlay_reloads() {
+        let tmp = TempDir::new("composition-update");
+        let state = build_in(&tmp, Arc::new(Sink::default()));
+        let src = tmp.path().join("src");
+        let zip = tmp.path().join("p.zip");
+        write_plugin(&src, "1.0.0");
+        zip_of(&src, &zip);
+        import(&state, &zip);
+        state
+            .scenes
+            .add_instance(&PluginId::parse("nhat.snow").unwrap())
+            .unwrap();
+        let before = state.resolved_scene().instances[0].entry_url.clone();
+        write_plugin(&src, "1.1.0");
+        zip_of(&src, &zip);
+        import(&state, &zip);
+        let after = state.resolved_scene().instances[0].entry_url.clone();
+        assert_ne!(before, after);
+        let path = after.strip_prefix("http://tdp0.localhost").unwrap();
+        assert_eq!(state.protocol.handle(0, path).status, 200);
     }
 
     #[test]
@@ -444,13 +716,149 @@ mod tests {
         assert!(!tmp.path().join("instances").join(id.to_string()).exists());
     }
 
+    fn shipped_dir() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../plugins/builtin")
+    }
+
+    fn build_with_builtin(data: &Path, builtin: PathBuf) -> AppState {
+        build_full(
+            data,
+            Some(builtin),
+            Arc::new(Sink::default()),
+            Arc::new(Surface::default()),
+        )
+    }
+
+    /// Chạy trên chính `plugins/builtin` của repo. Chỉ kiểm tính hợp lệ, không phụ thuộc
+    /// nội dung: sửa plugin thì không phải sửa test này.
+    #[test]
+    fn every_shipped_plugin_is_valid() {
+        let tmp = TempDir::new("composition-builtin");
+        let state = build_with_builtin(tmp.path(), shipped_dir());
+        let folders = std::fs::read_dir(shipped_dir())
+            .unwrap()
+            .flatten()
+            .filter(|e| e.path().is_dir())
+            .count();
+        let list = state.catalog.list();
+        assert_eq!(list.len(), folders, "có plugin có sẵn không hợp lệ");
+        assert!(list.iter().all(|p| p.id.starts_with("builtin.")));
+
+        let index: Value =
+            serde_json::from_slice(&std::fs::read(shipped_dir().join("builtin.json")).unwrap())
+                .unwrap();
+        for id in index["firstRun"].as_array().unwrap() {
+            assert!(list.iter().any(|p| id == p.id.as_str()), "{id} không có");
+        }
+    }
+
+    /// Hai plugin giả, chỉ `builtin.a` có tên trong `firstRun`.
+    fn fake_builtin(tmp: &TempDir) -> PathBuf {
+        let dir = tmp.path().join("builtin");
+        for id in ["builtin.a", "builtin.b"] {
+            let p = dir.join(id);
+            std::fs::create_dir_all(&p).unwrap();
+            std::fs::write(p.join("index.html"), "<p>").unwrap();
+            let m = serde_json::json!({
+                "id": id, "name": id, "version": "1.0.0", "apiVersion": 1,
+                "entry": "index.html", "layout": { "default": "full" }
+            });
+            std::fs::write(p.join("manifest.json"), m.to_string()).unwrap();
+        }
+        std::fs::write(dir.join("builtin.json"), r#"{ "firstRun": ["builtin.a"] }"#).unwrap();
+        dir
+    }
+
+    fn shown(state: &AppState) -> Vec<String> {
+        state
+            .resolved_scene()
+            .instances
+            .into_iter()
+            .map(|i| i.plugin_id)
+            .collect()
+    }
+
+    #[test]
+    fn first_run_shows_listed_builtin_and_removal_survives_restart_and_corruption() {
+        let tmp = TempDir::new("composition-first-run");
+        let dir = fake_builtin(&tmp);
+        let data = tmp.path().join("data");
+        {
+            let state = build_with_builtin(&data, dir.clone());
+            assert_eq!(state.catalog.list().len(), 2);
+            assert_eq!(shown(&state), ["builtin.a"]);
+        }
+        {
+            let state = build_with_builtin(&data, dir.clone());
+            assert_eq!(shown(&state), ["builtin.a"], "mở lại không thêm lần nữa");
+            let id = InstanceId::parse(&state.resolved_scene().instances[0].id).unwrap();
+            state.scenes.remove_instance(&id).unwrap();
+        }
+        assert!(shown(&build_with_builtin(&data, dir.clone())).is_empty());
+        std::fs::write(data.join("app-data.json"), "{ hỏng").unwrap();
+        assert!(shown(&build_with_builtin(&data, dir)).is_empty());
+    }
+
+    /// Đăng ký thư mục dev khi máy có cả bản zip cũ và bản có sẵn mới, rồi mở lại app.
+    #[test]
+    fn dev_folder_over_builtin_survives_restart_with_old_zip_on_disk() {
+        let tmp = TempDir::new("composition-three-sources");
+        let dir = fake_builtin(&tmp);
+        let data = tmp.path().join("data");
+        let copy = |to: &Path, version: &str| {
+            std::fs::create_dir_all(to).unwrap();
+            std::fs::write(to.join("index.html"), "<p>").unwrap();
+            let m = std::fs::read_to_string(dir.join("builtin.a/manifest.json")).unwrap();
+            std::fs::write(to.join("manifest.json"), m.replace("1.0.0", version)).unwrap();
+        };
+        copy(&data.join("plugins/installed/builtin.a"), "0.5.0");
+        let dev = tmp.path().join("dev");
+        copy(&dev, "0.1.0");
+        let id = PluginId::parse("builtin.a").unwrap();
+        let version = |s: &AppState| s.catalog.get(&id).unwrap().manifest().version().to_string();
+
+        let state = build_with_builtin(&data, dir.clone());
+        assert_eq!(version(&state), "1.0.0");
+        state.catalog.register_dev_folder(&dev).unwrap();
+        assert_eq!(version(&state), "0.1.0");
+        drop(state);
+        assert_eq!(version(&build_with_builtin(&data, dir)), "0.1.0");
+    }
+
+    #[test]
+    fn app_runs_with_missing_or_broken_builtin_plugins() {
+        let tmp = TempDir::new("composition-builtin-broken");
+        let dir = tmp.path().join("builtin");
+        std::fs::create_dir_all(dir.join("bad")).unwrap();
+        std::fs::create_dir_all(dir.join("empty")).unwrap();
+        std::fs::write(dir.join("bad/manifest.json"), "{ hỏng").unwrap();
+        std::fs::write(
+            dir.join("builtin.json"),
+            r#"{ "firstRun": ["builtin.not-there", "../x"] }"#,
+        )
+        .unwrap();
+        let build = |data: &str| {
+            build_full(
+                &tmp.path().join(data),
+                Some(dir.clone()),
+                Arc::new(Sink::default()),
+                Arc::new(Surface::default()),
+            )
+        };
+        let state = build("a");
+        assert!(state.catalog.list().is_empty());
+        assert!(state.resolved_scene().instances.is_empty());
+        std::fs::write(dir.join("builtin.json"), "[1,").unwrap();
+        assert!(build("b").resolved_scene().instances.is_empty());
+    }
+
     #[test]
     fn builtin_known_matches_registry() {
         let tmp = TempDir::new("composition-known");
         let state = build_in(&tmp, Arc::new(Sink::default()));
         let known = state.signals.known().signals;
         assert_eq!(known, builtin_known().signals);
-        for n in ["cursor", "time", "audio", "brightness", "system"] {
+        for n in ["cursor", "time", "audio", "brightness", "system", "mic"] {
             assert!(known.iter().any(|s| s.to_string() == n), "{n}");
         }
         assert_eq!(state.catalog.known_capabilities().signals, known);
