@@ -248,6 +248,57 @@ describe("dragging the yarn", () => {
   });
 });
 
+describe("petting", () => {
+  /** Rê chuột qua lại trên mèo, mỗi lượt `span` ô. */
+  function stroke(b, times, { span = 8, y = 6, ms = 200 } = {}) {
+    let f = b.step(0, {});
+    for (let i = 0; i < times; i++) {
+      const from = f.x + 13 + (i % 2 ? span / 2 : -span / 2);
+      const to = f.x + 13 + (i % 2 ? -span / 2 : span / 2);
+      for (let k = 0; k <= 4; k++) {
+        b.moveCursor(from + ((to - from) * k) / 4, y);
+        f = b.step(ms / 5, {});
+      }
+    }
+    return f;
+  }
+  const make = () => brainApi.createBrain({ width: 200, rand: seeded(7) });
+
+  it("closes its eyes when stroked back and forth, then opens them after the hand stops", () => {
+    const b = make();
+    expect(stroke(b, 1).state).toBe("look");
+    const f = stroke(b, 3);
+    expect(f).toMatchObject({ state: "pet", eyes: "shut" });
+    expect(run(b, 2000, {}).state).not.toBe("pet");
+  });
+
+  it("keeps purring as long as the strokes go on, and does not wander off", () => {
+    const b = make();
+    const { x } = stroke(b, 4);
+    const f = stroke(b, 30);
+    expect(f).toMatchObject({ state: "pet", x });
+  });
+
+  it("is not fooled by jitter, a single pass, slow moves or a cursor above the cat", () => {
+    expect(stroke(make(), 8, { span: 2 }).state).not.toBe("pet");
+    expect(stroke(make(), 8, { y: -12 }).state).not.toBe("pet");
+    expect(stroke(make(), 4, { ms: 2500 }).state).not.toBe("pet");
+    const b = make();
+    for (let x = 0; x < 200; x += 4) {
+      b.moveCursor(x, 6);
+      expect(b.step(20, {}).state).not.toBe("pet");
+    }
+  });
+
+  it("gives way to a click and to someone talking", () => {
+    const b = make();
+    stroke(b, 4);
+    expect(b.step(50, { mic: TALK }).state).toBe("meow");
+    b.clickCat();
+    expect(b.step(50, {}).state).toBe("clicked");
+  });
+});
+
 describe("sprites", () => {
   it("every pose is a full grid that only uses known colors", () => {
     const base = { facing: 1, frame: 0, eyes: "open", mouth: "shut", look: 0, paw: 0 };

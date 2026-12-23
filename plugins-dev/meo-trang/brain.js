@@ -20,6 +20,12 @@
   const IDLE_SLEEP = 5 * 60 * 1000;
   /** Bị đánh thức trong giờ ngủ thì thức thêm chừng này. */
   const STAY_AWAKE = 20 * 1000;
+  /** Vuốt ve: mỗi lượt rê dài ít nhất chừng này ô, đổi chiều đủ số lần thì mèo lim dim. */
+  const STROKE = 4;
+  const STROKES = 2;
+  const STROKE_GAP = 1200;
+  const PET_MS = 1500;
+
   /** Cuộn len rơi (ô/giây²) và tốc độ ném tối đa (ô/giây). */
   const GRAVITY = 260;
   const MAX_THROW = 90;
@@ -118,6 +124,28 @@
     }
 
     let heldX = 0;
+    // turn: điểm bắt đầu lượt rê hiện tại; dir: chiều của lượt đó; count: số lần đổi chiều.
+    const hand = { turn: 0, dir: 0, count: 0, at: 0, on: false };
+    let petted = 0;
+
+    function feelHand(x, y) {
+      const over = x >= cat.x && x <= cat.x + CAT_W && y >= -2 && y <= 16;
+      if (!over || !hand.on || clock - hand.at > STROKE_GAP) {
+        Object.assign(hand, { on: over, turn: x, dir: 0, count: 0, at: clock });
+        return;
+      }
+      const d = x - hand.turn;
+      const dir = Math.sign(d);
+      if (dir === hand.dir) {
+        // Vẫn đi cùng chiều: điểm xa nhất là chỗ có thể quay đầu.
+        hand.turn = x;
+        return;
+      }
+      if (Math.abs(d) < STROKE) return;
+      if (hand.dir !== 0) hand.count++;
+      Object.assign(hand, { turn: x, dir, at: clock });
+      if (hand.count >= STROKES) petted = PET_MS;
+    }
 
     function fall(dt) {
       if (yarn.y <= 0 && yarn.vy <= 0) return;
@@ -243,6 +271,7 @@
       moveCursor(x, y) {
         cursor = { x, y };
         sinceMove = 0;
+        feelHand(x, y);
       },
       clickCat() {
         clicked = CLICK_MS;
@@ -276,6 +305,7 @@
         sinceMove += dt;
         clicked = Math.max(0, clicked - dt);
         awake = Math.max(0, awake - dt);
+        petted = Math.max(0, petted - dt);
         rollYarn(dt);
         const v = voice.step(dt, cfg.micReaction ? mic : null);
         const near = cursorNear();
@@ -294,6 +324,10 @@
           state = "play";
           awake = STAY_AWAKE;
           f = chaseHand(dt);
+        } else if (petted > 0) {
+          state = "pet";
+          awake = STAY_AWAKE;
+          f = pose({ frame: wag(), eyes: "shut", heart: Math.floor(clock / 350) % 2 });
         } else if (act.kind === "play" && act.byUser) {
           // Người dùng vừa ném len: chuột còn ở gần, nhưng chơi thì vui hơn nhìn.
           state = "play";

@@ -2,13 +2,13 @@
 
 ## Trạng thái hiện tại
 - **Mốc:** M3 ⏳ (M2 đã merge, PR #3) · **Task kế tiếp:** Task 18 · **Nhánh:** `m3` (đi từ `main` @670f624)
-- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. Báo session plugin: spec đổi — tên dành riêng `instance.json`/`instance-files/`, file bị bỏ khi xuất (file ẩn, `node_modules`, `.zip`), giới hạn manifest/`instance.json` 1 MB, chuỗi 32 000 ký tự, `default` 32 tầng; loại *làm rõ (siết)*, ngày 2026-12-23. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 (click/kéo) và 15.5–15.7 (âm thanh) mới. QA M3 (docs/qa/M3.md): 17.1–17.6. Báo session plugin: spec đổi — tín hiệu mới `mic` `{ supported, active, level }`, loại *thêm*, ngày 2026-12-23. QA mèo trắng (docs/qa/meo-trang.md): 21.1–21.17.
+- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. Báo session plugin: spec đổi — tên dành riêng `instance.json`/`instance-files/`, file bị bỏ khi xuất (file ẩn, `node_modules`, `.zip`), giới hạn manifest/`instance.json` 1 MB, chuỗi 32 000 ký tự, `default` 32 tầng; loại *làm rõ (siết)*, ngày 2026-12-23. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 (click/kéo) và 15.5–15.7 (âm thanh) mới. QA M3 (docs/qa/M3.md): 17.1–17.6. Báo session plugin: spec đổi — tín hiệu mới `mic` `{ supported, active, level }`, loại *thêm*, ngày 2026-12-23. QA mèo trắng (docs/qa/meo-trang.md): 21.1–21.18.
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
 
 ### 2026-12-23 · Task 21 — Plugin mèo trắng và tín hiệu `mic` · ⏸ chờ QA tay
-- Đã làm: `plugins-dev/meo-trang/` (ngồi, nhìn chuột, đi dạo, chơi len, xoay vòng, ngủ, meo theo câu nói, nhảy khi bấm; 7 tùy chỉnh, gồm chỗ ở trái / giữa / phải / cả thanh do Nhat góp ý sau khi xem bản chạy thật; kéo và ném được cuộn len trong đoạn mèo ở) và tín hiệu `mic` `{ supported, active, level }`. App không mở micro: chỉ đọc trạng thái phiên thu và đồng hồ mức của Windows.
+- Đã làm: `plugins-dev/meo-trang/` (ngồi, nhìn chuột, đi dạo, chơi len, xoay vòng, ngủ, meo theo câu nói, nhảy khi bấm; 7 tùy chỉnh, gồm chỗ ở trái / giữa / phải / cả thanh do Nhat góp ý sau khi xem bản chạy thật; kéo và ném được cuộn len trong đoạn mèo ở; vuốt ve thì lim dim, hiện trái tim) và tín hiệu `mic` `{ supported, active, level }`. App không mở micro: chỉ đọc trạng thái phiên thu và đồng hồ mức của Windows.
 - Task này làm song song với M3 theo yêu cầu của Nhat; Task kế tiếp của M3 vẫn là Task 18.
 - Đã chạy: plugin trong Chromium với host giả nhỏ (48 px, 32 px, scale 125%, không tràn, nền sáng và tối, pause, ping, tắt tương tác). Chạy thật trên máy Nhat: mèo hiện đúng trên taskbar, `mic` có `active` và `level` khi chỉ Discord đang thu, log không lỗi. Còn chờ Nhat nói thử để biết mèo meo đúng theo câu (QA 21.5, 21.6).
 - Test viết cùng lúc với code, chưa thấy đỏ trước (lệch quy tắc TDD).

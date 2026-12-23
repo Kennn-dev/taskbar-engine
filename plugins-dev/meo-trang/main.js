@@ -147,6 +147,8 @@
       pixelText(locale.startsWith("vi") ? "meo!" : "meow!", labelY, "#f5a0b2");
     } else if (frame.state === "sleep") {
       pixelText(phase ? "z z" : "z", labelY, "#c3cbe6");
+    } else if (frame.state === "pet") {
+      pixelText(frame.heart ? "♥ ♥" : "♥", labelY, "#ff6b8a");
     } else if (frame.state === "clicked" && settings.name) {
       nameTag(String(settings.name), labelY);
     }
