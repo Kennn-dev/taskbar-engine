@@ -15,6 +15,10 @@
 | 21.9 | Không app nào ghi âm: xem biểu tượng micro ở khay hệ thống và Settings → Privacy → Microphone | Không hiện là Taskbar Decor đang dùng micro | ___ |
 | 21.10 | Đang ghi thì rút rồi cắm lại tai nghe có micro | `mic` đổi theo trong khoảng 2 giây, app không lỗi | ___ |
 | 21.11 | Task Manager lúc mèo đi lại và lúc ngủ | CPU của app và WebView2 thấp; ghi lại số đo | ___ |
+| 21.12 | Đặt giờ ngủ trùng giờ hiện tại; để yên, rồi đưa chuột lại gần hoặc nói vào mic (đang ghi âm) | Mèo cuộn tròn "z z"; thức dậy, khoảng 20 giây sau ngủ lại | ___ |
+| 21.13 | Đổi tên, màu len, độ hiếu động lúc mèo đang chạy | Đổi ngay, mèo không khởi động lại | ___ |
+| 21.14 | Phóng to rồi thu nhỏ một cửa sổ (phần tràn bị cắt rồi hiện lại) | Mèo không nháy hay biến mất | ___ |
+| 21.15 | Đang ghi âm và nói: mở video toàn màn hình rồi thoát, làm 3 lần | Mèo chạy lại, vẫn meo theo câu; không meo khi đã im | ___ |
 
 ## Góp ý thêm (sẽ chuyển vào backlog)
 -

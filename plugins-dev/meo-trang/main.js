@@ -37,14 +37,17 @@
   function applyGeometry(g) {
     if (!g) return;
     geo = g;
-    canvas.width = Math.max(1, Math.round(g.width * dpr()));
-    canvas.height = Math.max(1, Math.round(g.height * dpr()));
+    const w = Math.max(1, Math.round(g.width * dpr()));
+    const h = Math.max(1, Math.round(g.height * dpr()));
+    // Gán kích thước là xóa trắng canvas: chỉ làm khi thật sự đổi.
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
     canvas.style.width = `${g.width}px`;
     canvas.style.height = `${g.height}px`;
     // Số nguyên để pixel luôn vuông và nét.
     scale = Math.max(1, Math.floor((g.taskbarHeight * dpr()) / CAT_H));
     brain.resize(Math.floor(canvas.width / scale));
-    drawn = "";
+    redraw();
   }
 
   function applySettings(s) {
@@ -55,7 +58,15 @@
       sleepTo: Number(settings.sleepTo),
       micReaction: settings.micReaction !== false,
     });
+    redraw();
+  }
+
+  /** Vẽ lại ngay, không chờ nhịp kế tiếp (lúc ngủ nhịp rất thưa, mèo sẽ nháy). */
+  function redraw() {
     drawn = "";
+    if (!frame || !geo) return;
+    frame = brain.step(0, { mic, hour });
+    draw();
   }
 
   /** Số ô trống phía trên đầu mèo mà không bị cắt. */
@@ -126,7 +137,14 @@
     }
   }
 
-  const catBox = () => ({ x: frame.x + 3, y: 0, w: CAT_W - 6, h: CAT_H });
+  // Phần có hình của mỗi dáng (ô, tính khi quay phải): mép trái, bề rộng, chiều cao.
+  const BOXES = { walk: [2, 21, 14], sleep: [1, 22, 9], sit: [4, 16, 15], back: [4, 16, 15] };
+
+  /** Vùng nhận click của mèo, ôm sát hình để không chặn taskbar bên dưới. */
+  function catBox() {
+    const [left, w, h] = BOXES[frame.pose];
+    return { x: frame.x + (frame.facing < 0 ? CAT_W - left - w : left), w, h };
+  }
 
   function reportHits(now, force) {
     if (!force && now - hitsAt < HIT_EVERY) return;
@@ -135,7 +153,7 @@
     const rects = [];
     if (interactive && frame) {
       const b = catBox();
-      rects.push({ x: b.x * k, y: bottom - CAT_H * k, w: b.w * k, h: b.h * k });
+      rects.push({ x: b.x * k, y: bottom - b.h * k, w: b.w * k, h: b.h * k });
       if (frame.yarn) rects.push({ x: frame.yarn.x * k, y: bottom - YARN * k, w: YARN * k, h: YARN * k });
     }
     const key = JSON.stringify(rects);
@@ -200,7 +218,7 @@
     const x = (e.offsetX * dpr()) / scale;
     const up = (ground() - e.offsetY * dpr()) / scale;
     const b = catBox();
-    const onCat = x >= b.x && x < b.x + b.w && up <= CAT_H + frame.hop;
+    const onCat = x >= b.x && x < b.x + b.w && up <= b.h + frame.hop;
     const onYarn = frame.yarn && x >= frame.yarn.x && x < frame.yarn.x + YARN && up <= YARN;
     if (onYarn) brain.clickYarn();
     else if (onCat) brain.clickCat();
@@ -230,6 +248,8 @@
       case "pause":
       case "destroy":
         stop();
+        // Giá trị cũ không còn đúng khi chạy lại; host gửi bù giá trị mới sau `resume`.
+        mic = null;
         break;
       case "resume":
         start();

@@ -2,7 +2,7 @@
 
 ## Trạng thái hiện tại
 - **Mốc:** M3 ⏳ (M2 đã merge, PR #3) · **Task kế tiếp:** Task 18 · **Nhánh:** `m3` (đi từ `main` @670f624)
-- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. Báo session plugin: spec đổi — tên dành riêng `instance.json`/`instance-files/`, file bị bỏ khi xuất (file ẩn, `node_modules`, `.zip`), giới hạn manifest/`instance.json` 1 MB, chuỗi 32 000 ký tự, `default` 32 tầng; loại *làm rõ (siết)*, ngày 2026-12-23. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 (click/kéo) và 15.5–15.7 (âm thanh) mới. QA M3 (docs/qa/M3.md): 17.1–17.6. Báo session plugin: spec đổi — tín hiệu mới `mic` `{ supported, active, level }`, loại *thêm*, ngày 2026-12-23. QA mèo trắng (docs/qa/meo-trang.md): 21.1–21.11.
+- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. Báo session plugin: spec đổi — tên dành riêng `instance.json`/`instance-files/`, file bị bỏ khi xuất (file ẩn, `node_modules`, `.zip`), giới hạn manifest/`instance.json` 1 MB, chuỗi 32 000 ký tự, `default` 32 tầng; loại *làm rõ (siết)*, ngày 2026-12-23. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 (click/kéo) và 15.5–15.7 (âm thanh) mới. QA M3 (docs/qa/M3.md): 17.1–17.6. Báo session plugin: spec đổi — tín hiệu mới `mic` `{ supported, active, level }`, loại *thêm*, ngày 2026-12-23. QA mèo trắng (docs/qa/meo-trang.md): 21.1–21.15.
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
@@ -13,7 +13,7 @@
 - Đã chạy: plugin trong Chromium với host giả nhỏ (48 px, 32 px, scale 125%, không tràn, nền sáng và tối, pause, ping, tắt tương tác). Code Windows mới biên dịch và qua clippy, **chưa chạy thật**; chưa biết đồng hồ mức có số khi chỉ app khác đang thu (QA 21.5).
 - Test viết cùng lúc với code, chưa thấy đỏ trước (lệch quy tắc TDD).
 - Quyết định: spec thêm tín hiệu `mic` (loại *thêm*), Nhat duyệt trong bản mô tả plugin rồi bảo làm (2026-12-23). Không thêm crate hay package.
-- Review: REVIEW_TODO
+- Review: PASS_WITH_NOTES (2 trung bình, 5 thấp). Đã sửa cả 7: mèo nháy khi `resize` và đổi tùy chỉnh trễ lúc ngủ; bù test cho `main.js` (jsdom); một phiên thu lỗi không che phiên khác; vùng click ôm sát dáng; quên mức mic cũ khi `pause`; thêm QA 21.12–21.15. LẶP LẠI: thêm hai dòng vào skill `plugin-contract`.
 - Cần Nhat: docs/qa/meo-trang.md.
 - Session sau bắt đầu từ: kết quả QA 21.5.
 

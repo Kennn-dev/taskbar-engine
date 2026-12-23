@@ -61,7 +61,9 @@ impl Endpoint {
         unsafe {
             let list = self.sessions.GetSessionEnumerator()?;
             for i in 0..list.GetCount()? {
-                if list.GetSession(i)?.GetState()? == AudioSessionStateActive {
+                // Một phiên vừa kết thúc có thể báo lỗi: bỏ qua, phiên khác vẫn có thể đang thu.
+                let state = list.GetSession(i).and_then(|s| s.GetState());
+                if state.is_ok_and(|s| s == AudioSessionStateActive) {
                     return Ok(true);
                 }
             }
