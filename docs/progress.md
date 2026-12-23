@@ -2,10 +2,29 @@
 
 ## Trạng thái hiện tại
 - **Mốc:** M3 ⏳ (M2 đã merge, PR #3) · **Task kế tiếp:** Task 18 · **Nhánh:** `m3` (đi từ `main` @670f624)
-- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. Báo session plugin: spec đổi — tên dành riêng `instance.json`/`instance-files/`, file bị bỏ khi xuất (file ẩn, `node_modules`, `.zip`), giới hạn manifest/`instance.json` 1 MB, chuỗi 32 000 ký tự, `default` 32 tầng; loại *làm rõ (siết)*, ngày 2026-12-23. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 (click/kéo) và 15.5–15.7 (âm thanh) mới. QA M3 (docs/qa/M3.md): 17.1–17.6.
+- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. Báo session plugin: spec đổi — tên dành riêng `instance.json`/`instance-files/`, file bị bỏ khi xuất (file ẩn, `node_modules`, `.zip`), giới hạn manifest/`instance.json` 1 MB, chuỗi 32 000 ký tự, `default` 32 tầng; loại *làm rõ (siết)*, ngày 2026-12-23. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 (click/kéo) và 15.5–15.7 (âm thanh) mới. QA M3 (docs/qa/M3.md): 17.1–17.6. Báo session plugin: spec đổi — tín hiệu mới `mic` `{ supported, active, level }`, loại *thêm*, ngày 2026-12-23. QA mèo trắng (docs/qa/white-cat.md): 21.1–21.18 (22.1–22.5 đã đạt).
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
+
+### 2026-12-23 · Task 22 — Plugin có sẵn đi kèm app · ⏸ chờ QA tay
+- Đã làm: mèo trắng chuyển sang `plugins/builtin/white-cat/`, có trên cảnh ở lần mở đầu. App chỉ quét thư mục và đọc `builtin.json`, không nhắc tên plugin nào; `check-architecture` kiểm cả hai chiều. Bản zip version cao hơn được dùng thay bản có sẵn, gỡ thì quay về; bản có sẵn không gỡ được.
+- Quyết định: ADR 0009. Spec mục 11 thêm mèo trắng cạnh Tuyết / mưa.
+- Review: PASS_WITH_NOTES (2 trung bình, 8 thấp). Đã sửa cả 10, gồm: thư mục dev bị mất sau khi mở lại app nếu còn bản zip cũ; luật tách plugin lách được và báo nhầm (nay đọc tên thật từ đĩa, có test); `app-data.json` hỏng không còn bị coi là lần mở đầu. LẶP LẠI: thêm dòng vào skill `plugin-contract` và `architecture-guard`.
+- Còn để Task 20: kiểm tài nguyên trong bộ cài thật, và tìm đường dẫn máy build còn sót trong file chạy bản release.
+- Lỗi gặp khi chạy trên máy Nhat (có từ trước Task 22): 6/10 lần mở, overlay trống vì trang web gọi lệnh trước khi `AppState` được `manage`. Đã sửa: cửa sổ để `create: false`, `setup` tạo sau khi `manage`; `Win32OverlaySurface` gắn HWND sau và giữ lệnh tới sớm. Sửa này chưa qua reviewer. Test: `tests/windows_after_state.rs`.
+- QA 22.1–22.5 đạt trên máy Nhat (AI chạy, không dùng chuột thật).
+- Session sau bắt đầu từ: Task 18.
+
+### 2026-12-23 · Task 21 — Plugin mèo trắng và tín hiệu `mic` · ⏸ chờ QA tay
+- Đã làm: `plugins/builtin/white-cat/` (ngồi, nhìn chuột, đi dạo, chơi len, xoay vòng, ngủ, meo theo câu nói, nhảy khi bấm; 7 tùy chỉnh, gồm chỗ ở trái / giữa / phải / cả thanh do Nhat góp ý sau khi xem bản chạy thật; kéo và ném được cuộn len trong đoạn mèo ở; vuốt ve thì lim dim, hiện trái tim) và tín hiệu `mic` `{ supported, active, level }`. App không mở micro: chỉ đọc trạng thái phiên thu và đồng hồ mức của Windows.
+- Task này làm song song với M3 theo yêu cầu của Nhat; Task kế tiếp của M3 vẫn là Task 18.
+- Đã chạy: plugin trong Chromium với host giả nhỏ (48 px, 32 px, scale 125%, không tràn, nền sáng và tối, pause, ping, tắt tương tác). Chạy thật trên máy Nhat: mèo hiện đúng trên taskbar, `mic` có `active` và `level` khi chỉ Discord đang thu, log không lỗi. Còn chờ Nhat nói thử để biết mèo meo đúng theo câu (QA 21.5, 21.6).
+- Test viết cùng lúc với code, chưa thấy đỏ trước (lệch quy tắc TDD).
+- Quyết định: spec thêm tín hiệu `mic` (loại *thêm*), Nhat duyệt trong bản mô tả plugin rồi bảo làm (2026-12-23). Không thêm crate hay package.
+- Review: PASS_WITH_NOTES (2 trung bình, 5 thấp). Đã sửa cả 7: mèo nháy khi `resize` và đổi tùy chỉnh trễ lúc ngủ; bù test cho `main.js` (jsdom); một phiên thu lỗi không che phiên khác; vùng click ôm sát dáng; quên mức mic cũ khi `pause`; thêm QA 21.12–21.15. LẶP LẠI: thêm hai dòng vào skill `plugin-contract`.
+- Cần Nhat: docs/qa/white-cat.md.
+- Session sau bắt đầu từ: kết quả QA 21.5.
 
 ### 2026-12-22 · Task 17 — Tab Plugin: import, gỡ, export · ⏸ chờ QA tay
 - Đã làm: tab Plugin (cài từ zip bằng nút hoặc kéo thả, xem trước quyền, cập nhật, gỡ có báo số chỗ bị ảnh hưởng, xuất zip) và nút "Chia sẻ…" cho từng instance ở tab Cảnh. Gói chia sẻ mang theo giá trị, bố cục, độ mờ và ảnh riêng; mở ra thì instance được dựng lại.

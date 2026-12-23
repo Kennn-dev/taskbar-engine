@@ -120,7 +120,7 @@ struct SettingSchema(Vec<SettingDef>);   // biết default, kẹp giá trị, nh
 struct Permissions { network: Vec<Hostname> }
 
 // Entity / aggregate root
-struct Plugin { manifest: Manifest, source: PluginSource /* Installed | DevFolder */ }
+struct Plugin { manifest: Manifest, source: PluginSource /* Builtin | Installed | DevFolder */ }
 impl Plugin {
     fn can_be_replaced_by(&self, incoming: &Manifest) -> Result<(), CatalogError>; // chỉ version cao hơn
     fn declared_capabilities(&self) -> Vec<Capability>;  // để UI hiện quyền
@@ -264,7 +264,7 @@ src-tauri/src/
     fs_asset_store.rs, json_kv_store.rs, plugin_protocol.rs (bể origin tdpN + CSP), dev_folder_watcher.rs,
     tauri_event_publisher.rs, log_sink.rs
     win32/   {system_probe.rs, overlay_surface.rs, win_events.rs, fonts.rs, webview_processes.rs}
-    signals/ {cursor.rs, time.rs, system.rs, audio.rs, brightness.rs}
+    signals/ {cursor.rs, time.rs, system.rs, audio.rs, brightness.rs, mic.rs}
   presentation/
     commands/ {catalog.rs, scenes.rs, global.rs, overlay.rs, dev.rs}
     tray.rs
@@ -280,6 +280,8 @@ src/
     features/{scenes,plugins,global,dev}/   # mỗi feature: components + hooks
     form/{SettingsForm.tsx, controlRegistry.ts}
     i18n.ts, App.tsx
+plugins/                      # plugin có sẵn, tách khỏi code app (ADR 0009, plugins/README.md)
+  builtin/{builtin.json, <tên>/…}, tests/
 plugins-dev/{debug, bad-loop, bad-errors, bad-fetch}
 ```
 

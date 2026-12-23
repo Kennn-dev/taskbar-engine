@@ -54,13 +54,52 @@ function walk(dir, out = []) {
   return out;
 }
 
+/** Tên thư mục và id của các plugin có sẵn, đọc từ đĩa: thêm plugin thì luật tự áp dụng. */
+export function shippedPluginNames(root = join(ROOT, "plugins/builtin")) {
+  if (!existsSync(root)) return [];
+  return readdirSync(root).filter((n) => statSync(join(root, n)).isDirectory()).flatMap((n) => {
+    try { return [n, JSON.parse(readFileSync(join(root, n, "manifest.json"), "utf8")).id]; }
+    catch { return [n]; }
+  }).filter(Boolean);
+}
+
+/** Engine không nhắc tên plugin có sẵn nào, cũng không import từ thư mục của chúng (ADR 0009). */
+export function engineNamesPlugin(line, names) {
+  const word = (n) => new RegExp(`(^|[^\\w-])${n.replace(/[.\\]/g, "\\$&")}(?![\\w-])`);
+  return names.some((n) => word(n).test(line)) || /["'`][^"'`]*plugins\/builtin\/[\w-]/.test(line);
+}
+
+/** Plugin chỉ trỏ tới file trong thư mục của nó. Trả đích đầu tiên trỏ ra ngoài. */
+export function pluginReachesOut(line, ext) {
+  if (/@tauri-apps|__TAURI/.test(line)) return "Tauri";
+  const inside = (t) => /^(\.\/)?[\w-]/.test(t) && !/^[a-z][a-z0-9+.-]*:/i.test(t) && !t.split("/").includes("..");
+  const js = [/\bimport\s*\(?\s*["'`]([^"'`]+)/g, /\b(?:import|export)\b[^"'`]*\bfrom\s*["']([^"']+)/g];
+  for (const re of js) for (const m of line.matchAll(re)) if (!m[1].startsWith("./") || !inside(m[1])) return m[1];
+  const links = [/\b(?:src|href)\s*=\s*["']([^"']+)/g, /\burl\(\s*["']?([^"')\s]+)/g];
+  if (ext === ".html") links.push(/\b(?:src|href)\s*=\s*([^"'\s>]+)/g);
+  for (const re of links) for (const m of line.matchAll(re)) if (!/^(#|data:|blob:)/.test(m[1]) && !inside(m[1])) return m[1];
+  return null;
+}
+
+function checkBoundary(r, line, names) {
+  if (/^(src-tauri\/src|src)\//.test(r) && engineNamesPlugin(line, names)) {
+    return ["engine-knows-no-plugin", "App không nhắc tên hay import code của plugin có sẵn: nó quét thư mục plugins/builtin và đọc builtin.json (ADR 0009)."];
+  }
+  const ext = /\.(js|mjs|html|css)$/.exec(r)?.[0];
+  if (r.startsWith("plugins/builtin/") && ext && pluginReachesOut(line, ext)) {
+    return ["plugin-standalone", "Plugin có sẵn chỉ dùng file trong thư mục của nó và giao thức postMessage, không import code của app (ADR 0009)."];
+  }
+  return null;
+}
+
+let names;
 export function checkFile(path) {
   const r = rel(path);
   if (r === "src/shared/bindings.ts" || !existsSync(path)) return [];
+  names ??= shippedPluginNames();
   const rules = RULES.filter(
     (x) => r.startsWith(x.scope) && x.ext.some((e) => r.endsWith(e)) && !(x.skip ?? []).includes(r),
   );
-  if (!rules.length) return [];
   const out = [];
   let block = false;
   readFileSync(path, "utf8").split(/\r?\n/).forEach((line, i) => {
@@ -68,6 +107,8 @@ export function checkFile(path) {
     if (block) { if (t.includes("*/")) block = false; return; }
     if (t.startsWith("/*")) { block = !t.includes("*/"); return; }
     if (t.startsWith("//") || t.startsWith("*")) return;
+    const b = checkBoundary(r, line, names);
+    if (b) out.push(`${r}:${i + 1} [${b[0]}] ${b[1]}\n    > ${t}`);
     for (const x of rules) if (x.deny.test(line)) out.push(`${r}:${i + 1} [${x.id}] ${x.msg}\n    > ${t}`);
   });
   return out;
@@ -75,7 +116,7 @@ export function checkFile(path) {
 
 function main() {
   const i = process.argv.indexOf("--file");
-  const files = i > -1 ? [resolve(process.argv[i + 1])] : [...walk(join(ROOT, "src-tauri/src")), ...walk(join(ROOT, "src"))];
+  const files = i > -1 ? [resolve(process.argv[i + 1])] : [...walk(join(ROOT, "src-tauri/src")), ...walk(join(ROOT, "src")), ...walk(join(ROOT, "plugins/builtin"))];
   const all = files.flatMap(checkFile);
   if (all.length) {
     console.error(`Vi phạm kiến trúc (${all.length}):\n${all.join("\n")}\nĐọc skill architecture-guard để biết code nên nằm ở đâu.`);

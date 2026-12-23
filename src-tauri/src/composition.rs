@@ -55,9 +55,11 @@ pub struct Adapters {
 
 impl Adapters {
     /// Adapter file trong thư mục dữ liệu của app:
-    /// `plugins/`, `staging/`, `instances/<id>/{files,storage}`, `scenes.json` ở gốc.
+    /// `plugins/`, `staging/`, `instances/<id>/{files,storage}`, `app-data.json` ở gốc.
+    /// `builtin`: thư mục plugin đi kèm app (ngoài thư mục dữ liệu, chỉ đọc).
     pub fn on_disk(
         data: &Path,
+        builtin: Option<PathBuf>,
         sink: Arc<dyn EventSink>,
         clock: Arc<dyn Clock>,
         platform: Platform,
@@ -67,8 +69,13 @@ impl Adapters {
             ZipPackageReader::new(data.join("staging"), MAX_PACKAGE_BYTES, MAX_PACKAGE_FILES);
         // Gói tạm của lần chạy trước (app tắt giữa lúc xem trước) không còn ai dùng.
         reader.clean_staging();
+        let mut plugins = FsPluginRepository::new(data.join("plugins"))?;
+        match builtin {
+            Some(dir) => plugins = plugins.with_builtin(dir),
+            None => tracing::warn!("không tìm thấy thư mục plugin có sẵn"),
+        }
         Ok(Self {
-            plugins: Arc::new(FsPluginRepository::new(data.join("plugins"))?),
+            plugins: Arc::new(plugins),
             reader: Arc::new(reader),
             scenes: Arc::new(JsonSceneRepository::new(data)),
             assets: Arc::new(FsAssetStore::new(data.join("instances"))),
@@ -84,6 +91,7 @@ impl Adapters {
 /// nối publisher. Publisher và lookup giữ `Weak` tới service để không tạo vòng `Arc`.
 pub fn build(a: Adapters) -> AppState {
     let os = a.platform;
+    let first_run = a.plugins.first_run_plugins();
     let publisher = Arc::new(TauriEventPublisher::new(a.sink));
     let events: Arc<dyn EventPublisher> = publisher.clone();
     let catalog = Arc::new(CatalogService::new(
@@ -103,6 +111,7 @@ pub fn build(a: Adapters) -> AppState {
         events,
         processes: os.processes,
     }));
+    scenes.seed_first_run(&first_run);
     let storage = Arc::new(InstanceStorage::new(a.kv, scenes.clone()));
     let protocol = Arc::new(PluginProtocol::new(Arc::new(Lookup {
         catalog: Arc::downgrade(&catalog),
@@ -149,6 +158,21 @@ pub fn build(a: Adapters) -> AppState {
     }
 }
 
+/// Thư mục plugin đi kèm app: bản debug đọc thẳng `plugins/builtin` trong repo (sửa file,
+/// mở lại app là thấy), bản phát hành đọc bản chép trong thư mục tài nguyên. `None` khi
+/// không biết thư mục tài nguyên ở đâu: app chạy như không có plugin có sẵn.
+pub fn builtin_plugins_dir(resources: Option<PathBuf>) -> Option<PathBuf> {
+    #[cfg(debug_assertions)]
+    {
+        let _ = resources;
+        Some(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../plugins/builtin"))
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        resources.map(|r| r.join("plugins"))
+    }
+}
+
 /// Bản debug: nạp plugin gỡ lỗi từ thư mục dev và bảo đảm cảnh đang chạy có nó.
 pub fn dev_bootstrap(state: &AppState, dir: &Path) -> Result<(), AppError> {
     let summary = state.catalog.register_dev_folder(dir)?;
@@ -167,6 +191,7 @@ pub fn dev_bootstrap(state: &AppState, dir: &Path) -> Result<(), AppError> {
 }
 
 /// Thư mục plugin gỡ lỗi trong repo (chỉ dùng ở debug build).
+#[cfg(debug_assertions)]
 pub fn debug_plugin_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../plugins-dev/debug")
 }
@@ -320,10 +345,21 @@ mod tests {
         build_at(tmp.path(), sink, surface)
     }
 
+    /// Hầu hết test không cần plugin có sẵn: trỏ vào thư mục không tồn tại.
     fn build_at(data: &Path, sink: Arc<Sink>, surface: Arc<Surface>) -> AppState {
+        build_full(data, None, sink, surface)
+    }
+
+    fn build_full(
+        data: &Path,
+        builtin: Option<PathBuf>,
+        sink: Arc<Sink>,
+        surface: Arc<Surface>,
+    ) -> AppState {
         build(
             Adapters::on_disk(
                 data,
+                builtin,
                 sink,
                 Arc::new(Clock0),
                 Platform {
@@ -391,7 +427,7 @@ mod tests {
         let inst = &scene.instances[0];
         assert_eq!(inst.plugin_id, "dev.debug");
         assert_eq!(inst.entry_url, "http://tdp0.localhost/p/index.html?v=0.1.0");
-        assert_eq!(inst.signals.len(), 5);
+        assert_eq!(inst.signals.len(), 6);
         // Ảnh mặc định trong gói thành URL cùng origin.
         assert_eq!(
             inst.settings["picture"],
@@ -680,13 +716,149 @@ mod tests {
         assert!(!tmp.path().join("instances").join(id.to_string()).exists());
     }
 
+    fn shipped_dir() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../plugins/builtin")
+    }
+
+    fn build_with_builtin(data: &Path, builtin: PathBuf) -> AppState {
+        build_full(
+            data,
+            Some(builtin),
+            Arc::new(Sink::default()),
+            Arc::new(Surface::default()),
+        )
+    }
+
+    /// Chạy trên chính `plugins/builtin` của repo. Chỉ kiểm tính hợp lệ, không phụ thuộc
+    /// nội dung: sửa plugin thì không phải sửa test này.
+    #[test]
+    fn every_shipped_plugin_is_valid() {
+        let tmp = TempDir::new("composition-builtin");
+        let state = build_with_builtin(tmp.path(), shipped_dir());
+        let folders = std::fs::read_dir(shipped_dir())
+            .unwrap()
+            .flatten()
+            .filter(|e| e.path().is_dir())
+            .count();
+        let list = state.catalog.list();
+        assert_eq!(list.len(), folders, "có plugin có sẵn không hợp lệ");
+        assert!(list.iter().all(|p| p.id.starts_with("builtin.")));
+
+        let index: Value =
+            serde_json::from_slice(&std::fs::read(shipped_dir().join("builtin.json")).unwrap())
+                .unwrap();
+        for id in index["firstRun"].as_array().unwrap() {
+            assert!(list.iter().any(|p| id == p.id.as_str()), "{id} không có");
+        }
+    }
+
+    /// Hai plugin giả, chỉ `builtin.a` có tên trong `firstRun`.
+    fn fake_builtin(tmp: &TempDir) -> PathBuf {
+        let dir = tmp.path().join("builtin");
+        for id in ["builtin.a", "builtin.b"] {
+            let p = dir.join(id);
+            std::fs::create_dir_all(&p).unwrap();
+            std::fs::write(p.join("index.html"), "<p>").unwrap();
+            let m = serde_json::json!({
+                "id": id, "name": id, "version": "1.0.0", "apiVersion": 1,
+                "entry": "index.html", "layout": { "default": "full" }
+            });
+            std::fs::write(p.join("manifest.json"), m.to_string()).unwrap();
+        }
+        std::fs::write(dir.join("builtin.json"), r#"{ "firstRun": ["builtin.a"] }"#).unwrap();
+        dir
+    }
+
+    fn shown(state: &AppState) -> Vec<String> {
+        state
+            .resolved_scene()
+            .instances
+            .into_iter()
+            .map(|i| i.plugin_id)
+            .collect()
+    }
+
+    #[test]
+    fn first_run_shows_listed_builtin_and_removal_survives_restart_and_corruption() {
+        let tmp = TempDir::new("composition-first-run");
+        let dir = fake_builtin(&tmp);
+        let data = tmp.path().join("data");
+        {
+            let state = build_with_builtin(&data, dir.clone());
+            assert_eq!(state.catalog.list().len(), 2);
+            assert_eq!(shown(&state), ["builtin.a"]);
+        }
+        {
+            let state = build_with_builtin(&data, dir.clone());
+            assert_eq!(shown(&state), ["builtin.a"], "mở lại không thêm lần nữa");
+            let id = InstanceId::parse(&state.resolved_scene().instances[0].id).unwrap();
+            state.scenes.remove_instance(&id).unwrap();
+        }
+        assert!(shown(&build_with_builtin(&data, dir.clone())).is_empty());
+        std::fs::write(data.join("app-data.json"), "{ hỏng").unwrap();
+        assert!(shown(&build_with_builtin(&data, dir)).is_empty());
+    }
+
+    /// Đăng ký thư mục dev khi máy có cả bản zip cũ và bản có sẵn mới, rồi mở lại app.
+    #[test]
+    fn dev_folder_over_builtin_survives_restart_with_old_zip_on_disk() {
+        let tmp = TempDir::new("composition-three-sources");
+        let dir = fake_builtin(&tmp);
+        let data = tmp.path().join("data");
+        let copy = |to: &Path, version: &str| {
+            std::fs::create_dir_all(to).unwrap();
+            std::fs::write(to.join("index.html"), "<p>").unwrap();
+            let m = std::fs::read_to_string(dir.join("builtin.a/manifest.json")).unwrap();
+            std::fs::write(to.join("manifest.json"), m.replace("1.0.0", version)).unwrap();
+        };
+        copy(&data.join("plugins/installed/builtin.a"), "0.5.0");
+        let dev = tmp.path().join("dev");
+        copy(&dev, "0.1.0");
+        let id = PluginId::parse("builtin.a").unwrap();
+        let version = |s: &AppState| s.catalog.get(&id).unwrap().manifest().version().to_string();
+
+        let state = build_with_builtin(&data, dir.clone());
+        assert_eq!(version(&state), "1.0.0");
+        state.catalog.register_dev_folder(&dev).unwrap();
+        assert_eq!(version(&state), "0.1.0");
+        drop(state);
+        assert_eq!(version(&build_with_builtin(&data, dir)), "0.1.0");
+    }
+
+    #[test]
+    fn app_runs_with_missing_or_broken_builtin_plugins() {
+        let tmp = TempDir::new("composition-builtin-broken");
+        let dir = tmp.path().join("builtin");
+        std::fs::create_dir_all(dir.join("bad")).unwrap();
+        std::fs::create_dir_all(dir.join("empty")).unwrap();
+        std::fs::write(dir.join("bad/manifest.json"), "{ hỏng").unwrap();
+        std::fs::write(
+            dir.join("builtin.json"),
+            r#"{ "firstRun": ["builtin.not-there", "../x"] }"#,
+        )
+        .unwrap();
+        let build = |data: &str| {
+            build_full(
+                &tmp.path().join(data),
+                Some(dir.clone()),
+                Arc::new(Sink::default()),
+                Arc::new(Surface::default()),
+            )
+        };
+        let state = build("a");
+        assert!(state.catalog.list().is_empty());
+        assert!(state.resolved_scene().instances.is_empty());
+        std::fs::write(dir.join("builtin.json"), "[1,").unwrap();
+        assert!(build("b").resolved_scene().instances.is_empty());
+    }
+
     #[test]
     fn builtin_known_matches_registry() {
         let tmp = TempDir::new("composition-known");
         let state = build_in(&tmp, Arc::new(Sink::default()));
         let known = state.signals.known().signals;
         assert_eq!(known, builtin_known().signals);
-        for n in ["cursor", "time", "audio", "brightness", "system"] {
+        for n in ["cursor", "time", "audio", "brightness", "system", "mic"] {
             assert!(known.iter().any(|s| s.to_string() == n), "{n}");
         }
         assert_eq!(state.catalog.known_capabilities().signals, known);

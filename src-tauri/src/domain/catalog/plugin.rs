@@ -8,6 +8,8 @@ use crate::domain::shared::ids::PluginId;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PluginSource {
+    /// Đi kèm app, chỉ đọc. Bản app mới mang theo bản mới của nó.
+    Builtin,
     /// Cài từ zip, nằm trong thư mục dữ liệu của app.
     Installed,
     /// Thư mục dev của người viết plugin, tự tải lại khi file đổi.
@@ -46,6 +48,16 @@ impl Plugin {
 
     pub fn source(&self) -> PluginSource {
         self.source
+    }
+
+    /// Bản này có được dùng thay bản có sẵn `builtin` cùng id không. Thư mục dev thì luôn
+    /// có; bản cài từ zip chỉ khi mới hơn (cập nhật app xong thì bản có sẵn mới thay bản zip cũ).
+    pub fn overrides_builtin(&self, builtin: &Plugin) -> bool {
+        match self.source {
+            PluginSource::DevFolder => true,
+            PluginSource::Installed => self.manifest.version() > builtin.manifest.version(),
+            PluginSource::Builtin => false,
+        }
     }
 
     /// Chỉ thay bằng gói cùng id và version cao hơn.
@@ -136,6 +148,22 @@ mod tests {
                 .can_be_replaced_by(&manifest(json!({ "id": "nhat.rain", "version": "9.0.0" }))),
             Err(CatalogError::IdMismatch { .. })
         ));
+    }
+
+    #[test]
+    fn builtin_yields_to_dev_folder_and_newer_install_only() {
+        let p = |v: &str, s| Plugin::new(manifest(json!({ "version": v })), s);
+        use PluginSource::{Builtin, DevFolder, Installed};
+        let shipped = p("1.2.0", Builtin);
+        for (other, wins) in [
+            (p("1.3.0", Installed), true),
+            (p("1.2.0", Installed), false),
+            (p("1.1.0", Installed), false),
+            (p("0.1.0", DevFolder), true),
+            (p("9.0.0", Builtin), false),
+        ] {
+            assert_eq!(other.overrides_builtin(&shipped), wins, "{other:?}");
+        }
     }
 
     #[test]

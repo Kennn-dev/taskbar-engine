@@ -36,6 +36,10 @@ const errors: Record<AppErrorCode | "Unknown", [string, string]> = {
     "This version is not newer than the installed one.",
   ],
   PluginNotFound: ["Không tìm thấy plugin.", "Plugin not found."],
+  PluginBuiltin: [
+    "Plugin này đi kèm app nên không gỡ được. Bạn có thể tắt hoặc bỏ nó khỏi cảnh.",
+    "This plugin comes with the app and cannot be removed. You can turn it off or take it out of the scene.",
+  ],
   PluginIdConflict: [
     "Đã có plugin cùng id (bản cài hoặc thư mục dev). Hãy gỡ nó trước.",
     "A plugin with the same id (installed or dev folder) already exists. Remove it first.",
@@ -102,6 +106,7 @@ const ui: Record<Lang, Dict> = {
       "Đã cài plugin, nhưng không thêm được cấu hình kèm gói vào cảnh. Bạn có thể tự thêm plugin ở tab Cảnh.",
     "plugins.empty": "Chưa cài plugin nào.",
     "plugins.dev": "(thư mục dev)",
+    "plugins.builtin": "(có sẵn)",
     "plugins.export": "Xuất zip…",
     "plugins.remove": "Gỡ",
     "plugins.removeAsk": "Gỡ plugin {name}?",
@@ -148,6 +153,7 @@ const ui: Record<Lang, Dict> = {
       "The plugin is installed, but its bundled setup could not be added to the scene. You can add the plugin yourself in the Scene tab.",
     "plugins.empty": "No plugins installed yet.",
     "plugins.dev": "(dev folder)",
+    "plugins.builtin": "(built-in)",
     "plugins.export": "Export zip…",
     "plugins.remove": "Remove",
     "plugins.removeAsk": "Remove plugin {name}?",

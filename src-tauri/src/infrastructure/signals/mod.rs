@@ -5,6 +5,7 @@ pub mod audio;
 pub mod audio_loop;
 pub mod brightness;
 pub mod cursor;
+pub mod mic;
 pub mod on_change;
 pub mod system;
 pub mod ticker;
@@ -32,6 +33,7 @@ pub fn builtin_descriptors() -> Vec<SignalDescriptor> {
         system::descriptor(),
         audio::descriptor(),
         brightness::descriptor(),
+        mic::descriptor(),
     ]
 }
 
@@ -76,6 +78,7 @@ pub fn register_builtin(r: &mut SignalRegistry, deps: &BuiltinDeps) {
         system::descriptor(),
         audio::descriptor(),
         brightness::descriptor(),
+        mic::descriptor(),
     ] {
         r.register(Box::new(Unsupported(d)));
     }
@@ -85,4 +88,6 @@ pub fn register_builtin(r: &mut SignalRegistry, deps: &BuiltinDeps) {
     r.register(Box::<audio::AudioProvider>::default());
     #[cfg(windows)]
     r.register(Box::<brightness::BrightnessProvider>::default());
+    #[cfg(windows)]
+    r.register(Box::<mic::MicProvider>::default());
 }

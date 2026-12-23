@@ -61,6 +61,7 @@ pub struct ConfirmedImport {
     pub dir: PathBuf,
 }
 
+#[derive(Clone)]
 struct Entry {
     plugin: Plugin,
     dir: PathBuf,
@@ -75,6 +76,8 @@ struct Pending {
 #[derive(Default)]
 struct CatalogState {
     plugins: BTreeMap<PluginId, Entry>,
+    /// Plugin đi kèm app, kể cả khi đang bị bản khác cùng id che. Gỡ bản kia thì quay về đây.
+    builtins: BTreeMap<PluginId, Entry>,
     previews: HashMap<String, Pending>,
     next_preview: u64,
 }
@@ -89,27 +92,19 @@ impl CatalogService {
     /// Đọc mọi plugin trên ổ đĩa. Plugin có manifest không hợp lệ (ví dụ cần
     /// tín hiệu bản app này không có) bị bỏ qua và ghi log.
     pub fn new(known: KnownCapabilities, deps: CatalogDeps) -> Self {
-        let mut state = CatalogState::default();
+        let mut entries = Vec::new();
         for stored in deps.repo.scan() {
             match validate(&known, &stored.raw_manifest, &stored) {
-                Ok(manifest) if state.plugins.contains_key(manifest.id()) => {
-                    tracing::warn!(id = %manifest.id(), dir = %stored.dir.display(), "trùng id, giữ bản đọc trước");
-                }
-                Ok(manifest) => {
-                    let id = manifest.id().clone();
-                    state.plugins.insert(
-                        id,
-                        Entry {
-                            plugin: Plugin::new(manifest, stored.source),
-                            dir: stored.dir,
-                        },
-                    );
-                }
+                Ok(manifest) => entries.push(Entry {
+                    plugin: Plugin::new(manifest, stored.source),
+                    dir: stored.dir,
+                }),
                 Err(e) => {
                     tracing::warn!(dir = %stored.dir.display(), error = ?e, "bỏ qua plugin hỏng")
                 }
             }
         }
+        let state = choose(entries);
         Self {
             state: Mutex::new(state),
             known,
@@ -239,6 +234,8 @@ impl CatalogService {
         result
     }
 
+    /// Gỡ bản đã cài hoặc thư mục dev. Nếu nó đang che một plugin có sẵn thì bản có sẵn
+    /// được dùng lại. Plugin có sẵn thì không gỡ được.
     pub fn remove(&self, id: &PluginId) -> Result<(), AppError> {
         {
             let mut state = self.lock();
@@ -247,8 +244,14 @@ impl CatalogService {
                 .get(id)
                 .map(|e| e.plugin.source())
                 .ok_or_else(|| AppError::with(AppErrorCode::PluginNotFound, id.as_str()))?;
+            if source == PluginSource::Builtin {
+                return Err(AppError::with(AppErrorCode::PluginBuiltin, id.as_str()));
+            }
             self.deps.repo.remove(id, source)?;
-            state.plugins.remove(id);
+            match state.builtins.get(id).cloned() {
+                Some(e) => state.plugins.insert(id.clone(), e),
+                None => state.plugins.remove(id),
+            };
         }
         self.deps.repo.purge_trash();
         self.deps.events.publish(DomainEvent::CatalogChanged);
@@ -306,6 +309,36 @@ impl CatalogService {
         self.deps.events.publish(DomainEvent::CatalogChanged);
         Ok(out)
     }
+}
+
+/// Chọn bản được dùng cho từng id. Bản cài hoặc thư mục dev được xét trước (cùng id thì
+/// giữ bản đọc trước), nhưng chỉ khi nó thay được bản có sẵn; còn lại dùng bản có sẵn.
+fn choose(entries: Vec<Entry>) -> CatalogState {
+    let mut state = CatalogState::default();
+    let (builtins, others): (Vec<_>, Vec<_>) = entries
+        .into_iter()
+        .partition(|e| e.plugin.source() == PluginSource::Builtin);
+    for e in builtins {
+        state.builtins.entry(e.plugin.id().clone()).or_insert(e);
+    }
+    for e in others {
+        let id = e.plugin.id().clone();
+        let outdated = state
+            .builtins
+            .get(&id)
+            .is_some_and(|b| !e.plugin.overrides_builtin(&b.plugin));
+        if outdated || state.plugins.contains_key(&id) {
+            tracing::warn!(%id, dir = %e.dir.display(), outdated, "trùng id, không dùng bản này");
+            continue;
+        }
+        state.plugins.insert(id, e);
+    }
+    for (id, e) in &state.builtins {
+        if !state.plugins.contains_key(id) {
+            state.plugins.insert(id.clone(), e.clone());
+        }
+    }
+    state
 }
 
 trait HasFiles {
@@ -822,6 +855,114 @@ mod tests {
         let list = f.svc.list();
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].source, PluginSource::Installed);
+    }
+
+    fn builtin(id: &str, version: &str) -> StoredPackage {
+        StoredPackage {
+            dir: PathBuf::from(format!("app/{id}")),
+            source: PluginSource::Builtin,
+            ..installed(id, version)
+        }
+    }
+
+    #[test]
+    fn builtin_cannot_be_removed() {
+        let f = fixture(vec![builtin("builtin.a", "1.0.0")]);
+        let id = PluginId::parse("builtin.a").unwrap();
+        let err = f.svc.remove(&id).unwrap_err();
+        assert_eq!(err.code, AppErrorCode::PluginBuiltin);
+        assert!(f.svc.get(&id).is_some());
+        assert!(f.repo.removed.lock().unwrap().is_empty());
+        assert!(f.events.events.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn newer_zip_replaces_builtin_and_removing_it_brings_builtin_back() {
+        let f = fixture(vec![builtin("builtin.a", "1.0.0")]);
+        let id = PluginId::parse("builtin.a").unwrap();
+        f.reader
+            .put("same.zip", staged("stg/same", "builtin.a", "1.0.0"));
+        let err = f.svc.preview_import(Path::new("same.zip")).unwrap_err();
+        assert_eq!(err.code, AppErrorCode::VersionNotHigher);
+
+        f.reader
+            .put("new.zip", staged("stg/new", "builtin.a", "1.1.0"));
+        let p = f.svc.preview_import(Path::new("new.zip")).unwrap();
+        assert_eq!(p.current_version.as_deref(), Some("1.0.0"));
+        f.svc.confirm_import(&p.preview_id).unwrap();
+        assert_eq!(f.svc.list()[0].source, PluginSource::Installed);
+
+        f.svc.remove(&id).unwrap();
+        let list = f.svc.list();
+        assert_eq!(list[0].source, PluginSource::Builtin);
+        assert_eq!(list[0].version, "1.0.0");
+        assert_eq!(f.svc.dir_of(&id), Some(PathBuf::from("app/builtin.a")));
+    }
+
+    #[test]
+    fn app_update_with_newer_builtin_wins_over_old_zip() {
+        for (zip, shipped, source) in [
+            ("1.1.0", "1.0.0", PluginSource::Installed),
+            ("1.1.0", "1.1.0", PluginSource::Builtin),
+            ("1.1.0", "2.0.0", PluginSource::Builtin),
+        ] {
+            let f = fixture(vec![
+                installed("builtin.a", zip),
+                builtin("builtin.a", shipped),
+            ]);
+            assert_eq!(f.svc.list()[0].source, source, "{zip} / {shipped}");
+        }
+    }
+
+    /// Đủ ba nguồn cùng id, như sau khi mở lại app (danh sách quét từ đĩa).
+    #[test]
+    fn all_three_sources_pick_dev_unless_zip_is_newer_than_builtin() {
+        let mut dev = installed("builtin.a", "0.1.0");
+        dev.source = PluginSource::DevFolder;
+        for (zip, shipped, source) in [
+            ("1.0.0", "3.0.0", PluginSource::DevFolder),
+            ("4.0.0", "3.0.0", PluginSource::Installed),
+        ] {
+            let (z, b) = (installed("builtin.a", zip), builtin("builtin.a", shipped));
+            for all in [
+                vec![z.clone(), dev.clone(), b.clone()],
+                vec![b, z, dev.clone()],
+            ] {
+                assert_eq!(
+                    fixture(all).svc.list()[0].source,
+                    source,
+                    "{zip} / {shipped}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn duplicate_builtin_ids_fall_back_to_the_same_one() {
+        let mut second = builtin("builtin.a", "2.0.0");
+        second.dir = PathBuf::from("app/copy");
+        let f = fixture(vec![
+            builtin("builtin.a", "1.0.0"),
+            second,
+            installed("builtin.a", "5.0.0"),
+        ]);
+        let id = PluginId::parse("builtin.a").unwrap();
+        f.svc.remove(&id).unwrap();
+        assert_eq!(f.svc.dir_of(&id), Some(PathBuf::from("app/builtin.a")));
+    }
+
+    #[test]
+    fn dev_folder_can_stand_in_for_builtin() {
+        let f = fixture(vec![builtin("dev.thing", "3.0.0")]);
+        let s = f
+            .svc
+            .register_dev_folder(Path::new("D:/dev/thing"))
+            .unwrap();
+        assert_eq!(s.source, PluginSource::DevFolder);
+        f.svc
+            .remove(&PluginId::parse("dev.thing").unwrap())
+            .unwrap();
+        assert_eq!(f.svc.list()[0].source, PluginSource::Builtin);
     }
 
     #[test]

@@ -48,6 +48,9 @@ export function PluginsTab({
           <li key={p.id} data-plugin={p.id}>
             <span>{pick(p.name, lang, p.id)}</span> <small>{p.version}</small>
             {p.source === "dev" && <small> {t("plugins.dev", lang)}</small>}
+            {p.source === "builtin" && (
+              <small> {t("plugins.builtin", lang)}</small>
+            )}
             <button
               type="button"
               data-export
@@ -56,14 +59,16 @@ export function PluginsTab({
             >
               {t("plugins.export", lang)}
             </button>
-            <button
-              type="button"
-              data-remove
-              disabled={s.busy || s.preview !== null}
-              onClick={() => void s.askRemove(p)}
-            >
-              {t("plugins.remove", lang)}
-            </button>
+            {p.source !== "builtin" && (
+              <button
+                type="button"
+                data-remove
+                disabled={s.busy || s.preview !== null}
+                onClick={() => void s.askRemove(p)}
+              >
+                {t("plugins.remove", lang)}
+              </button>
+            )}
           </li>
         ))}
       </ul>

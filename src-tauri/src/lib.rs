@@ -92,19 +92,28 @@ pub fn run() {
             #[cfg(not(windows))]
             let process_port: Arc<dyn crate::application::ports::PluginProcessControl> =
                 Arc::new(NoProcesses);
+            // Cửa sổ overlay được tạo sau `manage`, rồi mới gắn vào đây.
+            #[cfg(windows)]
+            let overlay = Arc::new(
+                crate::infrastructure::win32::overlay_surface::Win32OverlaySurface::detached(),
+            );
+            #[cfg(windows)]
+            let surface: Arc<dyn crate::application::ports::OverlaySurface> = overlay.clone();
+            #[cfg(not(windows))]
+            let surface: Arc<dyn crate::application::ports::OverlaySurface> = Arc::new(NoSurface);
             let adapters = composition::Adapters::on_disk(
                 &data_dir,
+                composition::builtin_plugins_dir(app.path().resource_dir().ok()),
                 sink.clone(),
                 Arc::new(SystemClock),
                 composition::Platform {
                     probe: probe(),
-                    surface: overlay_surface(app),
+                    surface,
                     pointer: pointer(),
                     fonts: fonts(),
                     processes: process_port,
                 },
             )?;
-            // `manage` ngay: lệnh (vd `get_resolved_scene`) gọi sớm không lỗi vì thiếu state.
             app.manage(composition::build(adapters));
             let state = app.state::<presentation::app_state::AppState>();
             // Watchdog giết renderer theo origin của plugin: adapter cần bể origin dùng chung.
@@ -131,6 +140,13 @@ pub fn run() {
                 if let Err(e) = composition::dev_bootstrap(&state, &dir) {
                     tracing::warn!(plugin = name, error = ?e, "không nạp được plugin dev");
                 }
+            }
+            create_windows(app)?;
+            #[cfg(windows)]
+            match app.get_webview_window("overlay").map(|w| w.hwnd()) {
+                Some(Ok(h)) => overlay.attach(h.0 as isize),
+                Some(Err(e)) => tracing::warn!(error = %e, "không lấy được HWND overlay"),
+                None => tracing::warn!("không có cửa sổ overlay"),
             }
             // Tray tới Task 19 mới có; bản debug mở sẵn cửa sổ cài đặt để QA M1.
             #[cfg(debug_assertions)]
@@ -224,30 +240,19 @@ fn fonts() -> Arc<dyn crate::application::ports::FontCatalog> {
     }
 }
 
-/// Cửa sổ overlay thật, ban đầu click xuyên qua (`InteractionTracker` bật nhận click). Không lấy được HWND thì dùng
-/// bản rỗng: app vẫn chạy, chỉ không đặt được overlay.
-fn overlay_surface(app: &tauri::App) -> Arc<dyn crate::application::ports::OverlaySurface> {
-    #[cfg(windows)]
-    {
-        use crate::application::ports::OverlaySurface;
-        use crate::infrastructure::win32::overlay_surface::Win32OverlaySurface;
-        match app.get_webview_window("overlay").map(|w| w.hwnd()) {
-            Some(Ok(h)) => {
-                let surface = Win32OverlaySurface::new(h.0 as isize);
-                surface.set_click_through(true);
-                return Arc::new(surface);
-            }
-            Some(Err(e)) => tracing::warn!(error = %e, "không lấy được HWND overlay"),
-            None => tracing::warn!("không có cửa sổ overlay"),
-        }
+/// Tạo các cửa sổ khai báo trong `tauri.conf.json` (đều để `create: false`). Chỉ gọi sau
+/// khi mọi state đã `manage`: trang web gọi lệnh ngay khi nạp.
+fn create_windows(app: &tauri::App) -> tauri::Result<()> {
+    for config in &app.config().app.windows {
+        tauri::WebviewWindowBuilder::from_config(app, config)?.build()?;
     }
-    #[cfg(not(windows))]
-    let _ = app;
-    Arc::new(NoSurface)
+    Ok(())
 }
 
+#[cfg(not(windows))]
 struct NoSurface;
 
+#[cfg(not(windows))]
 impl crate::application::ports::OverlaySurface for NoSurface {
     fn place(&self, _g: &crate::domain::display::geometry::OverlayGeometry) {}
     fn set_click_through(&self, _on: bool) {}

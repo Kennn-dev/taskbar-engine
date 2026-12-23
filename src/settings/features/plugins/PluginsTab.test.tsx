@@ -289,6 +289,16 @@ describe("PluginsTab", () => {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   });
 
+  it("builtin_plugin_is_labelled_and_has_no_remove_button", async () => {
+    const { api } = fakeApi({
+      listPlugins: vi.fn(async () => [{ ...snow, source: "builtin" }]),
+    });
+    await open(api);
+    expect(screen.getByText("(có sẵn)")).toBeTruthy();
+    expect(document.querySelector("[data-remove]")).toBeNull();
+    expect(document.querySelector("[data-export]")).not.toBeNull();
+  });
+
   it("export_uses_id_and_version_as_file_name", async () => {
     const { api } = fakeApi();
     await open(api);
