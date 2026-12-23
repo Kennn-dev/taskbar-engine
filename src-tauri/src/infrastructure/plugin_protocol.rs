@@ -361,10 +361,11 @@ pub fn csp_for(m: &Manifest, origin: &Origin) -> String {
     .join("; ")
 }
 
-/// `Connection-Allowlist` của plugin (Chromium 152 trở lên). CSP không quản WebRTC, DNS
-/// prefetch, preconnect hay việc trang tự chuyển đi nơi khác; header này quản hết, và mặc
-/// định chặn WebRTC. `redirects=allow` giữ cho domain khai báo được chuyển hướng: đích vẫn
-/// bị CSP `connect-src` (fetch) và `frame-src` của trang overlay (chuyển trang) kiểm.
+/// `Connection-Allowlist` của plugin. CSP không quản WebRTC và việc trang tự chuyển đi nơi
+/// khác (đã đo); header này chặn cả hai, và theo đặc tả thì cả DNS prefetch, preconnect.
+/// Cần Chromium `ALLOWLIST_MIN_MAJOR` trở lên. `redirects=allow` giữ cho domain khai báo
+/// được chuyển hướng: đích vẫn bị CSP `connect-src` (fetch) và `frame-src` của trang overlay
+/// (chuyển trang) kiểm.
 pub fn connection_allowlist_for(m: &Manifest) -> String {
     let mut hosts: Vec<String> = m
         .permissions()
@@ -378,6 +379,20 @@ pub fn connection_allowlist_for(m: &Manifest) -> String {
         .collect::<Vec<_>>()
         .join(" ");
     format!("({list}); redirects=allow")
+}
+
+/// Bản Chromium đầu tiên hiểu `Connection-Allowlist`. Cũ hơn thì chỉ còn `frame-src`: plugin
+/// vẫn gửi được dữ liệu qua WebRTC và sang trang của plugin khác.
+const ALLOWLIST_MIN_MAJOR: u32 = 152;
+
+/// WebView có chặn được mọi đường gửi dữ liệu của plugin không. Không đọc được version thì
+/// coi là không.
+pub fn webview_enforces_allowlist(version: &str) -> bool {
+    version
+        .split('.')
+        .next()
+        .and_then(|major| major.trim().parse::<u32>().ok())
+        .is_some_and(|major| major >= ALLOWLIST_MIN_MAJOR)
 }
 
 pub fn content_type(file: &str) -> &'static str {
@@ -784,7 +799,7 @@ mod tests {
     fn every_bundled_response_carries_allowlist() {
         let env = env();
         let s = slot(&env, "nhat.snow");
-        // Trang nào trong gói cũng mở được như một trang, và worker có chính sách riêng.
+        // Plugin tự chuyển được sang trang khác trong gói, nên không chỉ `entry` mới cần.
         for path in ["/p/index.html", "/p/js/app.js"] {
             let r = env.proto.handle(s, path);
             assert_eq!(
@@ -792,6 +807,20 @@ mod tests {
                 Some("(response-origin \"https://api.open-meteo.com/*\"); redirects=allow"),
                 "{path}"
             );
+        }
+    }
+
+    #[test]
+    fn old_or_unknown_webview_does_not_enforce_allowlist() {
+        for (version, ok) in [
+            ("152.0.3900.1", true),
+            ("159.0.8154.112", true),
+            ("151.0.3800.9", false),
+            ("99.0.1", false),
+            ("", false),
+            ("abc", false),
+        ] {
+            assert_eq!(webview_enforces_allowlist(version), ok, "{version}");
         }
     }
 
