@@ -2,7 +2,7 @@
 
 ## Trạng thái hiện tại
 - **Mốc:** M3 ⏳ (M2 đã merge, PR #3) · **Task kế tiếp:** Task 19 · **Nhánh:** `m3` (đi từ `main` @670f624)
-- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. Báo session plugin: spec đổi — tên dành riêng `instance.json`/`instance-files/`, file bị bỏ khi xuất (file ẩn, `node_modules`, `.zip`), giới hạn manifest/`instance.json` 1 MB, chuỗi 32 000 ký tự, `default` 32 tầng; loại *làm rõ (siết)*, ngày 2026-12-23. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 (click/kéo) và 15.5–15.7 (âm thanh) mới. QA M3 (docs/qa/M3.md): 17.1–17.6, 18.1–18.7. Báo session plugin: spec đổi — tín hiệu mới `mic` `{ supported, active, level }`, loại *thêm*, ngày 2026-12-23. QA mèo trắng (docs/qa/white-cat.md): 21.1–21.18 (22.1–22.5 đã đạt).
+- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. Báo session plugin: spec đổi — tên dành riêng `instance.json`/`instance-files/`, file bị bỏ khi xuất (file ẩn, `node_modules`, `.zip`), giới hạn manifest/`instance.json` 1 MB, chuỗi 32 000 ký tự, `default` 32 tầng; loại *làm rõ (siết)*, ngày 2026-12-23. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 (click/kéo) và 15.5–15.7 (âm thanh) mới. QA M3 (docs/qa/M3.md): 17.1–17.6, 18.1–18.7. Báo session plugin: spec đổi — tín hiệu mới `mic` `{ supported, active, level }`, loại *thêm*, ngày 2026-12-23. QA mèo trắng (docs/qa/white-cat.md): 21.1–21.18 (22.2–22.5 đã đạt), 22.1 kỳ vọng mới.
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
@@ -23,6 +23,7 @@
 - Review: PASS_WITH_NOTES (2 trung bình, 8 thấp). Đã sửa cả 10, gồm: thư mục dev bị mất sau khi mở lại app nếu còn bản zip cũ; luật tách plugin lách được và báo nhầm (nay đọc tên thật từ đĩa, có test); `app-data.json` hỏng không còn bị coi là lần mở đầu. LẶP LẠI: thêm dòng vào skill `plugin-contract` và `architecture-guard`.
 - Còn để Task 20: kiểm tài nguyên trong bộ cài thật, và tìm đường dẫn máy build còn sót trong file chạy bản release.
 - Lỗi gặp khi chạy trên máy Nhat (có từ trước Task 22): 6/10 lần mở, overlay trống vì trang web gọi lệnh trước khi `AppState` được `manage`. Đã sửa: cửa sổ để `create: false`, `setup` tạo sau khi `manage`; `Win32OverlaySurface` gắn HWND sau và giữ lệnh tới sớm. Sửa này chưa qua reviewer. Test: `tests/windows_after_state.rs`.
+- Đổi sau khi merge (Nhat yêu cầu 2026-12-23): lần mở đầu taskbar để trống, người dùng tự thêm mèo; `firstRun` để rỗng. QA 22.1 đổi kỳ vọng, cần kiểm lại.
 - QA 22.1–22.5 đạt trên máy Nhat (AI chạy, không dùng chuột thật).
 - Session sau bắt đầu từ: Task 18.
 
