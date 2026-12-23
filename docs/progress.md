@@ -1,8 +1,8 @@
 # Progress — sổ bàn giao giữa các session AI
 
 ## Trạng thái hiện tại
-- **Mốc:** M3 ⏳ (M2 đã merge, PR #3) · **Task kế tiếp:** Task 18 · **Nhánh:** `claude/project-thread-unkyka` (đi từ `main` @670f624)
-- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 (click/kéo) và 15.5–15.7 (âm thanh) mới. QA M3 (docs/qa/M3.md): 17.1–17.6.
+- **Mốc:** M3 ⏳ (M2 đã merge, PR #3) · **Task kế tiếp:** Task 18 · **Nhánh:** `m3` (đi từ `main` @670f624)
+- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. Báo session plugin: spec đổi — tên dành riêng `instance.json`/`instance-files/`, file bị bỏ khi xuất (file ẩn, `node_modules`, `.zip`), giới hạn manifest/`instance.json` 1 MB, chuỗi 32 000 ký tự, `default` 32 tầng; loại *làm rõ (siết)*, ngày 2026-12-23. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 (click/kéo) và 15.5–15.7 (âm thanh) mới. QA M3 (docs/qa/M3.md): 17.1–17.6.
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
@@ -25,7 +25,7 @@
 - **Bản sửa vòng 2 chưa có reviewer xem lại** (quy trình tối đa 2 vòng); reviewer ghi là không cần vòng 3 nếu các test trên đỏ rồi xanh.
 - Cần Nhat:
   - docs/qa/M3.md 17.1–17.6.
-  - **Câu hỏi về spec:** `instance.json` và `instance-files/` ở gốc gói giờ là tên dành riêng cho cấu hình chia sẻ, nhưng `plugin-api-spec.md` chưa ghi. Plugin nào tự dùng hai tên này thì khi xuất sẽ bị thiếu file. Đồng ý chạy `/spec-change` để ghi hai tên này, cùng các trần ở trên (chuỗi 32 000 ký tự, manifest 1 MB, `default` 32 tầng) và những file bị bỏ khi xuất (file ẩn, `node_modules`, mọi `.zip`; plugin nào thật sự cần chúng thì gói xuất ra bị thiếu) không?
+  - **Câu hỏi về spec:** `instance.json` và `instance-files/` ở gốc gói giờ là tên dành riêng cho cấu hình chia sẻ, nhưng `plugin-api-spec.md` chưa ghi. Plugin nào tự dùng hai tên này thì khi xuất sẽ bị thiếu file. → Nhat đồng ý (2026-12-23), đã ghi vào spec mục 2 và Changelog.
 - Session sau bắt đầu từ: Task 18.
 
 ### 2026-12-22 · /milestone M2 — review cả nhánh, sửa lỗi · ⏸ chờ QA tay

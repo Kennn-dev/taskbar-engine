@@ -27,6 +27,9 @@ Mỗi lần plugin được thêm vào một cảnh thì tạo ra một **instan
 - Chia sẻ dưới dạng **file zip**, trong đó `manifest.json` nằm ở gốc zip.
 - **Mọi thư viện phải đóng gói sẵn trong plugin.** Không được tải từ CDN, vì mạng bị chặn mặc định (mục 7).
 - Kích thước gói tối đa 50 MB.
+- **Tên dành riêng ở gốc gói:** `instance.json` và thư mục `instance-files/`. Host dùng hai tên này khi người dùng "Chia sẻ…" một instance (gửi kèm cấu hình và ảnh của họ). Plugin không được tự đặt file hay thư mục trùng hai tên này (không phân biệt hoa thường): khi xuất gói, host bỏ chúng đi và thay bằng cấu hình chia sẻ (nếu có).
+- **File bị bỏ khi xuất gói:** file hay thư mục ẩn (tên bắt đầu bằng `.`, ví dụ `.env`, `.git`), thư mục `node_modules`, và mọi file `.zip`. Plugin cần thư viện thì đóng gói sẵn thành file thường (ví dụ `lib/three.min.js`).
+- **Giới hạn khác:** `manifest.json` tối đa 1 MB; `instance.json` tối đa 1 MB; mọi giá trị chuỗi của tùy chỉnh tối đa 32 000 ký tự (kể cả khi không khai `maxLength`); `default` của loại tùy chỉnh host chưa hỗ trợ lồng tối đa 32 tầng.
 
 ## 3. manifest.json
 
@@ -242,3 +245,4 @@ Nếu viết plugin mà thấy bộ khung thiếu, thì **ghi lại và đề xu
 |---|---|---|
 | 2026-12-18 | Bản đầu tiên của API v1: tín hiệu mở rộng được, `optionalSignals`, `interactive` + hit regions, một plugin có sẵn (Tuyết / mưa) | — |
 | 2026-12-20 | Plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng của plugin) | thêm |
+| 2026-12-23 | Ghi rõ tên dành riêng `instance.json`, `instance-files/`; file bị bỏ khi xuất (file ẩn, `node_modules`, `.zip`); giới hạn manifest / `instance.json` 1 MB, chuỗi 32 000 ký tự, `default` 32 tầng. Plugin có sẵn (Tuyết / mưa, debug) không bị ảnh hưởng | làm rõ (siết, không lên `apiVersion` vì v1 chưa phát hành) |
