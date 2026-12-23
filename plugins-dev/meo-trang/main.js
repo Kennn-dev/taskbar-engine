@@ -18,6 +18,7 @@
   let mic = null;
   let hour = null;
   let scale = 2; // pixel màn hình cho mỗi ô
+  let left = 0; // mép trái của canvas trong instance, pixel màn hình
   let frame = null;
   let drawn = "";
   let timer = null;
@@ -34,19 +35,28 @@
   /** Mép dưới của taskbar, nơi mèo đứng, theo pixel màn hình. */
   const ground = () => Math.round((geo.taskbarTop + geo.taskbarHeight) * dpr());
 
+  /** Đoạn của instance mà mèo ở (tỉ lệ). Bên phải chừa chỗ cho đồng hồ và khay hệ thống. */
+  const PLACES = { left: [0.02, 0.25], center: [0.38, 0.62], right: [0.62, 0.84], all: [0, 1] };
+  /** Hẹp hơn chừng này (ô) thì mèo không có chỗ chơi. */
+  const MIN_ROOM = 90;
+
   function applyGeometry(g) {
     if (!g) return;
     geo = g;
-    const w = Math.max(1, Math.round(g.width * dpr()));
+    // Số nguyên để pixel luôn vuông và nét.
+    scale = Math.max(1, Math.floor((g.taskbarHeight * dpr()) / CAT_H));
+    const full = Math.max(1, Math.round(g.width * dpr()));
+    const [from, to] = PLACES[settings.place] || PLACES.left;
+    const w = Math.min(full, Math.max(MIN_ROOM * scale, Math.round((to - from) * full)));
     const h = Math.max(1, Math.round(g.height * dpr()));
+    left = Math.min(full - w, Math.round(from * full));
     // Gán kích thước là xóa trắng canvas: chỉ làm khi thật sự đổi.
     if (canvas.width !== w) canvas.width = w;
     if (canvas.height !== h) canvas.height = h;
-    canvas.style.width = `${g.width}px`;
-    canvas.style.height = `${g.height}px`;
-    // Số nguyên để pixel luôn vuông và nét.
-    scale = Math.max(1, Math.floor((g.taskbarHeight * dpr()) / CAT_H));
-    brain.resize(Math.floor(canvas.width / scale));
+    canvas.style.left = `${left / dpr()}px`;
+    canvas.style.width = `${w / dpr()}px`;
+    canvas.style.height = `${h / dpr()}px`;
+    brain.resize(Math.floor(w / scale));
     redraw();
   }
 
@@ -58,7 +68,7 @@
       sleepTo: Number(settings.sleepTo),
       micReaction: settings.micReaction !== false,
     });
-    redraw();
+    applyGeometry(geo);
   }
 
   /** Vẽ lại ngay, không chờ nhịp kế tiếp (lúc ngủ nhịp rất thưa, mèo sẽ nháy). */
@@ -149,12 +159,13 @@
   function reportHits(now, force) {
     if (!force && now - hitsAt < HIT_EVERY) return;
     const k = scale / dpr();
+    const x0 = left / dpr();
     const bottom = geo.taskbarTop + geo.taskbarHeight;
     const rects = [];
     if (interactive && frame) {
       const b = catBox();
-      rects.push({ x: b.x * k, y: bottom - b.h * k, w: b.w * k, h: b.h * k });
-      if (frame.yarn) rects.push({ x: frame.yarn.x * k, y: bottom - YARN * k, w: YARN * k, h: YARN * k });
+      rects.push({ x: x0 + b.x * k, y: bottom - b.h * k, w: b.w * k, h: b.h * k });
+      if (frame.yarn) rects.push({ x: x0 + frame.yarn.x * k, y: bottom - YARN * k, w: YARN * k, h: YARN * k });
     }
     const key = JSON.stringify(rects);
     if (key === hits) return;
@@ -202,8 +213,7 @@
   function onSignal(name, p) {
     if (!p) return;
     if (name === "cursor" && geo) {
-      const k = dpr() / scale;
-      brain.moveCursor(p.x * k, (p.y * dpr() - (ground() - CAT_H * scale)) / scale);
+      brain.moveCursor((p.x * dpr() - left) / scale, (p.y * dpr() - (ground() - CAT_H * scale)) / scale);
       nudge();
     } else if (name === "time") {
       hour = Number.isInteger(p.hour) ? p.hour : null;
@@ -234,7 +244,7 @@
       case "init":
         locale = d.locale || "vi";
         interactive = !!d.interactive;
-        applyGeometry(d.geometry);
+        geo = d.geometry || null;
         applySettings(d.settings);
         send("ready");
         start();

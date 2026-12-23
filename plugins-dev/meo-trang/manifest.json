@@ -1,7 +1,7 @@
 {
   "id": "dev.meo-trang",
   "name": { "vi": "Mèo trắng", "en": "White cat" },
-  "version": "0.1.0",
+  "version": "0.2.0",
   "apiVersion": 1,
   "author": "Taskbar Decor",
   "description": {
@@ -11,8 +11,8 @@
   "entry": "index.html",
   "icon": "icon.png",
   "layout": {
-    "default": "region",
-    "allowed": ["region", "full"],
+    "default": "full",
+    "allowed": ["full", "region"],
     "defaultRegion": { "from": 0.05, "to": 0.3 },
     "wantsOverflow": true
   },
@@ -23,6 +23,13 @@
   "settings": [
     { "key": "name", "type": "text", "label": { "vi": "Tên mèo", "en": "Cat's name" }, "default": "Bông", "maxLength": 20,
       "description": { "vi": "Hiện khi bạn bấm vào mèo", "en": "Shown when you click the cat" } },
+    { "key": "place", "type": "select", "label": { "vi": "Chỗ ở của mèo", "en": "Where the cat lives" }, "default": "left",
+      "options": [
+        { "value": "left", "label": { "vi": "Bên trái", "en": "Left" } },
+        { "value": "center", "label": { "vi": "Ở giữa", "en": "Middle" } },
+        { "value": "right", "label": { "vi": "Bên phải (cạnh khay hệ thống)", "en": "Right (next to the tray)" } },
+        { "value": "all", "label": { "vi": "Cả thanh taskbar", "en": "Whole taskbar" } }
+      ] },
     { "key": "yarnColor", "type": "color", "label": { "vi": "Màu cuộn len", "en": "Yarn color" }, "default": "#e25478" },
     { "key": "activity", "type": "select", "label": { "vi": "Độ hiếu động", "en": "Activity" }, "default": "normal",
       "options": [

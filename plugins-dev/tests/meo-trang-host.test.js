@@ -102,3 +102,46 @@ it("does not meow from a mic value left over from before the pause", () => {
   vi.advanceTimersByTime(1000);
   expect(meowing()).toBe(false);
 });
+
+it("lives in the chosen part of the taskbar and moves there at once", () => {
+  const wide = { ...GEO, width: 1920 };
+  const spot = () => {
+    const [cat, yarn] = last("hitRegions").data;
+    return [Math.min(cat.x, yarn.x), Math.max(cat.x + cat.w, yarn.x + yarn.w)];
+  };
+  host("resize", { geometry: wide });
+  const bounds = { left: [0, 500], center: [700, 1220], right: [1150, 1640] };
+  for (const [place, [from, to]] of Object.entries(bounds)) {
+    host("settingsChanged", { settings: { ...SETTINGS, place } });
+    vi.advanceTimersByTime(200);
+    const [a, b] = spot();
+    expect(a, place).toBeGreaterThanOrEqual(from);
+    expect(b, place).toBeLessThanOrEqual(to);
+    expect(parseFloat(canvas.style.left), place).toBeGreaterThanOrEqual(from);
+    expect(canvas.width, place).toBeLessThanOrEqual(to - from);
+  }
+  host("settingsChanged", { settings: { ...SETTINGS, place: "all" } });
+  expect([canvas.style.left, canvas.width]).toEqual(["0px", 1920]);
+});
+
+it("sees the cursor and clicks at the right spot when living on the right", () => {
+  host("resize", { geometry: { ...GEO, width: 1920 } });
+  host("settingsChanged", { settings: { ...SETTINGS, place: "right" } });
+  vi.advanceTimersByTime(200);
+  const before = last("hitRegions").data[0];
+  signal("cursor", { x: before.x + before.w / 2, y: 70 });
+  vi.advanceTimersByTime(100);
+  // Mèo ngồi lại nhìn chuột: vùng click là dáng ngồi, đúng chỗ cũ.
+  const cat = last("hitRegions").data[0];
+  expect(Math.abs(cat.x - before.x)).toBeLessThan(12);
+  expect(cat.h).toBe(45);
+});
+
+it("keeps enough room to play when its instance is narrow", () => {
+  host("resize", { geometry: { ...GEO, width: 300 } });
+  host("settingsChanged", { settings: { ...SETTINGS, place: "right" } });
+  vi.advanceTimersByTime(200);
+  expect(last("hitRegions").data).toHaveLength(2);
+  const { x, w } = last("hitRegions").data[1];
+  expect(x + w).toBeLessThanOrEqual(300);
+});
