@@ -219,6 +219,8 @@ Kèm theo là một **repo mẫu** (template plugin) và **tài liệu bộ khun
 
 _(Bổ sung 2026-12-23)_ Mèo trắng là plugin có sẵn thứ hai, code ở `plugins/builtin/white-cat/`, đi kèm bộ cài; xem ADR 0009. Phần dưới nói về Tuyết / mưa.
 
+_(Bổ sung 2026-12-24)_ Tuyết rơi cũng viết trong repo app (`plugins/builtin/weather-fall/`), đọng ở đáy taskbar; mưa làm sau. Spec mục 11 là bản đúng, phần dưới giữ lại làm bối cảnh.
+
 Plugin có sẵn viết ở session riêng: **Tuyết / mưa** (chọn kiểu, mật độ, độ dạt theo chuột, màu, đọng trên mép). Chi tiết ở mục 11 của `2026-12-18-plugin-api-spec.md`. Plugin này **không nằm trong phạm vi dự án host**: nó được viết trước, ở một session riêng, rồi import vào app bằng đường import zip thông thường (5.9). Từ đó có ba hệ quả:
 
 - **Bộ khung phải được chốt trước khi viết dòng code nào.** Nguồn chuẩn duy nhất là `2026-12-18-plugin-api-spec.md`, cả host và plugin đều làm theo tài liệu này. Muốn đổi bộ khung thì phải sửa tài liệu trước, rồi cả hai bên làm theo.
