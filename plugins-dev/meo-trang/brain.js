@@ -20,6 +20,9 @@
   const IDLE_SLEEP = 5 * 60 * 1000;
   /** Bị đánh thức trong giờ ngủ thì thức thêm chừng này. */
   const STAY_AWAKE = 20 * 1000;
+  /** Cuộn len rơi (ô/giây²) và tốc độ ném tối đa (ô/giây). */
+  const GRAVITY = 260;
+  const MAX_THROW = 90;
 
   const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 
@@ -70,7 +73,9 @@
     let cfg = { activity: "normal", sleepFrom: 23, sleepTo: 7, micReaction: true };
     const voice = createVoice();
     const cat = { x: 0, facing: 1 };
-    const yarn = { x: 0, v: 0, roll: 0 };
+    // y: độ cao so với mặt đất; vy: tốc độ đi lên; held: người dùng đang kéo.
+    const yarn = { x: 0, y: 0, v: 0, vy: 0, roll: 0, held: false };
+    let ceiling = 0;
     let clock = 0;
     let act = { kind: "sit", left: 2000 };
     let clicked = 0;
@@ -112,7 +117,29 @@
       return false;
     }
 
+    let heldX = 0;
+
+    function fall(dt) {
+      if (yarn.y <= 0 && yarn.vy <= 0) return;
+      yarn.vy -= (GRAVITY * dt) / 1000;
+      yarn.y = Math.min(ceiling, yarn.y + (yarn.vy * dt) / 1000);
+      if (yarn.y > 0) return;
+      yarn.y = 0;
+      yarn.vy = yarn.vy < -25 ? -yarn.vy * 0.45 : 0;
+    }
+
     function rollYarn(dt) {
+      if (yarn.held) {
+        // Đo tốc độ tay để lúc thả thì cuộn len văng theo.
+        if (dt > 0) {
+          const v = ((yarn.x - heldX) * 1000) / dt;
+          yarn.v = clamp((yarn.v + v) / 2, -MAX_THROW, MAX_THROW);
+          yarn.roll += yarn.x - heldX;
+          heldX = yarn.x;
+        }
+        return;
+      }
+      fall(dt);
       if (yarn.v === 0) return;
       yarn.x += (yarn.v * dt) / 1000;
       yarn.roll += (yarn.v * dt) / 1000;
@@ -128,6 +155,17 @@
     const walking = (speed) => pose({ pose: "walk", frame: Math.floor((clock * speed) / 2600) % 4 });
     const wag = () => Math.floor(clock / 700) % 2;
     const blink = () => (clock % 3700 < 140 ? "shut" : "open");
+
+    /** Người dùng đang cầm cuộn len: mèo chạy theo, với tay hoặc nhảy lên bắt. */
+    function chaseHand(dt) {
+      const side = yarn.x + YARN / 2 >= cat.x + CAT_W / 2 ? 1 : -1;
+      const speed = act_().speed * 2.5;
+      if (!goTo(side > 0 ? yarn.x - 19 : yarn.x + YARN - 7, speed, dt)) return walking(speed);
+      cat.facing = side;
+      const beat = Math.floor(clock / 220) % 2;
+      if (yarn.y > 5) return pose({ eyes: "open", look: side, hop: beat * 3 });
+      return pose({ frame: wag(), eyes: "happy", look: side, paw: 1 + beat });
+    }
 
     function play(dt) {
       if (act.bat > 0) {
@@ -150,7 +188,7 @@
       const speed = act_().speed * 1.8;
       if (goTo(spot, speed, dt)) {
         cat.facing = side;
-        if (Math.abs(yarn.v) < 6) {
+        if (Math.abs(yarn.v) < 6 && yarn.y === 0) {
           act.bat = 420;
           act.hit = false;
         }
@@ -192,8 +230,11 @@
       configure(next) {
         cfg = { ...cfg, ...next };
       },
-      resize(width) {
+      /** `ceil`: cuộn len được nhấc cao tối đa bao nhiêu ô mà không bị cắt. */
+      resize(width, ceil = 0) {
         W = width;
+        ceiling = Math.max(0, ceil);
+        yarn.y = clamp(yarn.y, 0, ceiling);
         cat.x = clamp(cat.x, 0, maxX());
         yarn.x = clamp(yarn.x, 0, yarnMax());
         if (act.kind === "walk") act.to = clamp(act.to, 0, maxX());
@@ -211,7 +252,24 @@
         if (!hasYarn()) return;
         awake = STAY_AWAKE;
         yarn.v = (yarn.x + YARN / 2 >= W / 2 ? -1 : 1) * (35 + rand() * 15);
-        act = { kind: "play", bats: 3, bat: 0 };
+        act = { kind: "play", bats: 3, bat: 0, byUser: true };
+      },
+      grabYarn() {
+        if (!hasYarn()) return;
+        Object.assign(yarn, { held: true, v: 0, vy: 0 });
+        heldX = yarn.x;
+      },
+      /** Kéo cuộn len tới (x, y) theo ô; luôn bị giữ trong vùng của mèo. */
+      dragYarn(x, y) {
+        if (!yarn.held || !Number.isFinite(x) || !Number.isFinite(y)) return;
+        yarn.x = clamp(x, 0, yarnMax());
+        yarn.y = clamp(y, 0, ceiling);
+      },
+      dropYarn() {
+        if (!yarn.held) return;
+        yarn.held = false;
+        awake = STAY_AWAKE;
+        act = { kind: "play", bats: 3, bat: 0, byUser: true };
       },
       step(dt, { mic = null, hour = null } = {}) {
         clock += dt;
@@ -232,6 +290,14 @@
         } else if (v.speaking) {
           state = "meow";
           f = pose({ frame: wag(), mouth: v.mouth });
+        } else if (yarn.held) {
+          state = "play";
+          awake = STAY_AWAKE;
+          f = chaseHand(dt);
+        } else if (act.kind === "play" && act.byUser) {
+          // Người dùng vừa ném len: chuột còn ở gần, nhưng chơi thì vui hơn nhìn.
+          state = "play";
+          f = wander(dt);
         } else if (near) {
           state = "look";
           const d = cursor.x - (cat.x + CAT_W / 2);
@@ -249,7 +315,9 @@
           x: Math.round(cat.x),
           facing: cat.facing,
           ...f,
-          yarn: hasYarn() ? { x: Math.round(yarn.x), frame: Math.floor(yarn.roll / 3) } : null,
+          yarn: hasYarn()
+            ? { x: Math.round(yarn.x), y: Math.round(yarn.y), frame: Math.floor(yarn.roll / 3), held: yarn.held }
+            : null,
         };
       },
     };

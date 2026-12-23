@@ -177,6 +177,77 @@ describe("states", () => {
   });
 });
 
+describe("dragging the yarn", () => {
+  const make = () => {
+    const b = brainApi.createBrain({ width: 200, rand: seeded(7) });
+    b.resize(200, 20);
+    b.step(50, {});
+    return b;
+  };
+
+  it("follows the hand but never leaves the safe area", () => {
+    const b = make();
+    b.grabYarn();
+    b.dragYarn(120, 9);
+    expect(b.step(16, {}).yarn).toMatchObject({ x: 120, y: 9, held: true });
+    b.dragYarn(9999, 9999);
+    expect(b.step(16, {}).yarn).toMatchObject({ x: 192, y: 20 });
+    b.dragYarn(-9999, -9999);
+    expect(b.step(16, {}).yarn).toMatchObject({ x: 0, y: 0 });
+    b.dragYarn(NaN, NaN);
+    expect(b.step(16, {}).yarn).toMatchObject({ x: 0, y: 0 });
+  });
+
+  it("falls, rolls the way it was thrown and stays inside", () => {
+    const b = make();
+    b.grabYarn();
+    for (let x = 60; x <= 100; x += 4) {
+      b.dragYarn(x, 18);
+      b.step(33, {});
+    }
+    b.dropYarn();
+    let maxX = 0;
+    let f;
+    for (let t = 0; t < 3000; t += 50) {
+      f = b.step(50, {});
+      maxX = Math.max(maxX, f.yarn.x);
+      expect(f.yarn.x).toBeGreaterThanOrEqual(0);
+      expect(f.yarn.x).toBeLessThanOrEqual(192);
+      expect(f.yarn.y).toBeGreaterThanOrEqual(0);
+      expect(f.yarn.y).toBeLessThanOrEqual(20);
+    }
+    expect(f.yarn).toMatchObject({ y: 0, held: false });
+    expect(maxX).toBeGreaterThan(101);
+  });
+
+  it("the cat comes along and plays, even with the cursor right there", () => {
+    const b = make();
+    b.grabYarn();
+    b.dragYarn(150, 0);
+    let paws = 0;
+    let f;
+    for (let t = 0; t < 12_000; t += 50) {
+      b.moveCursor(154, 10);
+      f = b.step(50, { hour: 2 });
+      expect(f.state).toBe("play");
+      paws += f.paw > 0 ? 1 : 0;
+    }
+    expect(paws).toBeGreaterThan(0);
+    expect(Math.abs(f.x + 13 - 154)).toBeLessThan(22);
+    b.dropYarn();
+    b.moveCursor(154, 10);
+    expect(b.step(50, {}).state).toBe("play");
+  });
+
+  it("clamps a held yarn when the ceiling drops", () => {
+    const b = make();
+    b.grabYarn();
+    b.dragYarn(50, 20);
+    b.resize(200, 8);
+    expect(b.step(16, {}).yarn.y).toBe(8);
+  });
+});
+
 describe("sprites", () => {
   it("every pose is a full grid that only uses known colors", () => {
     const base = { facing: 1, frame: 0, eyes: "open", mouth: "shut", look: 0, paw: 0 };

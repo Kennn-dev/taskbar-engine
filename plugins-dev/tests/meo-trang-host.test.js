@@ -145,3 +145,40 @@ it("keeps enough room to play when its instance is narrow", () => {
   const { x, w } = last("hitRegions").data[1];
   expect(x + w).toBeLessThanOrEqual(300);
 });
+
+function pointer(type, x, y) {
+  const e = new MouseEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true });
+  Object.defineProperty(e, "pointerId", { value: 1 });
+  canvas.dispatchEvent(e);
+}
+
+it("drags the yarn inside the cat's area and lets go on release, pause or when turned off", () => {
+  const yarn = () => {
+    host("settingsChanged", { settings: SETTINGS });
+    vi.advanceTimersByTime(150);
+    return last("hitRegions").data[1];
+  };
+  const grab = () => {
+    const y = yarn();
+    pointer("pointerdown", y.x + y.w / 2, y.y + y.h / 2);
+    pointer("pointermove", 5000, -500);
+    return yarn();
+  };
+  const right = canvas.offsetLeft + parseFloat(canvas.style.left) + canvas.width;
+  const held = grab();
+  expect(held.x + held.w).toBeLessThanOrEqual(right);
+  expect(held.x + held.w).toBeGreaterThan(right - 6);
+  expect(held.y).toBeGreaterThanOrEqual(0);
+  expect(held.y).toBeLessThan(6);
+  pointer("pointerup", 5000, -500);
+  vi.advanceTimersByTime(3000);
+  expect(yarn().y).toBe(72);
+  for (const letGo of [() => (host("pause"), host("resume")), () => (host("interactionChanged", { enabled: false }), host("interactionChanged", { enabled: true }))]) {
+    expect(grab().y).toBeLessThan(6);
+    letGo();
+    vi.advanceTimersByTime(3000);
+    expect(yarn().y).toBe(72);
+    pointer("pointermove", 0, 0);
+    expect(yarn().y).toBe(72);
+  }
+});

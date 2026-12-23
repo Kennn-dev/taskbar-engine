@@ -5,6 +5,8 @@
 
   const TICK = 50;
   const TICK_ASLEEP = 400;
+  /** Nhịp nhanh khi đang kéo hoặc cuộn len đang rơi, để theo kịp tay. */
+  const TICK_DRAG = 16;
   const HIT_EVERY = 100;
 
   const canvas = document.getElementById("c");
@@ -56,7 +58,7 @@
     canvas.style.left = `${left / dpr()}px`;
     canvas.style.width = `${w / dpr()}px`;
     canvas.style.height = `${h / dpr()}px`;
-    brain.resize(Math.floor(w / scale));
+    brain.resize(Math.floor(w / scale), headroom() + CAT_H - YARN);
     redraw();
   }
 
@@ -134,10 +136,13 @@
     const top = base - Math.min(room, frame.hop) * scale;
     const labelY = base - Math.min(room, 2) * scale;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    if (frame.yarn) {
-      cells(yarnGrid(frame.yarn.frame), frame.yarn.x, ground() - YARN * scale, yarnPalette(settings.yarnColor));
-    }
+    const y = frame.yarn;
+    const ball = () => cells(yarnGrid(y.frame), y.x, ground() - (y.y + YARN) * scale, yarnPalette(settings.yarnColor));
+    // Đang cầm hay đang bay thì cuộn len ở trước mặt mèo.
+    const inFront = y && (y.held || y.y > 0);
+    if (y && !inFront) ball();
     cells(catGrid(frame), frame.x, top, PALETTE);
+    if (inFront) ball();
     if (frame.state === "meow" && frame.mouth !== "shut") {
       pixelText(locale.startsWith("vi") ? "meo!" : "meow!", labelY, "#f5a0b2");
     } else if (frame.state === "sleep") {
@@ -165,7 +170,7 @@
     if (interactive && frame) {
       const b = catBox();
       rects.push({ x: x0 + b.x * k, y: bottom - b.h * k, w: b.w * k, h: b.h * k });
-      if (frame.yarn) rects.push({ x: x0 + frame.yarn.x * k, y: bottom - YARN * k, w: YARN * k, h: YARN * k });
+      if (frame.yarn) rects.push({ x: x0 + frame.yarn.x * k, y: bottom - (frame.yarn.y + YARN) * k, w: YARN * k, h: YARN * k });
     }
     const key = JSON.stringify(rects);
     if (key === hits) return;
@@ -184,7 +189,8 @@
     frame = brain.step(dt, { mic, hour });
     draw();
     reportHits(now, false);
-    schedule(frame.state === "sleep" ? TICK_ASLEEP : TICK);
+    const lively = frame.yarn && (frame.yarn.held || frame.yarn.y > 0);
+    schedule(lively ? TICK_DRAG : frame.state === "sleep" ? TICK_ASLEEP : TICK);
   }
 
   function schedule(ms) {
@@ -200,6 +206,7 @@
   }
 
   function stop() {
+    letGo();
     running = false;
     clearTimeout(timer);
     timer = null;
@@ -223,17 +230,56 @@
     }
   }
 
+  /** Vị trí con trỏ theo ô: x từ mép trái canvas, up là độ cao so với mặt đất. */
+  function pointerCell(e) {
+    return { x: (e.clientX * dpr() - left) / scale, up: (ground() - e.clientY * dpr()) / scale };
+  }
+
+  function thingAt({ x, up }) {
+    const y = frame.yarn;
+    if (y && x >= y.x && x < y.x + YARN && up >= y.y && up <= y.y + YARN) return "yarn";
+    const b = catBox();
+    return x >= b.x && x < b.x + b.w && up <= b.h + frame.hop ? "cat" : null;
+  }
+
+  // Đang kéo cuộn len: chỗ cầm (lệch so với góc cuộn len) và đã nhúc nhích chưa.
+  let drag = null;
+
+  function letGo() {
+    if (!drag) return;
+    const { moved } = drag;
+    drag = null;
+    brain.dropYarn();
+    if (!moved) brain.clickYarn();
+    canvas.style.cursor = "";
+  }
+
   canvas.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || !frame || !geo) return;
-    const x = (e.offsetX * dpr()) / scale;
-    const up = (ground() - e.offsetY * dpr()) / scale;
-    const b = catBox();
-    const onCat = x >= b.x && x < b.x + b.w && up <= b.h + frame.hop;
-    const onYarn = frame.yarn && x >= frame.yarn.x && x < frame.yarn.x + YARN && up <= YARN;
-    if (onYarn) brain.clickYarn();
-    else if (onCat) brain.clickCat();
-    nudge();
+    const at = pointerCell(e);
+    const thing = thingAt(at);
+    if (thing === "yarn") {
+      drag = { dx: at.x - frame.yarn.x, dy: at.up - frame.yarn.y, from: at, moved: false };
+      brain.grabYarn();
+      canvas.setPointerCapture?.(e.pointerId);
+      canvas.style.cursor = "grabbing";
+    } else if (thing === "cat") {
+      brain.clickCat();
+    }
+    schedule(0);
   });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!frame || !geo) return;
+    const at = pointerCell(e);
+    if (!drag) {
+      canvas.style.cursor = thingAt(at) === "yarn" ? "grab" : "";
+      return;
+    }
+    if (!drag.moved && Math.hypot(at.x - drag.from.x, at.up - drag.from.up) < 1.5) return;
+    drag.moved = true;
+    brain.dragYarn(at.x - drag.dx, at.up - drag.dy);
+  });
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) canvas.addEventListener(type, letGo);
 
   window.addEventListener("message", (ev) => {
     if (ev.source !== parent) return;
@@ -269,6 +315,7 @@
         break;
       case "interactionChanged":
         interactive = !!d.enabled;
+        if (!interactive) letGo();
         if (geo) reportHits(performance.now(), true);
         break;
       case "ping":

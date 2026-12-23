@@ -20,6 +20,7 @@
 | 21.14 | Phóng to rồi thu nhỏ một cửa sổ (phần tràn bị cắt rồi hiện lại) | Mèo không nháy hay biến mất | ___ |
 | 21.15 | Đang ghi âm và nói: mở video toàn màn hình rồi thoát, làm 3 lần | Mèo chạy lại, vẫn meo theo câu; không meo khi đã im | ___ |
 | 21.16 | Tùy chỉnh "Chỗ ở của mèo": lần lượt Trái, Giữa, Phải, Cả thanh | Mèo chuyển sang chỗ mới ngay và chỉ đi trong đoạn đó; bên phải không đè lên đồng hồ | ___ |
+| 21.17 | Cầm cuộn len kéo qua lại, nhấc lên cao, kéo ra ngoài đoạn mèo ở, rồi thả hoặc ném | Len theo tay nhưng dừng ở mép đoạn và không bị cắt phía trên; mèo chạy theo, với hoặc nhảy bắt. Thả ra thì len rơi, nảy, lăn và mèo đuổi theo | ___ |
 
 ## Góp ý thêm (sẽ chuyển vào backlog)
 -
