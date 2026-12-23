@@ -2,10 +2,17 @@
 
 ## Trạng thái hiện tại
 - **Mốc:** M3 ⏳ (M2 đã merge, PR #3) · **Task kế tiếp:** Task 19 · **Nhánh:** `m3` (đi từ `main` @670f624)
-- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. Báo session plugin: spec đổi — tên dành riêng `instance.json`/`instance-files/`, file bị bỏ khi xuất (file ẩn, `node_modules`, `.zip`), giới hạn manifest/`instance.json` 1 MB, chuỗi 32 000 ký tự, `default` 32 tầng; loại *làm rõ (siết)*, ngày 2026-12-23. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 (click/kéo) và 15.5–15.7 (âm thanh) mới. QA M3 (docs/qa/M3.md): 17.1–17.6, 18.1–18.7. Báo session plugin: spec đổi — tín hiệu mới `mic` `{ supported, active, level }`, loại *thêm*, ngày 2026-12-23. QA mèo trắng (docs/qa/white-cat.md): 21.1–21.18 (22.2–22.5 đã đạt), 22.1 kỳ vọng mới.
+- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. Báo session plugin: spec đổi — tên dành riêng `instance.json`/`instance-files/`, file bị bỏ khi xuất (file ẩn, `node_modules`, `.zip`), giới hạn manifest/`instance.json` 1 MB, chuỗi 32 000 ký tự, `default` 32 tầng; loại *làm rõ (siết)*, ngày 2026-12-23. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 (click/kéo) và 15.5–15.7 (âm thanh) mới. QA M3 (docs/qa/M3.md): 17.1–17.6, 18.1–18.7. Báo session plugin: spec đổi — tín hiệu mới `mic` `{ supported, active, level }`, loại *thêm*, ngày 2026-12-23. QA mèo trắng (docs/qa/white-cat.md): 21.1–21.18 (22.2–22.5 đã đạt), 22.1 kỳ vọng mới. QA tuyết rơi (docs/qa/weather-fall.md): 23.1–23.8; duyệt sửa mục 11 của spec cho khớp plugin tuyết.
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
+
+### 2026-12-23 · Task 23 — Plugin tuyết rơi có sẵn (Nhat yêu cầu, làm song song M3) · ⏸ chờ QA tay
+- Đã làm: `plugins/builtin/weather-fall/`: tuyết rơi khắp taskbar, đọng thành lớp gợn ở đáy, dạt theo chuột; 6 tùy chỉnh. Không đụng engine. `firstRun` vẫn rỗng: người dùng tự thêm vào cảnh.
+- Đã chạy: trong Chromium với host giả nhỏ (iframe sandbox, 48 px, scale 200%, nền tối và sáng). Chưa chạy trên taskbar thật.
+- Test thấy đỏ trước (đỏ vì chưa có file).
+- Lệch spec mục 11: tuyết đọng ở **đáy** taskbar thay vì mép trên, và chỉ rơi trong taskbar (Nhat mô tả như vậy); chưa có kiểu mưa. Giữ id `builtin.weather-fall` để thêm mưa sau mà không mất cấu hình.
+- Cần Nhat: docs/qa/weather-fall.md; đồng ý cập nhật mục 11 của spec theo các điểm trên (`/spec-change`).
 
 ### 2026-12-23 · Task 18 — Tab Cảnh đầy đủ, tab Cài đặt chung · ⏸ chờ QA tay
 - Đã làm: nhiều cảnh (tạo, đổi tên, xóa có hỏi lại), kéo thả thứ tự lớp, vị trí, độ rõ, cho phép click, chạy lại plugin lỗi, gợi ý cài lại plugin thiếu, cảnh báo quá 8 plugin, viền nét đứt trên taskbar quanh plugin đang sửa. Tab Cài đặt chung: click, vẽ tràn, chiều cao, pin, khởi động cùng Windows, ngôn ngữ.
