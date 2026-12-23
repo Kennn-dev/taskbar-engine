@@ -361,8 +361,8 @@ pub fn csp_for(m: &Manifest, origin: &Origin) -> String {
     .join("; ")
 }
 
-/// `Connection-Allowlist` của plugin. CSP không quản WebRTC và việc trang tự chuyển đi nơi
-/// khác (đã đo); header này chặn cả hai, và theo đặc tả thì cả DNS prefetch, preconnect.
+/// `Connection-Allowlist` của plugin. CSP không quản WebRTC, DNS prefetch, preconnect và
+/// việc trang tự chuyển đi nơi khác; header này chặn cả bốn (đo trên WebView2 159).
 /// Cần Chromium `ALLOWLIST_MIN_MAJOR` trở lên. `redirects=allow` giữ cho domain khai báo
 /// được chuyển hướng: đích vẫn bị CSP `connect-src` (fetch) và `frame-src` của trang overlay
 /// (chuyển trang) kiểm.
@@ -382,7 +382,7 @@ pub fn connection_allowlist_for(m: &Manifest) -> String {
 }
 
 /// Bản Chromium đầu tiên hiểu `Connection-Allowlist`. Cũ hơn thì chỉ còn `frame-src`: plugin
-/// vẫn gửi được dữ liệu qua WebRTC và sang trang của plugin khác.
+/// vẫn gửi được dữ liệu qua WebRTC, tên miền tra DNS, preconnect và sang trang của plugin khác.
 const ALLOWLIST_MIN_MAJOR: u32 = 152;
 
 /// WebView có chặn được mọi đường gửi dữ liệu của plugin không. Không đọc được version thì

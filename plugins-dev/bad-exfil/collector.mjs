@@ -67,5 +67,5 @@ writeFileSync(file, JSON.stringify({ ip, ...PORTS }));
 console.log(`Đang nghe ở ${ip} trong ${seconds} giây. Giờ mở app với TASKBAR_DEV_PLUGINS=bad-exfil.`);
 setTimeout(() => {
   if (leaks.size) stop(1, `Có ${leaks.size} đường lọt.`);
-  stop(0, "Không nhận được gì. Chỉ là đạt nếu log app có dòng `bad-exfil: navigate` (plugin đã thử hết).");
+  stop(0, "Không nhận được gì. Chỉ là đạt nếu console của trang overlay có dòng `bad-exfil: navigate` (plugin đã thử hết).");
 }, seconds * 1000);

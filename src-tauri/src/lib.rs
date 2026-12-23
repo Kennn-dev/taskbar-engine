@@ -147,7 +147,7 @@ pub fn run() {
                 if !crate::infrastructure::plugin_protocol::webview_enforces_allowlist(&version) {
                     tracing::warn!(
                         version,
-                        "WebView2 quá cũ: plugin vẫn gửi được dữ liệu ra ngoài qua WebRTC"
+                        "WebView2 quá cũ: plugin vẫn gửi được dữ liệu ra ngoài qua WebRTC và DNS"
                     );
                 }
             }
