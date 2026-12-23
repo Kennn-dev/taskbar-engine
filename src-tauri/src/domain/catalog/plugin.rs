@@ -50,16 +50,13 @@ impl Plugin {
         self.source
     }
 
-    /// Có hai bản cùng id trên máy: bản này có được dùng thay `other` không.
-    /// Thư mục dev luôn hơn bản có sẵn; bản cài từ zip chỉ hơn bản có sẵn khi mới hơn
-    /// (cập nhật app xong thì bản có sẵn mới thay bản zip cũ). Còn lại giữ bản đọc trước.
-    pub fn takes_precedence_over(&self, other: &Plugin) -> bool {
-        use PluginSource::{Builtin, DevFolder, Installed};
-        match (self.source, other.source) {
-            (DevFolder, Builtin) => true,
-            (Installed, Builtin) => self.manifest.version() > other.manifest.version(),
-            (Builtin, Installed) => self.manifest.version() >= other.manifest.version(),
-            _ => false,
+    /// Bản này có được dùng thay bản có sẵn `builtin` cùng id không. Thư mục dev thì luôn
+    /// có; bản cài từ zip chỉ khi mới hơn (cập nhật app xong thì bản có sẵn mới thay bản zip cũ).
+    pub fn overrides_builtin(&self, builtin: &Plugin) -> bool {
+        match self.source {
+            PluginSource::DevFolder => true,
+            PluginSource::Installed => self.manifest.version() > builtin.manifest.version(),
+            PluginSource::Builtin => false,
         }
     }
 
@@ -163,12 +160,10 @@ mod tests {
             (p("1.2.0", Installed), false),
             (p("1.1.0", Installed), false),
             (p("0.1.0", DevFolder), true),
+            (p("9.0.0", Builtin), false),
         ] {
-            assert_eq!(other.takes_precedence_over(&shipped), wins, "{other:?}");
-            assert_eq!(shipped.takes_precedence_over(&other), !wins, "{other:?}");
+            assert_eq!(other.overrides_builtin(&shipped), wins, "{other:?}");
         }
-        assert!(!p("9.0.0", DevFolder).takes_precedence_over(&p("1.0.0", Installed)));
-        assert!(!shipped.takes_precedence_over(&shipped));
     }
 
     #[test]

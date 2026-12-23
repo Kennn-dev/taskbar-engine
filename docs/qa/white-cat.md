@@ -24,7 +24,7 @@
 | 21.18 | Rê chuột qua lại trên mèo vài lượt (không bấm), rồi dừng; sau đó chỉ lướt chuột ngang qua một lần | Vuốt thì mèo lim dim, hiện trái tim, ngừng khoảng 1,5 giây thì thôi. Lướt qua một lần thì chỉ nhìn theo | Giả lập trong app thật (0.4.0): đạt. Chuột thật (Nhat): ___ |
 | 22.1 | Tắt app, đổi tên thư mục dữ liệu `%APPDATA%\\app.decorhost.desktop`, mở app (giả lập người dùng mới) | Mèo có ngay trên taskbar và trong tab Plugin, ghi "(có sẵn)", không có nút "Gỡ" | ___ |
 | 22.2 | Bỏ mèo khỏi cảnh, mở lại app | Mèo không tự quay lại; vẫn thêm lại được từ danh sách plugin | ___ |
-| 22.3 | Sửa một file trong `plugins/builtin/white-cat/`, mở lại app dev | Thấy thay đổi, không phải build lại Rust | ___ |
+| 22.3 | Sửa một file trong `plugins/builtin/white-cat/`, mở lại app dev | Thấy thay đổi, không phải sửa code engine (`tauri dev` có thể tự biên dịch lại vài giây) | ___ |
 | 22.4 | Cài zip mèo có version cao hơn, rồi bấm "Gỡ" | Chạy bản zip; gỡ xong thì quay về bản có sẵn, mèo vẫn trên taskbar | ___ |
 
 ## Góp ý thêm (sẽ chuyển vào backlog)

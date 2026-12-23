@@ -96,8 +96,9 @@ impl SceneRepository for JsonSceneRepository {
         }
     }
 
+    /// File hỏng vừa được đổi thành `.bak` cũng tính là đã từng có dữ liệu.
     fn exists(&self) -> bool {
-        self.path.exists()
+        self.path.exists() || self.path.with_extension("json.bak").exists()
     }
 
     fn save(&self, book: &SceneBook) -> Result<(), StorageError> {
@@ -130,6 +131,10 @@ mod tests {
         assert!(!JsonSceneRepository::new(tmp.path()).exists());
         JsonSceneRepository::new(tmp.path()).save(&book).unwrap();
         assert!(JsonSceneRepository::new(tmp.path()).exists());
+        fs::write(tmp.path().join("app-data.json"), "{ hỏng").unwrap();
+        let repo = JsonSceneRepository::new(tmp.path());
+        repo.load();
+        assert!(repo.exists(), "dữ liệu hỏng không phải lần mở đầu");
     }
 
     #[test]

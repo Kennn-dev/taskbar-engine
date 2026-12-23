@@ -182,3 +182,29 @@ it("drags the yarn inside the cat's area and lets go on release, pause or when t
     expect(yarn().y).toBe(72);
   }
 });
+
+it.each(["pointercancel", "lostpointercapture"])("lets the yarn fall on %s", (type) => {
+  const y = last("hitRegions").data[1];
+  pointer("pointerdown", y.x + 5, y.y + 5);
+  pointer("pointermove", y.x + 5, -500);
+  vi.advanceTimersByTime(200);
+  expect(last("hitRegions").data[1].y).toBeLessThan(6);
+  pointer(type, 0, 0);
+  vi.advanceTimersByTime(3000);
+  expect(last("hitRegions").data[1].y).toBe(72);
+});
+
+it("keeps a held yarn inside the new area when the place changes mid-drag", () => {
+  host("resize", { geometry: { ...GEO, width: 1920 } });
+  host("settingsChanged", { settings: { ...SETTINGS, place: "all" } });
+  vi.advanceTimersByTime(150);
+  const y = last("hitRegions").data[1];
+  pointer("pointerdown", y.x + 5, y.y + 5);
+  pointer("pointermove", 1900, 60);
+  vi.advanceTimersByTime(150);
+  host("settingsChanged", { settings: { ...SETTINGS, place: "left" } });
+  vi.advanceTimersByTime(150);
+  const held = last("hitRegions").data[1];
+  expect(held.x + held.w).toBeLessThanOrEqual(1920 * 0.25 + 1);
+  pointer("pointerup", 0, 0);
+});

@@ -26,7 +26,7 @@ Nói gọn, dự án này là **một công cụ chạy và quản lý plugin**.
 - Click/kéo trực tiếp vào decor, bật/tắt được ở mức toàn app và từng instance (5.2a).
 - Có chế độ dành cho người viết plugin: nạp plugin từ thư mục, tự tải lại khi sửa code, mở được devtools.
 - Bộ khung plugin được chốt thành một tài liệu riêng (`2026-12-18-plugin-api-spec.md`), dùng chung cho dự án host và session viết plugin (xem 5.8).
-- Một plugin có sẵn: Tuyết / mưa _(Nhat quyết định)_.
+- Plugin có sẵn: Tuyết / mưa _(Nhat quyết định)_ và Mèo trắng _(Nhat quyết định 2026-12-23, ADR 0009)_.
 - Chia sẻ plugin bằng file zip, khi cài thì hiện rõ các quyền plugin xin.
 - Decor được tràn lên trên mép taskbar, có cài đặt cho phần này.
 
@@ -217,7 +217,9 @@ Kèm theo là một **repo mẫu** (template plugin) và **tài liệu bộ khun
 
 ### 5.8 Plugin có sẵn — viết ở session riêng _(Nhat quyết định)_
 
-Chỉ có **một plugin có sẵn: Tuyết / mưa** (chọn kiểu, mật độ, độ dạt theo chuột, màu, đọng trên mép). Chi tiết ở mục 11 của `2026-12-18-plugin-api-spec.md`. Plugin này **không nằm trong phạm vi dự án host**: nó được viết trước, ở một session riêng, rồi import vào app bằng đường import zip thông thường (5.9). Từ đó có ba hệ quả:
+_(Bổ sung 2026-12-23)_ Mèo trắng là plugin có sẵn thứ hai, code ở `plugins/builtin/white-cat/`, đi kèm bộ cài; xem ADR 0009. Phần dưới nói về Tuyết / mưa.
+
+Plugin có sẵn viết ở session riêng: **Tuyết / mưa** (chọn kiểu, mật độ, độ dạt theo chuột, màu, đọng trên mép). Chi tiết ở mục 11 của `2026-12-18-plugin-api-spec.md`. Plugin này **không nằm trong phạm vi dự án host**: nó được viết trước, ở một session riêng, rồi import vào app bằng đường import zip thông thường (5.9). Từ đó có ba hệ quả:
 
 - **Bộ khung phải được chốt trước khi viết dòng code nào.** Nguồn chuẩn duy nhất là `2026-12-18-plugin-api-spec.md`, cả host và plugin đều làm theo tài liệu này. Muốn đổi bộ khung thì phải sửa tài liệu trước, rồi cả hai bên làm theo.
 - **Session plugin cần một host giả để chạy thử**, vì lúc đó app chưa có. Host giả là một trang web: nạp plugin vào iframe cách ly, tự sinh form cài đặt từ manifest, giả lập các tín hiệu (chuột lấy từ chuột thật trên trang, giờ chỉnh được, âm thanh từ micro hoặc từ một file nhạc, thanh trượt độ sáng). Phần này thuộc session plugin, đi kèm SDK.

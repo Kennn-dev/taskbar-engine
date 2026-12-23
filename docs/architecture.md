@@ -120,7 +120,7 @@ struct SettingSchema(Vec<SettingDef>);   // biết default, kẹp giá trị, nh
 struct Permissions { network: Vec<Hostname> }
 
 // Entity / aggregate root
-struct Plugin { manifest: Manifest, source: PluginSource /* Installed | DevFolder */ }
+struct Plugin { manifest: Manifest, source: PluginSource /* Builtin | Installed | DevFolder */ }
 impl Plugin {
     fn can_be_replaced_by(&self, incoming: &Manifest) -> Result<(), CatalogError>; // chỉ version cao hơn
     fn declared_capabilities(&self) -> Vec<Capability>;  // để UI hiện quyền

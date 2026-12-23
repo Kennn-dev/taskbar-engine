@@ -59,7 +59,7 @@ impl Adapters {
     /// `builtin`: thư mục plugin đi kèm app (ngoài thư mục dữ liệu, chỉ đọc).
     pub fn on_disk(
         data: &Path,
-        builtin: PathBuf,
+        builtin: Option<PathBuf>,
         sink: Arc<dyn EventSink>,
         clock: Arc<dyn Clock>,
         platform: Platform,
@@ -69,8 +69,13 @@ impl Adapters {
             ZipPackageReader::new(data.join("staging"), MAX_PACKAGE_BYTES, MAX_PACKAGE_FILES);
         // Gói tạm của lần chạy trước (app tắt giữa lúc xem trước) không còn ai dùng.
         reader.clean_staging();
+        let mut plugins = FsPluginRepository::new(data.join("plugins"))?;
+        match builtin {
+            Some(dir) => plugins = plugins.with_builtin(dir),
+            None => tracing::warn!("không tìm thấy thư mục plugin có sẵn"),
+        }
         Ok(Self {
-            plugins: Arc::new(FsPluginRepository::new(data.join("plugins"))?.with_builtin(builtin)),
+            plugins: Arc::new(plugins),
             reader: Arc::new(reader),
             scenes: Arc::new(JsonSceneRepository::new(data)),
             assets: Arc::new(FsAssetStore::new(data.join("instances"))),
@@ -154,16 +159,17 @@ pub fn build(a: Adapters) -> AppState {
 }
 
 /// Thư mục plugin đi kèm app: bản debug đọc thẳng `plugins/builtin` trong repo (sửa file,
-/// mở lại app là thấy), bản phát hành đọc bản chép trong thư mục tài nguyên.
-pub fn builtin_plugins_dir(resources: Option<PathBuf>) -> PathBuf {
+/// mở lại app là thấy), bản phát hành đọc bản chép trong thư mục tài nguyên. `None` khi
+/// không biết thư mục tài nguyên ở đâu: app chạy như không có plugin có sẵn.
+pub fn builtin_plugins_dir(resources: Option<PathBuf>) -> Option<PathBuf> {
     #[cfg(debug_assertions)]
     {
         let _ = resources;
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../plugins/builtin")
+        Some(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../plugins/builtin"))
     }
     #[cfg(not(debug_assertions))]
     {
-        resources.unwrap_or_default().join("plugins")
+        resources.map(|r| r.join("plugins"))
     }
 }
 
@@ -185,6 +191,7 @@ pub fn dev_bootstrap(state: &AppState, dir: &Path) -> Result<(), AppError> {
 }
 
 /// Thư mục plugin gỡ lỗi trong repo (chỉ dùng ở debug build).
+#[cfg(debug_assertions)]
 pub fn debug_plugin_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../plugins-dev/debug")
 }
@@ -340,12 +347,12 @@ mod tests {
 
     /// Hầu hết test không cần plugin có sẵn: trỏ vào thư mục không tồn tại.
     fn build_at(data: &Path, sink: Arc<Sink>, surface: Arc<Surface>) -> AppState {
-        build_full(data, data.join("no-builtin"), sink, surface)
+        build_full(data, None, sink, surface)
     }
 
     fn build_full(
         data: &Path,
-        builtin: PathBuf,
+        builtin: Option<PathBuf>,
         sink: Arc<Sink>,
         surface: Arc<Surface>,
     ) -> AppState {
@@ -709,21 +716,26 @@ mod tests {
         assert!(!tmp.path().join("instances").join(id.to_string()).exists());
     }
 
-    fn build_shipped(data: &Path) -> AppState {
+    fn shipped_dir() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../plugins/builtin")
+    }
+
+    fn build_with_builtin(data: &Path, builtin: PathBuf) -> AppState {
         build_full(
             data,
-            builtin_plugins_dir(None),
+            Some(builtin),
             Arc::new(Sink::default()),
             Arc::new(Surface::default()),
         )
     }
 
-    /// Chạy trên chính `plugins/builtin` của repo, không nhắc tên plugin nào.
+    /// Chạy trên chính `plugins/builtin` của repo. Chỉ kiểm tính hợp lệ, không phụ thuộc
+    /// nội dung: sửa plugin thì không phải sửa test này.
     #[test]
-    fn every_shipped_plugin_is_valid_and_first_run_shows_the_listed_ones() {
+    fn every_shipped_plugin_is_valid() {
         let tmp = TempDir::new("composition-builtin");
-        let state = build_shipped(tmp.path());
-        let folders = std::fs::read_dir(builtin_plugins_dir(None))
+        let state = build_with_builtin(tmp.path(), shipped_dir());
+        let folders = std::fs::read_dir(shipped_dir())
             .unwrap()
             .flatten()
             .filter(|e| e.path().is_dir())
@@ -732,35 +744,85 @@ mod tests {
         assert_eq!(list.len(), folders, "có plugin có sẵn không hợp lệ");
         assert!(list.iter().all(|p| p.id.starts_with("builtin.")));
 
-        let index: Value = serde_json::from_slice(
-            &std::fs::read(builtin_plugins_dir(None).join("builtin.json")).unwrap(),
-        )
-        .unwrap();
-        let shown: Vec<Value> = state
+        let index: Value =
+            serde_json::from_slice(&std::fs::read(shipped_dir().join("builtin.json")).unwrap())
+                .unwrap();
+        for id in index["firstRun"].as_array().unwrap() {
+            assert!(list.iter().any(|p| id == p.id.as_str()), "{id} không có");
+        }
+    }
+
+    /// Hai plugin giả, chỉ `builtin.a` có tên trong `firstRun`.
+    fn fake_builtin(tmp: &TempDir) -> PathBuf {
+        let dir = tmp.path().join("builtin");
+        for id in ["builtin.a", "builtin.b"] {
+            let p = dir.join(id);
+            std::fs::create_dir_all(&p).unwrap();
+            std::fs::write(p.join("index.html"), "<p>").unwrap();
+            let m = serde_json::json!({
+                "id": id, "name": id, "version": "1.0.0", "apiVersion": 1,
+                "entry": "index.html", "layout": { "default": "full" }
+            });
+            std::fs::write(p.join("manifest.json"), m.to_string()).unwrap();
+        }
+        std::fs::write(dir.join("builtin.json"), r#"{ "firstRun": ["builtin.a"] }"#).unwrap();
+        dir
+    }
+
+    fn shown(state: &AppState) -> Vec<String> {
+        state
             .resolved_scene()
             .instances
-            .iter()
-            .map(|i| Value::String(i.plugin_id.clone()))
-            .collect();
-        assert!(!shown.is_empty());
-        assert_eq!(Value::Array(shown), index["firstRun"]);
+            .into_iter()
+            .map(|i| i.plugin_id)
+            .collect()
     }
 
     #[test]
-    fn builtin_removed_from_scene_stays_gone_after_restart() {
-        let tmp = TempDir::new("composition-builtin-gone");
+    fn first_run_shows_listed_builtin_and_removal_survives_restart_and_corruption() {
+        let tmp = TempDir::new("composition-first-run");
+        let dir = fake_builtin(&tmp);
+        let data = tmp.path().join("data");
         {
-            let state = build_shipped(tmp.path());
-            for i in state.resolved_scene().instances {
-                state
-                    .scenes
-                    .remove_instance(&InstanceId::parse(&i.id).unwrap())
-                    .unwrap();
-            }
+            let state = build_with_builtin(&data, dir.clone());
+            assert_eq!(state.catalog.list().len(), 2);
+            assert_eq!(shown(&state), ["builtin.a"]);
         }
-        let state = build_shipped(tmp.path());
-        assert!(state.resolved_scene().instances.is_empty());
-        assert!(!state.catalog.list().is_empty());
+        {
+            let state = build_with_builtin(&data, dir.clone());
+            assert_eq!(shown(&state), ["builtin.a"], "mở lại không thêm lần nữa");
+            let id = InstanceId::parse(&state.resolved_scene().instances[0].id).unwrap();
+            state.scenes.remove_instance(&id).unwrap();
+        }
+        assert!(shown(&build_with_builtin(&data, dir.clone())).is_empty());
+        std::fs::write(data.join("app-data.json"), "{ hỏng").unwrap();
+        assert!(shown(&build_with_builtin(&data, dir)).is_empty());
+    }
+
+    /// Đăng ký thư mục dev khi máy có cả bản zip cũ và bản có sẵn mới, rồi mở lại app.
+    #[test]
+    fn dev_folder_over_builtin_survives_restart_with_old_zip_on_disk() {
+        let tmp = TempDir::new("composition-three-sources");
+        let dir = fake_builtin(&tmp);
+        let data = tmp.path().join("data");
+        let copy = |to: &Path, version: &str| {
+            std::fs::create_dir_all(to).unwrap();
+            std::fs::write(to.join("index.html"), "<p>").unwrap();
+            let m = std::fs::read_to_string(dir.join("builtin.a/manifest.json")).unwrap();
+            std::fs::write(to.join("manifest.json"), m.replace("1.0.0", version)).unwrap();
+        };
+        copy(&data.join("plugins/installed/builtin.a"), "0.5.0");
+        let dev = tmp.path().join("dev");
+        copy(&dev, "0.1.0");
+        let id = PluginId::parse("builtin.a").unwrap();
+        let version = |s: &AppState| s.catalog.get(&id).unwrap().manifest().version().to_string();
+
+        let state = build_with_builtin(&data, dir.clone());
+        assert_eq!(version(&state), "1.0.0");
+        state.catalog.register_dev_folder(&dev).unwrap();
+        assert_eq!(version(&state), "0.1.0");
+        drop(state);
+        assert_eq!(version(&build_with_builtin(&data, dir)), "0.1.0");
     }
 
     #[test]
@@ -778,7 +840,7 @@ mod tests {
         let build = |data: &str| {
             build_full(
                 &tmp.path().join(data),
-                dir.clone(),
+                Some(dir.clone()),
                 Arc::new(Sink::default()),
                 Arc::new(Surface::default()),
             )

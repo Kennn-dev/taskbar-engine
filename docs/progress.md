@@ -10,7 +10,8 @@
 ### 2026-12-23 · Task 22 — Plugin có sẵn đi kèm app · ⏸ chờ QA tay
 - Đã làm: mèo trắng chuyển sang `plugins/builtin/white-cat/`, có trên cảnh ở lần mở đầu. App chỉ quét thư mục và đọc `builtin.json`, không nhắc tên plugin nào; `check-architecture` kiểm cả hai chiều. Bản zip version cao hơn được dùng thay bản có sẵn, gỡ thì quay về; bản có sẵn không gỡ được.
 - Quyết định: ADR 0009. Spec mục 11 thêm mèo trắng cạnh Tuyết / mưa.
-- Review: REVIEW_TODO
+- Review: PASS_WITH_NOTES (2 trung bình, 8 thấp). Đã sửa cả 10, gồm: thư mục dev bị mất sau khi mở lại app nếu còn bản zip cũ; luật tách plugin lách được và báo nhầm (nay đọc tên thật từ đĩa, có test); `app-data.json` hỏng không còn bị coi là lần mở đầu. LẶP LẠI: thêm dòng vào skill `plugin-contract` và `architecture-guard`.
+- Còn để Task 20: kiểm tài nguyên trong bộ cài thật, và tìm đường dẫn máy build còn sót trong file chạy bản release.
 - Cần Nhat: docs/qa/white-cat.md 22.1–22.4.
 - Session sau bắt đầu từ: Task 18.
 

@@ -782,7 +782,7 @@ Nhat chọn "nhân vật biết phản ứng" làm hướng đầu tiên cho b�
 **Files:** chuyển mèo sang `plugins/builtin/white-cat/` (id `builtin.white-cat`), test sang `plugins/tests/`; `plugins/builtin/builtin.json`, `plugins/README.md`; `domain/catalog/plugin.rs`, `application/{catalog_service, scene_service, ports, errors, settings_dto}.rs`, `infrastructure/{fs_plugin_repository, json_scene_repository}.rs`, `composition.rs`, `lib.rs`, `tauri.conf.json` (`bundle.resources`), tab Plugin, `check-architecture.mjs`.
 
 **Interfaces:**
-- `PluginSource::Builtin`, `Plugin::takes_precedence_over(&other)`; `FsPluginRepository::{with_builtin(dir), first_run_plugins()}`; `SceneRepository::exists()`; `SceneService::seed_first_run(&[PluginId])`; `composition::builtin_plugins_dir(resources)`; `Adapters::on_disk` thêm tham số `builtin`. Mã lỗi `PluginBuiltin`. `PluginDto.source` có thêm `"builtin"`.
+- `PluginSource::Builtin`, `Plugin::overrides_builtin(&builtin)`; `FsPluginRepository::{with_builtin(dir), first_run_plugins()}`; `SceneRepository::exists()`; `SceneService::seed_first_run(&[PluginId])`; `composition::builtin_plugins_dir(resources)`; `Adapters::on_disk` thêm tham số `builtin`. Mã lỗi `PluginBuiltin`. `PluginDto.source` có thêm `"builtin"`.
 
 - [x] **Step 1:** Nạp, ưu tiên phiên bản, không cho gỡ, lần mở đầu; test.
 - [ ] **Step 2:** Chạy thật trên Windows (QA 22.1–22.4). Task 20 kiểm lại trên bản cài đặt.
