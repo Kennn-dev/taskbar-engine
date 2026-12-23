@@ -961,17 +961,51 @@ mod tests {
 
     #[derive(Default)]
     struct Autostart {
+        on: AtomicBool,
         calls: Mutex<Vec<bool>>,
         fail: AtomicBool,
     }
     impl crate::application::ports::AutostartControl for Autostart {
+        fn is_enabled(&self) -> Result<bool, AppError> {
+            Ok(self.on.load(Ordering::SeqCst))
+        }
         fn set(&self, on: bool) -> Result<(), AppError> {
             if self.fail.load(Ordering::SeqCst) {
                 return Err(AppError::new(AppErrorCode::AutostartFailed));
             }
             self.calls.lock().unwrap().push(on);
+            self.on.store(on, Ordering::SeqCst);
             Ok(())
         }
+    }
+
+    #[test]
+    fn autostart_takes_the_real_state_at_startup() {
+        use crate::application::global_control::GlobalControl;
+        let f = fx();
+        let os = Arc::new(Autostart::default());
+        let c = GlobalControl::new(f.svc.clone(), os.clone());
+        // Dữ liệu app mất nhưng khóa Run còn: công tắc phải hiện "bật".
+        os.on.store(true, Ordering::SeqCst);
+        c.sync_autostart(false);
+        assert!(f.svc.global().autostart);
+        assert!(os.calls.lock().unwrap().is_empty());
+        // Bản cài ghi lại khóa để trỏ tới chính nó.
+        c.sync_autostart(true);
+        assert_eq!(*os.calls.lock().unwrap(), vec![true]);
+        // Người dùng tắt trong Task Manager: không tự bật lại.
+        os.on.store(false, Ordering::SeqCst);
+        c.sync_autostart(true);
+        assert!(!f.svc.global().autostart);
+        assert_eq!(*os.calls.lock().unwrap(), vec![true]);
+        // Cài đặt đã ghi "bật" mà Windows đang tắt: bật lại vẫn phải gọi Windows.
+        let on = GlobalPatch {
+            autostart: Some(true),
+            ..GlobalPatch::default()
+        };
+        f.svc.patch_global(&on).unwrap();
+        c.update(&on).unwrap();
+        assert!(os.on.load(Ordering::SeqCst));
     }
 
     #[test]

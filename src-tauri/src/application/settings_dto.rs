@@ -200,7 +200,17 @@ pub struct PluginDto {
     pub interactive: bool,
     /// Bố cục được phép: `"full"`, `"region"`.
     pub layouts: Vec<String>,
+    /// Đoạn plugin muốn đứng khi chọn `"region"`.
+    pub default_region: Option<RegionDto>,
     pub settings: Vec<SettingDefDto>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, specta::Type)]
+pub struct RegionDto {
+    #[specta(type = specta_typescript::Number)]
+    pub from: f64,
+    #[specta(type = specta_typescript::Number)]
+    pub to: f64,
 }
 
 impl From<&Plugin> for PluginDto {
@@ -226,6 +236,10 @@ impl From<&Plugin> for PluginDto {
                     LayoutKind::Region => "region".to_owned(),
                 })
                 .collect(),
+            default_region: m.layout().default_region().map(|r| RegionDto {
+                from: r.from.get(),
+                to: r.to.get(),
+            }),
             settings: m
                 .settings()
                 .defs()

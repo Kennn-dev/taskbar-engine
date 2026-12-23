@@ -726,7 +726,9 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 - `application/global_control.rs` (`GlobalControl::update`): báo Windows trước rồi mới lưu; lưu lỗi thì trả Windows về như cũ. Port `AutostartControl`, adapter `infrastructure/autostart.rs`, mã lỗi `AutostartFailed`.
 - `highlight_instance(id | null)` phát event `highlight-instance` qua port `HighlightPublisher`; overlay vẽ ở `src/overlay/domain/Highlight.ts`. Đóng cửa sổ cài đặt thì Rust tự bỏ viền.
 - `InstanceDto` thêm `layout`, `opacity`, `interactive`; `PluginDto` thêm `interactive`, `layouts`. `LayoutDto` dùng chung hai chiều.
-- UI: `InstanceList` (kéo thả), `ScenePicker`, `PlacementFields`; `form/Slider.tsx` giữ giá trị đang kéo, dùng cho cả tùy chỉnh `range` của plugin.
+- UI: `InstanceList` (kéo thả), `ScenePicker`, `PlacementFields`. `form/useLatest.ts`: bản nháp cho điều khiển kéo liên tục (thanh trượt, ô màu); đang có lệnh chạy thì chỉ gửi tiếp giá trị mới nhất.
+- `AutostartControl` có `is_enabled()`; `GlobalControl::sync_autostart` chạy lúc mở app, lấy trạng thái thật của Windows (bản cài còn ghi lại khóa để trỏ tới chính nó).
+- `PluginDto.defaultRegion`: đoạn plugin muốn đứng khi chọn "Một đoạn".
 - Plugin nào chạy khi mở app (yêu cầu của Nhat, 2026-12-23): dùng ô bật/tắt sẵn có của từng plugin trong cảnh, vì nó được lưu qua các lần mở app. Không thêm cài đặt riêng; tab Cảnh có câu giải thích, test `plugin_switched_off_stays_off_after_restart`.
 - Package: `@dnd-kit/core` 6.3 (peer của `@dnd-kit/sortable` 10), `tauri-plugin-autostart` 2.7. Giấy phép MIT, MIT, MIT/Apache-2.0.
 

@@ -304,6 +304,8 @@ export type PluginDto_Deserialize = {
 	interactive: boolean,
 	/**  Bố cục được phép: `"full"`, `"region"`. */
 	layouts: string[],
+	/**  Đoạn plugin muốn đứng khi chọn `"region"`. */
+	defaultRegion?: RegionDto | null,
 	settings: SettingDefDto_Deserialize[],
 };
 
@@ -317,7 +319,14 @@ export type PluginDto_Serialize = {
 	interactive: boolean,
 	/**  Bố cục được phép: `"full"`, `"region"`. */
 	layouts: string[],
+	/**  Đoạn plugin muốn đứng khi chọn `"region"`. */
+	defaultRegion: RegionDto | null,
 	settings: SettingDefDto_Serialize[],
+};
+
+export type RegionDto = {
+	from: number,
+	to: number,
 };
 
 export type ResolvedInstance = {

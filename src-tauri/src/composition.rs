@@ -421,6 +421,9 @@ mod tests {
 
     struct NoAutostart;
     impl AutostartControl for NoAutostart {
+        fn is_enabled(&self) -> Result<bool, AppError> {
+            Ok(false)
+        }
         fn set(&self, _on: bool) -> Result<(), AppError> {
             Ok(())
         }

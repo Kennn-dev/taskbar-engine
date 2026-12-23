@@ -154,6 +154,8 @@ pub fn run() {
                     tracing::warn!(plugin = name, error = ?e, "không nạp được plugin dev");
                 }
             }
+            // Bản debug không giành khóa `Run` của bản cài.
+            state.global.sync_autostart(!cfg!(debug_assertions));
             create_windows(app)?;
             #[cfg(windows)]
             match app.get_webview_window("overlay").map(|w| w.hwnd()) {

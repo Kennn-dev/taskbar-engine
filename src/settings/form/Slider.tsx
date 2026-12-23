@@ -1,48 +1,42 @@
-// Thanh trượt giữ giá trị đang kéo: giá trị từ Rust về chậm (IPC + lưu file), nếu hiện
-// thẳng nó thì con trượt giật về chỗ cũ sau mỗi bước.
-import { useEffect, useRef, useState, type InputHTMLAttributes } from "react";
+// Thanh trượt kèm số đang chọn. `Slider` tự giữ bản nháp; `SliderView` để nơi gọi giữ.
+import type { InputHTMLAttributes } from "react";
+import { useLatest, type Write } from "./useLatest";
 
-export interface SliderProps extends Omit<
+interface Base extends Omit<
   InputHTMLAttributes<HTMLInputElement>,
   "value" | "onChange" | "type"
 > {
   value: number;
-  onChange(v: number): void;
   format?(v: number): string;
 }
 
-export function Slider({
+export function SliderView({
   value,
   onChange,
   format = String,
   ...rest
-}: SliderProps) {
-  const [draft, setDraft] = useState<number | null>(null);
-  const pressed = useRef(false);
-  useEffect(() => {
-    if (!pressed.current) setDraft(null);
-  }, [value]);
-  const shown = draft ?? value;
+}: Base & { onChange(v: number): void }) {
   return (
     <>
       <input
         {...rest}
         type="range"
-        value={shown}
-        onPointerDown={() => (pressed.current = true)}
-        onPointerUp={() => (pressed.current = false)}
-        onPointerCancel={() => (pressed.current = false)}
-        onBlur={() => {
-          pressed.current = false;
-          setDraft(null);
-        }}
-        onChange={(e) => {
-          const v = Number(e.target.value);
-          setDraft(v);
-          onChange(v);
-        }}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
       />
-      <output>{format(shown)}</output>
+      <output>{format(value)}</output>
     </>
   );
+}
+
+export function Slider({
+  value,
+  onChange,
+  ...rest
+}: Base & {
+  /** Resolve khi `value` đã là giá trị mới lưu. */
+  onChange: Write<number>;
+}) {
+  const [shown, change] = useLatest(value, onChange);
+  return <SliderView {...rest} value={shown} onChange={(v) => change(() => v)} />;
 }

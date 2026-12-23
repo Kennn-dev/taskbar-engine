@@ -13,8 +13,8 @@ export interface ScenesState {
   plugins: Plugin[];
   fonts: string[];
   error: string | null;
-  /** Chạy một thao tác; lỗi thì hiện câu báo, xong thì tải lại. */
-  run(op: () => Promise<unknown>): Promise<void>;
+  /** Chạy một thao tác; lỗi thì hiện câu báo, xong thì tải lại. Trả `false` khi lỗi. */
+  run(op: () => Promise<unknown>): Promise<boolean>;
   clearError(): void;
 }
 
@@ -44,13 +44,16 @@ export function useScenes(api: ScenesApi): ScenesState {
 
   const run = useCallback(
     async (op: () => Promise<unknown>) => {
+      let ok = false;
       try {
         await op();
+        ok = true;
         setError(null);
       } catch (e) {
         setError(toUiError(e).message);
       }
       await reload();
+      return ok;
     },
     [reload],
   );

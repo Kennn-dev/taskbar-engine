@@ -9,10 +9,11 @@ export interface InstanceEditorProps {
   plugin: Plugin;
   lang: Lang;
   fonts: string[];
-  onChange(key: string, value: unknown): void;
+  /** Các hàm đổi giá trị resolve khi `instance` đã là bản mới lưu. */
+  onChange(key: string, value: unknown): Promise<unknown> | void;
   onPickImage(key: string): void;
-  onLayout(l: Layout): void;
-  onOpacity(v: number): void;
+  onLayout(l: Layout): Promise<unknown> | void;
+  onOpacity(v: number): Promise<unknown> | void;
   onInteractive(v: boolean): void;
   onClose(): void;
 }

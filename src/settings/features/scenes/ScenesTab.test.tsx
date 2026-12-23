@@ -42,6 +42,7 @@ const plugin: Plugin = {
   source: "dev",
   interactive: true,
   layouts: ["full", "region"],
+  defaultRegion: null,
   settings: [
     {
       key: "on",
@@ -223,6 +224,129 @@ describe("ScenesTab", () => {
       to: 0.21,
       heightRatio: 1,
     });
+  });
+
+  /** Rust trả lời chậm: lệnh chỉ xong khi gọi `next()`, sách đổi đúng lúc đó. */
+  async function slow(region = { from: 0.1, to: 0.5 }) {
+    const b = book(1);
+    b.instances[0]!.layout = { kind: "region", heightRatio: 1, ...region };
+    const waiting: Array<() => void> = [];
+    const api = fakeApi({
+      getSceneBook: vi.fn(async () => structuredClone(b)),
+      setInstanceLayout: vi.fn(
+        (_id, l) =>
+          new Promise<void>((done) =>
+            waiting.push(() => {
+              b.instances[0]!.layout = l;
+              done();
+            }),
+          ),
+      ),
+    });
+    render(<ScenesTab api={api} />);
+    await waitFor(() => expect(rows().length).toBe(1));
+    await click(inRow("i0", "[data-edit]"));
+    const next = () => act(async () => waiting.shift()!());
+    return { api, b, next, waiting };
+  }
+
+  it("quick_drags_of_both_ends_keep_both", async () => {
+    const { b, next, waiting } = await slow();
+    await slide(editor("[data-from]"), "0.3");
+    await slide(editor("[data-to]"), "0.7");
+    while (waiting.length) await next();
+    expect(b.instances[0]!.layout).toMatchObject({ from: 0.3, to: 0.7 });
+    expect(editor("[data-from]").value).toBe("0.3");
+  });
+
+  it("dragging_sends_only_the_newest_and_never_jumps_back", async () => {
+    const { api, next, waiting } = await slow();
+    for (const v of ["0.15", "0.2", "0.25", "0.3"]) {
+      await slide(editor("[data-from]"), v);
+      expect(editor("[data-from]").value).toBe(v);
+    }
+    await next();
+    expect(editor("[data-from]").value).toBe("0.3");
+    while (waiting.length) await next();
+    expect(editor("[data-from]").value).toBe("0.3");
+    expect(
+      vi.mocked(api.setInstanceLayout).mock.calls.map(
+        ([, l]) => l.kind === "region" && l.from,
+      ),
+    ).toEqual([0.15, 0.3]);
+  });
+
+  it("slider_shows_the_clamped_or_saved_value", async () => {
+    const { api, next } = await slow();
+    await slide(editor("[data-from]"), "0.9");
+    expect(editor("[data-from]").value).toBe("0.49");
+    await next();
+    expect(editor("[data-from]").value).toBe("0.49");
+    // Lệnh lỗi: con trượt về lại giá trị đang lưu.
+    vi.mocked(api.setInstanceLayout).mockRejectedValueOnce(
+      new UiError("Io", "Lỗi."),
+    );
+    await slide(editor("[data-from]"), "0.2");
+    expect(editor("[data-from]").value).toBe("0.49");
+  });
+
+  it("region_starts_where_plugin_wants_and_is_remembered", async () => {
+    const { api } = await show(1, undefined, {
+      defaultRegion: { from: 0.05, to: 0.3 },
+    });
+    await click(inRow("i0", "[data-edit]"));
+    await click(editor('[data-layout="region"]'));
+    expect(api.setInstanceLayout).toHaveBeenCalledWith("i0", {
+      kind: "region",
+      from: 0.05,
+      to: 0.3,
+      heightRatio: 1.5,
+    });
+    cleanup();
+    const s = await slow({ from: 0.6, to: 0.8 });
+    await click(editor('[data-layout="full"]'));
+    await s.next();
+    await click(editor('[data-layout="region"]'));
+    await s.next();
+    expect(s.b.instances[0]!.layout).toMatchObject({ from: 0.6, to: 0.8 });
+  });
+
+  it("second_drag_keeps_its_order_when_first_finishes", async () => {
+    const { api } = await show(3);
+    const ids = () => [...rows()].map((r) => r.getAttribute("data-instance"));
+    const done: Array<() => void> = [];
+    vi.mocked(api.reorderInstances).mockImplementation(
+      () => new Promise<void>((r) => done.push(r)),
+    );
+    await act(async () =>
+      dnd.end({ active: { id: "i0" }, over: { id: "i2" } }),
+    );
+    await act(async () =>
+      dnd.end({ active: { id: "i1" }, over: { id: "i2" } }),
+    );
+    const second = ids();
+    await act(async () => done[0]!());
+    expect(ids()).toEqual(second);
+  });
+
+  it("failed_scene_form_keeps_typed_name", async () => {
+    const { api } = await show(0);
+    vi.mocked(api.createScene).mockRejectedValueOnce(
+      new UiError("InvalidValue", "Tên không dùng được."),
+    );
+    await click(document.querySelector("[data-scene-new]")!);
+    const name = () =>
+      document.querySelector("[data-scene-name]") as HTMLInputElement | null;
+    fireEvent.change(name()!, { target: { value: " Sáng " } });
+    const submit = () =>
+      act(async () => {
+        fireEvent.submit(document.querySelector("[data-scene-form]")!);
+      });
+    await submit();
+    expect(name()!.value).toBe(" Sáng ");
+    await submit();
+    expect(api.createScene).toHaveBeenLastCalledWith("Sáng");
+    expect(name()).toBeNull();
   });
 
   it("opacity_slider", async () => {

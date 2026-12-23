@@ -19,6 +19,17 @@ const get = vi.mocked(commands.storageGet);
 const set = vi.mocked(commands.storageSet);
 const remove = vi.mocked(commands.storageRemove);
 
+it("highlight_event_reaches_callback", async () => {
+  const seen: Array<string | null> = [];
+  await new TauriHostBridge().onHighlight((id) => seen.push(id));
+  const [name, cb] = vi.mocked(listen).mock.lastCall!;
+  expect(name).toBe("highlight-instance");
+  const fire = (payload: unknown) => cb({ event: name, id: 0, payload });
+  fire({ instanceId: "a" });
+  fire({ instanceId: null });
+  expect(seen).toEqual(["a", null]);
+});
+
 describe("TauriHostBridge storage", () => {
   beforeEach(() => {
     vi.resetAllMocks();

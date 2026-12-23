@@ -85,7 +85,7 @@ export function GlobalTab({ api }: { api: GlobalApi }) {
           step={0.1}
           value={g.overflowMaxRatio}
           format={(v) => `×${v.toFixed(1)}`}
-          onChange={(v) => void update({ overflowMaxRatio: v })}
+          onChange={(v) => update({ overflowMaxRatio: v })}
         />
       </label>
       <label>

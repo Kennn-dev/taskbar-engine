@@ -79,7 +79,8 @@ export function ScenesTab({
           setPending(ids);
           void s
             .run(() => api.reorderInstances(ids))
-            .finally(() => setPending(null));
+            // Đã kéo tiếp thì thứ tự mới hơn vẫn đang chờ, đừng bỏ.
+            .finally(() => setPending((p) => (p === ids ? null : p)));
         }}
         onToggle={(inst, on) =>
           void s.run(() => api.setInstanceEnabled(inst.id, on))
@@ -123,12 +124,13 @@ export function ScenesTab({
 
       {editingInst && editingPlugin && (
         <InstanceEditor
+          key={editingInst.id}
           instance={editingInst}
           plugin={editingPlugin}
           lang={lang}
           fonts={s.fonts}
           onChange={(key, value) =>
-            void s.run(() =>
+            s.run(() =>
               api.updateInstanceValues(editingInst.id, { [key]: value }),
             )
           }
@@ -136,10 +138,10 @@ export function ScenesTab({
             void s.run(() => api.pickAndSetImage(editingInst.id, key))
           }
           onLayout={(l) =>
-            void s.run(() => api.setInstanceLayout(editingInst.id, l))
+            s.run(() => api.setInstanceLayout(editingInst.id, l))
           }
           onOpacity={(v) =>
-            void s.run(() => api.setInstanceOpacity(editingInst.id, v))
+            s.run(() => api.setInstanceOpacity(editingInst.id, v))
           }
           onInteractive={(v) =>
             void s.run(() => api.setInstanceInteractive(editingInst.id, v))

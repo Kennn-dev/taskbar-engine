@@ -294,6 +294,9 @@ pub trait HighlightPublisher: Send + Sync {
 
 /// Đăng ký app khởi động cùng Windows. Có IO: không gọi khi đang giữ khóa.
 pub trait AutostartControl: Send + Sync {
+    /// Trạng thái thật ở hệ điều hành (người dùng có thể tắt trong Task Manager).
+    fn is_enabled(&self) -> Result<bool, AppError>;
+    /// Lỗi nếu xong mà trạng thái thật chưa đúng ý.
     fn set(&self, on: bool) -> Result<(), AppError>;
 }
 

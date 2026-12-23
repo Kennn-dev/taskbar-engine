@@ -13,7 +13,7 @@
 - Chạy thật trên máy Nhat bằng kịch bản tự động (13 mục, gồm kéo thả bằng sự kiện chuột của trình duyệt): đạt hết; dữ liệu app trả về như trước.
 - Test Rust và test giao diện đều thấy đỏ trước (phần lớn đỏ vì chưa có file/hàm).
 - Quyết định: chữ ký khác plan, ghi ở cuối Task 18 trong plan.
-- Review: đang chờ (rủi ro cao vì thêm crate và package).
+- Review: PASS_WITH_NOTES (0 cao, 5 trung bình, 7 thấp). Đã sửa cả 5 mục trung bình (kéo nhanh thanh trượt mất giá trị hoặc giật lùi; công tắc khởi động cùng Windows nói sai) và 6 mục thấp, có test đỏ trước cho phần giao diện; kéo thật trên app đã đúng. Phần sửa chưa có người review lại. Còn 1 mục thấp ở backlog.
 - Cần Nhat: docs/qa/M3.md 18.1–18.7.
 - Session sau bắt đầu từ: Task 19.
 

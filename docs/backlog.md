@@ -49,3 +49,4 @@ AI chỉ ghi vào đây, **không tự làm**. Nhat chọn mục nào để đư
 - (2026-12-23, Task 22) Gỡ bản zip đang che một plugin có sẵn: hộp thoại vẫn nói các chỗ đang dùng "sẽ ngừng hiện", trong khi thật ra chúng quay về bản có sẵn. Nên đổi nút thành "Quay về bản có sẵn".
 - (2026-12-23, review Task 22) Bản release còn một chuỗi đường dẫn tuyệt đối tới `src-tauri` của máy build (chưa rõ nguồn, có thể do macro của Tauri). Kiểm trên bản Windows ở Task 20; cần sạch trước khi công khai (ADR 0008).
 - [ ] (2026-12-23, thấy khi làm Task 18) Test `plugins/tests/white-cat-host.test.js` › "lets the yarn fall on pointercancel" chập chờn: đỏ 3/12 lần chạy riêng file (`expected 72 to be less than 6`), chặn hook commit. Nghi do vị trí mèo/cuộn len ngẫu nhiên nên cú bấm trúng chỗ khác; chưa điều tra.
+- (2026-12-23, review Task 18) Overlay tự nạp lại đúng lúc đang sửa một plugin thì mất viền nét đứt tới khi đóng/mở lại form (Rust không nhớ instance đang được viền). Thấp.

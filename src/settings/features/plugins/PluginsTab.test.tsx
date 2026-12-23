@@ -25,6 +25,7 @@ const snow: Plugin = {
   source: "installed",
   interactive: false,
   layouts: ["full"],
+  defaultRegion: null,
   settings: [],
 };
 

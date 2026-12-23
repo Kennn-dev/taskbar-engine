@@ -13,12 +13,25 @@ vi.mock("../../shared/bindings", () => ({
     removePlugin: vi.fn(async () => null),
     exportPlugin: vi.fn(async () => null),
     exportInstance: vi.fn(async () => null),
+    reorderInstances: vi.fn(async () => null),
+    setInstanceLayout: vi.fn(async () => null),
+    setInstanceOpacity: vi.fn(async () => null),
+    setInstanceInteractive: vi.fn(async () => null),
+    retryInstance: vi.fn(async () => null),
+    highlightInstance: vi.fn(async () => null),
+    createScene: vi.fn(async () => "s2"),
+    renameScene: vi.fn(async () => null),
+    deleteScene: vi.fn(async () => null),
+    setActiveScene: vi.fn(async () => null),
+    updateGlobal: vi.fn(async () => null),
+    getSceneBook: vi.fn(async () => ({ global: { autostart: true } })),
   },
 }));
 
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { save } from "@tauri-apps/plugin-dialog";
 import {
+  tauriGlobalApi,
   tauriPluginsApi,
   tauriScenesApi,
   toUiError,
@@ -48,6 +61,33 @@ describe("client", () => {
     expect(err).toBeInstanceOf(UiError);
     expect((err as UiError).code).toBe("PluginNotFound");
     expect((err as UiError).message).toBe("Plugin not found.");
+  });
+
+  it("scene_and_global_calls_reach_their_commands", async () => {
+    const full = { kind: "full" as const, heightRatio: 1 };
+    const s = tauriScenesApi;
+    await s.reorderInstances(["b", "a"]);
+    expect(commands.reorderInstances).toHaveBeenCalledWith(["b", "a"]);
+    await s.setInstanceLayout("a", full);
+    expect(commands.setInstanceLayout).toHaveBeenCalledWith("a", full);
+    await s.setInstanceOpacity("a", 0.5);
+    expect(commands.setInstanceOpacity).toHaveBeenCalledWith("a", 0.5);
+    await s.setInstanceInteractive("a", true);
+    expect(commands.setInstanceInteractive).toHaveBeenCalledWith("a", true);
+    await s.retryInstance("a");
+    expect(commands.retryInstance).toHaveBeenCalledWith("a");
+    await s.highlightInstance(null);
+    expect(commands.highlightInstance).toHaveBeenCalledWith(null);
+    expect(await s.createScene("X")).toBe("s2");
+    await s.renameScene("s2", "Y");
+    expect(commands.renameScene).toHaveBeenCalledWith("s2", "Y");
+    await s.setActiveScene("s2");
+    expect(commands.setActiveScene).toHaveBeenCalledWith("s2");
+    await s.deleteScene("s2");
+    expect(commands.deleteScene).toHaveBeenCalledWith("s2");
+    await tauriGlobalApi.updateGlobal({ autostart: true });
+    expect(commands.updateGlobal).toHaveBeenCalledWith({ autostart: true });
+    expect((await tauriGlobalApi.getGlobal()).autostart).toBe(true);
   });
 
   it("export_asks_where_and_does_nothing_when_cancelled", async () => {

@@ -1,6 +1,8 @@
 // Chỗ đặt, độ mờ và quyền nhận click của một instance.
+import { useRef } from "react";
 import type { Instance, Layout, Plugin } from "../../api/client";
-import { Slider } from "../../form/Slider";
+import { Slider, SliderView } from "../../form/Slider";
+import { useLatest } from "../../form/useLatest";
 import { t, type Lang } from "../../i18n";
 
 /** Vùng hẹp nhất, cũng là bước của thanh trượt. */
@@ -19,18 +21,35 @@ export function PlacementFields({
   instance: Instance;
   plugin: Plugin;
   lang: Lang;
-  onLayout(l: Layout): void;
-  onOpacity(v: number): void;
+  onLayout(l: Layout): Promise<unknown> | void;
+  onOpacity(v: number): Promise<unknown> | void;
   onInteractive(v: boolean): void;
 }) {
-  const l = inst.layout;
-  const { heightRatio } = l;
+  // Một bản nháp chung: kéo "Từ" rồi "Đến" liền nhau thì lần sau dựng từ lần trước.
+  const [l, change] = useLatest(inst.layout, onLayout);
+  // Đoạn đã chỉnh, để đổi sang "Cả thanh" rồi quay lại không mất.
+  const region = useRef(plugin.defaultRegion ?? { from: 0, to: 0.25 });
+  if (l.kind === "region") region.current = { from: l.from, to: l.to };
+
   const pickKind = (kind: string) =>
-    onLayout(
+    change(({ heightRatio }) =>
       kind === "region"
-        ? { kind: "region", from: 0, to: 0.25, heightRatio }
+        ? { kind: "region", ...region.current, heightRatio }
         : { kind: "full", heightRatio },
     );
+  const setFrom = (v: number) =>
+    change((c) =>
+      c.kind === "region"
+        ? { ...c, from: Math.max(0, round(Math.min(v, c.to - STEP))) }
+        : c,
+    );
+  const setTo = (v: number) =>
+    change((c) =>
+      c.kind === "region"
+        ? { ...c, to: Math.min(1, round(Math.max(v, c.from + STEP))) }
+        : c,
+    );
+
   return (
     <fieldset className="placement">
       <legend>{t("place.title", lang)}</legend>
@@ -50,36 +69,26 @@ export function PlacementFields({
         <>
           <label>
             {t("place.from", lang)}
-            <Slider
+            <SliderView
               data-from
               min={0}
               max={1}
               step={STEP}
               value={l.from}
               format={percent}
-              onChange={(v) =>
-                onLayout({
-                  ...l,
-                  from: Math.max(0, round(Math.min(v, l.to - STEP))),
-                })
-              }
+              onChange={setFrom}
             />
           </label>
           <label>
             {t("place.to", lang)}
-            <Slider
+            <SliderView
               data-to
               min={0}
               max={1}
               step={STEP}
               value={l.to}
               format={percent}
-              onChange={(v) =>
-                onLayout({
-                  ...l,
-                  to: Math.min(1, round(Math.max(v, l.from + STEP))),
-                })
-              }
+              onChange={setTo}
             />
           </label>
         </>

@@ -12,7 +12,7 @@ export function ScenePicker({
   book: SceneBook;
   api: ScenesApi;
   lang: Lang;
-  run(op: () => Promise<unknown>): Promise<void>;
+  run(op: () => Promise<unknown>): Promise<boolean>;
 }) {
   // Ô tên mở cho việc tạo hay đổi tên. Giữ id cảnh lúc mở, phòng khi cảnh đổi giữa chừng.
   const [form, setForm] = useState<{ rename: string | null } | null>(null);
@@ -73,11 +73,13 @@ export function ScenePicker({
           data-scene-form
           onSubmit={(e) => {
             e.preventDefault();
-            setForm(null);
             const { rename } = form;
+            const wanted = name.trim();
             void run(async () => {
-              if (rename) await api.renameScene(rename, name);
-              else await api.setActiveScene(await api.createScene(name));
+              if (rename) await api.renameScene(rename, wanted);
+              else await api.setActiveScene(await api.createScene(wanted));
+              // Lỗi thì giữ form, khỏi phải gõ lại tên.
+              setForm(null);
             });
           }}
         >
