@@ -287,6 +287,16 @@ pub trait CaptureTargetPublisher: Send + Sync {
     fn capture_target(&self, id: Option<&InstanceId>);
 }
 
+/// Báo trang overlay vẽ viền quanh instance đang được sửa (event `highlight-instance`).
+pub trait HighlightPublisher: Send + Sync {
+    fn highlight(&self, id: Option<&InstanceId>);
+}
+
+/// Đăng ký app khởi động cùng Windows. Có IO: không gọi khi đang giữ khóa.
+pub trait AutostartControl: Send + Sync {
+    fn set(&self, on: bool) -> Result<(), AppError>;
+}
+
 /// Kết quả giết renderer của một plugin.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KillOutcome {

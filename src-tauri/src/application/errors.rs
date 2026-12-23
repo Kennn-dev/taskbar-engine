@@ -33,10 +33,11 @@ pub enum AppErrorCode {
     RendererKillFailed,
     Io,
     FileTooLarge,
+    AutostartFailed,
 }
 
 impl AppErrorCode {
-    pub const ALL: [AppErrorCode; 21] = [
+    pub const ALL: [AppErrorCode; 22] = [
         Self::ZipUnsafePath,
         Self::ZipTooLarge,
         Self::ZipTooManyFiles,
@@ -58,6 +59,7 @@ impl AppErrorCode {
         Self::RendererKillFailed,
         Self::Io,
         Self::FileTooLarge,
+        Self::AutostartFailed,
     ];
 
     /// Câu báo lỗi cho người dùng. UI settings có bản dịch riêng theo `code`;
@@ -133,6 +135,10 @@ impl AppErrorCode {
             FileTooLarge => (
                 "File quá lớn (ảnh tối đa 20 MB).",
                 "The file is too large (20 MB max for images).",
+            ),
+            AutostartFailed => (
+                "Không đổi được việc khởi động cùng Windows.",
+                "Could not change the start with Windows setting.",
             ),
         };
         match lang {

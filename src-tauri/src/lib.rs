@@ -61,6 +61,16 @@ pub fn run() {
     }
 
     app.plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_autostart::Builder::new().build())
+        .on_window_event(|window, event| {
+            use tauri::WindowEvent::{CloseRequested, Destroyed};
+            // Đóng cửa sổ cài đặt giữa lúc sửa: trang không kịp tự bỏ viền.
+            if window.label() == "settings" && matches!(event, CloseRequested { .. } | Destroyed) {
+                if let Some(s) = window.try_state::<presentation::app_state::AppState>() {
+                    s.highlight.highlight(None);
+                }
+            }
+        })
         .on_page_load(|webview, payload| {
             if webview.label() == "overlay"
                 && payload.event() == tauri::webview::PageLoadEvent::Started
@@ -112,6 +122,9 @@ pub fn run() {
                     pointer: pointer(),
                     fonts: fonts(),
                     processes: process_port,
+                    autostart: Arc::new(crate::infrastructure::autostart::TauriAutostart(
+                        app.handle().clone(),
+                    )),
                 },
             )?;
             app.manage(composition::build(adapters));

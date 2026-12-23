@@ -1,11 +1,21 @@
 # Progress — sổ bàn giao giữa các session AI
 
 ## Trạng thái hiện tại
-- **Mốc:** M3 ⏳ (M2 đã merge, PR #3) · **Task kế tiếp:** Task 18 · **Nhánh:** `m3` (đi từ `main` @670f624)
-- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. Báo session plugin: spec đổi — tên dành riêng `instance.json`/`instance-files/`, file bị bỏ khi xuất (file ẩn, `node_modules`, `.zip`), giới hạn manifest/`instance.json` 1 MB, chuỗi 32 000 ký tự, `default` 32 tầng; loại *làm rõ (siết)*, ngày 2026-12-23. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 (click/kéo) và 15.5–15.7 (âm thanh) mới. QA M3 (docs/qa/M3.md): 17.1–17.6. Báo session plugin: spec đổi — tín hiệu mới `mic` `{ supported, active, level }`, loại *thêm*, ngày 2026-12-23. QA mèo trắng (docs/qa/white-cat.md): 21.1–21.18 (22.1–22.5 đã đạt).
+- **Mốc:** M3 ⏳ (M2 đã merge, PR #3) · **Task kế tiếp:** Task 19 · **Nhánh:** `m3` (đi từ `main` @670f624)
+- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. Báo session plugin: spec đổi — tên dành riêng `instance.json`/`instance-files/`, file bị bỏ khi xuất (file ẩn, `node_modules`, `.zip`), giới hạn manifest/`instance.json` 1 MB, chuỗi 32 000 ký tự, `default` 32 tầng; loại *làm rõ (siết)*, ngày 2026-12-23. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 (click/kéo) và 15.5–15.7 (âm thanh) mới. QA M3 (docs/qa/M3.md): 17.1–17.6, 18.1–18.7. Báo session plugin: spec đổi — tín hiệu mới `mic` `{ supported, active, level }`, loại *thêm*, ngày 2026-12-23. QA mèo trắng (docs/qa/white-cat.md): 21.1–21.18 (22.1–22.5 đã đạt).
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
+
+### 2026-12-23 · Task 18 — Tab Cảnh đầy đủ, tab Cài đặt chung · ⏸ chờ QA tay
+- Đã làm: nhiều cảnh (tạo, đổi tên, xóa có hỏi lại), kéo thả thứ tự lớp, vị trí, độ rõ, cho phép click, chạy lại plugin lỗi, gợi ý cài lại plugin thiếu, cảnh báo quá 8 plugin, viền nét đứt trên taskbar quanh plugin đang sửa. Tab Cài đặt chung: click, vẽ tràn, chiều cao, pin, khởi động cùng Windows, ngôn ngữ.
+- Plugin nào chạy khi mở app: theo ô bật/tắt của từng plugin (đã lưu), có câu giải thích trong tab Cảnh.
+- Chạy thật trên máy Nhat bằng kịch bản tự động (13 mục, gồm kéo thả bằng sự kiện chuột của trình duyệt): đạt hết; dữ liệu app trả về như trước.
+- Test Rust và test giao diện đều thấy đỏ trước (phần lớn đỏ vì chưa có file/hàm).
+- Quyết định: chữ ký khác plan, ghi ở cuối Task 18 trong plan.
+- Review: đang chờ (rủi ro cao vì thêm crate và package).
+- Cần Nhat: docs/qa/M3.md 18.1–18.7.
+- Session sau bắt đầu từ: Task 19.
 
 ### 2026-12-23 · Task 22 — Plugin có sẵn đi kèm app · ⏸ chờ QA tay
 - Đã làm: mèo trắng chuyển sang `plugins/builtin/white-cat/`, có trên cảnh ở lần mở đầu. App chỉ quét thư mục và đọc `builtin.json`, không nhắc tên plugin nào; `check-architecture` kiểm cả hai chiều. Bản zip version cao hơn được dùng thay bản có sẵn, gỡ thì quay về; bản có sẵn không gỡ được.

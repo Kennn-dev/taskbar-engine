@@ -30,6 +30,33 @@ pub struct GlobalSettings {
     pub allow_clicks: bool,
 }
 
+/// Các mục cần đổi; `None` là giữ nguyên. Đổi từng mục để hai thao tác liền nhau không
+/// ghi đè nhau bằng bản cũ.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct GlobalPatch {
+    pub overflow_mode: Option<OverflowMode>,
+    pub overflow_max_ratio: Option<Ratio>,
+    pub pause_on_battery: Option<bool>,
+    pub autostart: Option<bool>,
+    pub language: Option<Lang>,
+    pub enabled: Option<bool>,
+    pub allow_clicks: Option<bool>,
+}
+
+impl GlobalSettings {
+    pub fn patched(self, p: &GlobalPatch) -> Self {
+        Self {
+            overflow_mode: p.overflow_mode.unwrap_or(self.overflow_mode),
+            overflow_max_ratio: p.overflow_max_ratio.unwrap_or(self.overflow_max_ratio),
+            pause_on_battery: p.pause_on_battery.unwrap_or(self.pause_on_battery),
+            autostart: p.autostart.unwrap_or(self.autostart),
+            language: p.language.unwrap_or(self.language),
+            enabled: p.enabled.unwrap_or(self.enabled),
+            allow_clicks: p.allow_clicks.unwrap_or(self.allow_clicks),
+        }
+    }
+}
+
 impl Default for GlobalSettings {
     fn default() -> Self {
         Self {

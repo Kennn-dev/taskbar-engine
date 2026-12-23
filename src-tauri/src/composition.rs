@@ -7,13 +7,14 @@ use std::sync::{Arc, Weak};
 
 use crate::application::catalog_service::{CatalogDeps, CatalogService};
 use crate::application::errors::AppError;
+use crate::application::global_control::GlobalControl;
 use crate::application::instance_storage::InstanceStorage;
 use crate::application::interaction_tracker::InteractionTracker;
 use crate::application::overlay_coordinator::{OverlayCoordinator, RefreshQueue};
 use crate::application::plugin_transfer::PluginTransfer;
 use crate::application::ports::{
-    Clock, EventPublisher, FontCatalog, OverlaySurface, PluginProcessControl, PointerProbe,
-    SystemProbe,
+    AutostartControl, Clock, EventPublisher, FontCatalog, OverlaySurface, PluginProcessControl,
+    PointerProbe, SystemProbe,
 };
 use crate::application::scene_resolver::ResolvedScene;
 use crate::application::scene_service::{SceneDeps, SceneService};
@@ -39,6 +40,7 @@ pub struct Platform {
     pub pointer: Arc<dyn PointerProbe>,
     pub fonts: Arc<dyn FontCatalog>,
     pub processes: Arc<dyn PluginProcessControl>,
+    pub autostart: Arc<dyn AutostartControl>,
 }
 
 /// Mọi adapter app cần. Bản thật: `on_disk` + `TauriSink` + đồng hồ/`Platform` thật.
@@ -145,6 +147,8 @@ pub fn build(a: Adapters) -> AppState {
     }));
     AppState {
         transfer: PluginTransfer::new(catalog.clone(), scenes.clone()),
+        global: GlobalControl::new(scenes.clone(), os.autostart),
+        highlight: publisher,
         catalog,
         scenes,
         storage,
@@ -368,6 +372,7 @@ mod tests {
                     pointer: Arc::new(Pointer),
                     fonts: Arc::new(NoFonts),
                     processes: Arc::new(NoProcs),
+                    autostart: Arc::new(NoAutostart),
                 },
             )
             .unwrap(),
@@ -412,6 +417,53 @@ mod tests {
         assert_eq!(all.len(), 2, "đổi cài đặt chung phải làm mới overlay");
         assert_eq!(all[1]["visible"], false);
         assert!(!state.overlay_state().visible);
+    }
+
+    struct NoAutostart;
+    impl AutostartControl for NoAutostart {
+        fn set(&self, _on: bool) -> Result<(), AppError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn plugin_switched_off_stays_off_after_restart() {
+        let tmp = TempDir::new("composition-start");
+        let id = {
+            let state = build_in(&tmp, Arc::new(Sink::default()));
+            dev_bootstrap(&state, &debug_dir()).unwrap();
+            let id = *state.scenes.snapshot().active_scene().instances()[0].id();
+            assert_eq!(state.resolved_scene().instances.len(), 1);
+            state.scenes.set_enabled(&id, false).unwrap();
+            id
+        };
+        let state = build_in(&tmp, Arc::new(Sink::default()));
+        dev_bootstrap(&state, &debug_dir()).unwrap();
+        assert!(state.resolved_scene().instances.is_empty());
+        state.scenes.set_enabled(&id, true).unwrap();
+        drop(state);
+        let state = build_in(&tmp, Arc::new(Sink::default()));
+        dev_bootstrap(&state, &debug_dir()).unwrap();
+        assert_eq!(state.resolved_scene().instances.len(), 1);
+    }
+
+    #[test]
+    fn highlight_reaches_overlay() {
+        let tmp = TempDir::new("composition-highlight");
+        let sink = Arc::new(Sink::default());
+        let state = build_in(&tmp, sink.clone());
+        let id = InstanceId::from_uuid(uuid::Uuid::from_bytes([7; 16]));
+        state.highlight.highlight(Some(&id));
+        state.highlight.highlight(None);
+        let got: Vec<Value> = sink
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(n, _)| n == "highlight-instance")
+            .map(|(_, v)| v["instanceId"].clone())
+            .collect();
+        assert_eq!(got, vec![Value::from(id.to_string()), Value::Null]);
     }
 
     #[test]

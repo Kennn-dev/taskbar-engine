@@ -99,6 +99,10 @@ export class TauriHostBridge implements HostBridge {
   onCaptureTarget(cb: (instanceId: string | null) => void): Promise<UnlistenFn> {
     return listen<{ instanceId: string | null }>("capture-target", (e) => cb(e.payload?.instanceId ?? null));
   }
+  /** Instance đang được sửa ở cửa sổ cài đặt (`null`: không có). */
+  onHighlight(cb: (instanceId: string | null) => void): Promise<UnlistenFn> {
+    return listen<{ instanceId: string | null }>("highlight-instance", (e) => cb(e.payload?.instanceId ?? null));
+  }
   onOverlayState(cb: (s: OverlayState) => void): Promise<UnlistenFn> {
     return listen<OverlayState>("overlay-state", (e) => cb(e.payload));
   }

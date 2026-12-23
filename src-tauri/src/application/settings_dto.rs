@@ -5,12 +5,16 @@ use serde_json::{Map, Value};
 
 use super::catalog_service::ImportPreview;
 use super::plugin_transfer::ImportDone;
+use super::scene_resolver::LayoutDto;
 use crate::domain::catalog::capabilities::Capability;
+use crate::domain::catalog::manifest::LayoutKind;
 use crate::domain::catalog::plugin::{Plugin, PluginSource};
 use crate::domain::catalog::setting_schema::{SettingDef, SettingKind};
+use crate::domain::scene::global_settings::{GlobalPatch, GlobalSettings, OverflowMode};
 use crate::domain::scene::instance::{Instance, InstanceStatus};
 use crate::domain::scene::scene_book::SceneBook;
 use crate::domain::shared::localized::{Lang, LocalizedText};
+use crate::domain::shared::ratio::Ratio;
 
 /// Chuỗi hai thứ tiếng. UI chọn theo ngôn ngữ, thiếu thì lấy bản kia, rồi tới `key`.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
@@ -192,6 +196,10 @@ pub struct PluginDto {
     pub version: String,
     /// `"builtin"`, `"installed"` hoặc `"dev"`.
     pub source: String,
+    /// Plugin nhận click (`manifest.interactive`).
+    pub interactive: bool,
+    /// Bố cục được phép: `"full"`, `"region"`.
+    pub layouts: Vec<String>,
     pub settings: Vec<SettingDefDto>,
 }
 
@@ -208,6 +216,16 @@ impl From<&Plugin> for PluginDto {
                 PluginSource::DevFolder => "dev",
             }
             .to_owned(),
+            interactive: m.interactive(),
+            layouts: m
+                .layout()
+                .allowed()
+                .iter()
+                .map(|k| match k {
+                    LayoutKind::Full => "full".to_owned(),
+                    LayoutKind::Region => "region".to_owned(),
+                })
+                .collect(),
             settings: m
                 .settings()
                 .defs()
@@ -224,6 +242,11 @@ pub struct InstanceDto {
     pub id: String,
     pub plugin_id: String,
     pub enabled: bool,
+    /// Người dùng cho phép plugin nhận click.
+    pub interactive: bool,
+    pub layout: LayoutDto,
+    #[specta(type = specta_typescript::Number)]
+    pub opacity: f32,
     /// `"ok"`, `"missing"` hoặc `"failed"`.
     pub status: String,
     /// Giá trị đang lưu. Ảnh là `{ kind: "bundled" | "userFile", path }`.
@@ -237,6 +260,9 @@ impl From<&Instance> for InstanceDto {
             id: i.id().to_string(),
             plugin_id: i.plugin_id().as_str().to_owned(),
             enabled: i.enabled(),
+            interactive: i.interactive(),
+            layout: i.layout().into(),
+            opacity: i.opacity().get(),
             status: match i.status() {
                 InstanceStatus::Ok => "ok",
                 InstanceStatus::Missing => "missing",
@@ -350,7 +376,98 @@ pub struct ValuesPatch(
     pub  Map<String, Value>,
 );
 
-/// Cảnh đang chạy, đủ cho tab Cảnh tối giản (Task 9).
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+pub struct SceneSummaryDto {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum OverflowModeDto {
+    Auto,
+    Always,
+    Never,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum LangDto {
+    Vi,
+    En,
+}
+
+/// Cài đặt chung (tab Cài đặt chung).
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct GlobalDto {
+    pub overflow_mode: OverflowModeDto,
+    #[specta(type = specta_typescript::Number)]
+    pub overflow_max_ratio: f64,
+    pub pause_on_battery: bool,
+    pub autostart: bool,
+    pub language: LangDto,
+    pub enabled: bool,
+    pub allow_clicks: bool,
+}
+
+impl From<&GlobalSettings> for GlobalDto {
+    fn from(g: &GlobalSettings) -> Self {
+        Self {
+            overflow_mode: match g.overflow_mode {
+                OverflowMode::Auto => OverflowModeDto::Auto,
+                OverflowMode::Always => OverflowModeDto::Always,
+                OverflowMode::Never => OverflowModeDto::Never,
+            },
+            overflow_max_ratio: g.overflow_max_ratio.get(),
+            pause_on_battery: g.pause_on_battery,
+            autostart: g.autostart,
+            language: match g.language {
+                Lang::Vi => LangDto::Vi,
+                Lang::En => LangDto::En,
+            },
+            enabled: g.enabled,
+            allow_clicks: g.allow_clicks,
+        }
+    }
+}
+
+/// Các mục cần đổi của cài đặt chung; thiếu hoặc `null` là giữ nguyên.
+#[derive(Debug, Clone, PartialEq, Default, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GlobalPatchDto {
+    pub overflow_mode: Option<OverflowModeDto>,
+    #[specta(type = Option<specta_typescript::Number>)]
+    pub overflow_max_ratio: Option<f64>,
+    pub pause_on_battery: Option<bool>,
+    pub autostart: Option<bool>,
+    pub language: Option<LangDto>,
+    pub enabled: Option<bool>,
+    pub allow_clicks: Option<bool>,
+}
+
+impl From<&GlobalPatchDto> for GlobalPatch {
+    fn from(p: &GlobalPatchDto) -> Self {
+        Self {
+            overflow_mode: p.overflow_mode.map(|m| match m {
+                OverflowModeDto::Auto => OverflowMode::Auto,
+                OverflowModeDto::Always => OverflowMode::Always,
+                OverflowModeDto::Never => OverflowMode::Never,
+            }),
+            overflow_max_ratio: p.overflow_max_ratio.map(Ratio::new),
+            pause_on_battery: p.pause_on_battery,
+            autostart: p.autostart,
+            language: p.language.map(|l| match l {
+                LangDto::Vi => Lang::Vi,
+                LangDto::En => Lang::En,
+            }),
+            enabled: p.enabled,
+            allow_clicks: p.allow_clicks,
+        }
+    }
+}
+
+/// Mọi cảnh, chi tiết cảnh đang chạy, và cài đặt chung.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SceneBookDto {
@@ -358,6 +475,10 @@ pub struct SceneBookDto {
     pub active_scene_name: String,
     /// `"vi"` hoặc `"en"`.
     pub language: String,
+    pub scenes: Vec<SceneSummaryDto>,
+    pub global: GlobalDto,
+    /// Cảnh đang chạy bật nhiều plugin hơn mức nên dùng (chỉ cảnh báo).
+    pub too_many: bool,
     /// Thứ tự mảng là thứ tự lớp: phần tử cuối nằm trên cùng.
     pub instances: Vec<InstanceDto>,
 }
@@ -373,6 +494,16 @@ impl From<&SceneBook> for SceneBookDto {
                 Lang::En => "en",
             }
             .to_owned(),
+            scenes: b
+                .scenes()
+                .iter()
+                .map(|s| SceneSummaryDto {
+                    id: s.id().to_string(),
+                    name: s.name().as_str().to_owned(),
+                })
+                .collect(),
+            global: b.global().into(),
+            too_many: s.exceeds_soft_limit(),
             instances: s.instances().iter().map(InstanceDto::from).collect(),
         }
     }

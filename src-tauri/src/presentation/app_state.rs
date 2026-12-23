@@ -3,12 +3,13 @@
 use std::sync::Arc;
 
 use crate::application::catalog_service::CatalogService;
+use crate::application::global_control::GlobalControl;
 use crate::application::instance_storage::InstanceStorage;
 use crate::application::interaction_tracker::HitRegionQueue;
 use crate::application::overlay_coordinator::{OverlayCoordinator, RefreshQueue};
 use crate::application::overlay_state::OverlayState;
 use crate::application::plugin_transfer::PluginTransfer;
-use crate::application::ports::FontCatalog;
+use crate::application::ports::{FontCatalog, HighlightPublisher};
 use crate::application::scene_resolver::ResolvedScene;
 use crate::application::scene_service::SceneService;
 use crate::application::signal_registry::{SignalRegistry, SubscriptionQueue};
@@ -20,6 +21,10 @@ pub struct AppState {
     pub scenes: Arc<SceneService>,
     /// Import có kèm cấu hình, chia sẻ instance.
     pub transfer: PluginTransfer,
+    /// Đổi cài đặt chung.
+    pub global: GlobalControl,
+    /// Viền quanh instance đang được sửa.
+    pub highlight: Arc<dyn HighlightPublisher>,
     /// `decor.storage` của plugin.
     pub storage: Arc<InstanceStorage>,
     /// Cũng được `manage` riêng (`Arc<PluginProtocol>`) cho handler `tdpN`.

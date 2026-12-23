@@ -1,7 +1,8 @@
 // Sửa tùy chỉnh của một instance bằng form tự sinh.
-import type { Instance, Plugin } from "../../api/client";
+import type { Instance, Layout, Plugin } from "../../api/client";
 import { SettingsForm } from "../../form/SettingsForm";
 import { pick, t, type Lang } from "../../i18n";
+import { PlacementFields } from "./PlacementFields";
 
 export interface InstanceEditorProps {
   instance: Instance;
@@ -10,6 +11,9 @@ export interface InstanceEditorProps {
   fonts: string[];
   onChange(key: string, value: unknown): void;
   onPickImage(key: string): void;
+  onLayout(l: Layout): void;
+  onOpacity(v: number): void;
+  onInteractive(v: boolean): void;
   onClose(): void;
 }
 
@@ -20,6 +24,9 @@ export function InstanceEditor({
   fonts,
   onChange,
   onPickImage,
+  onLayout,
+  onOpacity,
+  onInteractive,
   onClose,
 }: InstanceEditorProps) {
   return (
@@ -30,6 +37,14 @@ export function InstanceEditor({
           {t("form.close", lang)}
         </button>
       </header>
+      <PlacementFields
+        instance={instance}
+        plugin={plugin}
+        lang={lang}
+        onLayout={onLayout}
+        onOpacity={onOpacity}
+        onInteractive={onInteractive}
+      />
       <SettingsForm
         defs={plugin.settings}
         values={instance.values}

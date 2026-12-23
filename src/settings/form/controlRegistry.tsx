@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import type { SettingDef, SettingKind } from "../api/client";
 import { pick, t, type Lang } from "../i18n";
+import { Slider } from "./Slider";
 
 export interface ControlProps<
   K extends SettingKind["type"] = SettingKind["type"],
@@ -97,17 +98,13 @@ function RangeControl({ def, value, onChange }: ControlProps<"range">) {
   const k = def.kind;
   const v = num(value, k.default);
   return (
-    <>
-      <input
-        type="range"
-        value={v}
-        min={k.min}
-        max={k.max}
-        step={k.step}
-        onChange={(e) => onChange(e.target.valueAsNumber)}
-      />
-      <output>{v}</output>
-    </>
+    <Slider
+      value={v}
+      min={k.min}
+      max={k.max}
+      step={k.step}
+      onChange={onChange}
+    />
   );
 }
 

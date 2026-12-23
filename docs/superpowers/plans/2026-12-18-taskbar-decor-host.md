@@ -705,7 +705,7 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - ScenesTab: kéo thả sắp xếp lớp (`@dnd-kit/sortable`, phần tử trên cùng hiện ở đầu danh sách); radio bố cục (chỉ hiện những loại trong `allowed`); hai thanh trượt from/to; thanh độ mờ; công tắc "Cho phép click" (chỉ hiện khi `manifest.interactive`); bộ chọn cảnh (tạo / đổi tên / xóa); cảnh báo khi có hơn 8 instance; gợi ý cài lại cho instance `missing`; nút Retry cho instance `failed`. Khi đang sửa một instance thì gọi `highlight_instance` để overlay vẽ viền nét đứt quanh nó.
   - GlobalTab: công tắc cho phép click; chế độ tràn; tỉ lệ 1.0–3.0 bước 0.1; tạm dừng khi dùng pin; khởi động cùng Windows (`tauri-plugin-autostart`, mặc định tắt); ngôn ngữ.
 
-- [ ] **Step 1:** Viết các test sau:
+- [x] **Step 1:** Viết các test sau:
   - `drag_reorder`
   - `layout_radio_allowed_only`
   - `region_sliders_keep_from_lt_to`
@@ -718,8 +718,17 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `ratio_bounds`
   - `autostart_default_off`
   - `language_switch`
-- [ ] **Step 2:** Run test → FAIL. Implement. Run lại → PASS.
-- [ ] **Step 3:** Commit `feat(settings): full scenes tab and global settings`.
+- [x] **Step 2:** Run test → FAIL. Implement. Run lại → PASS.
+- [x] **Step 3:** Commit `feat(settings): full scenes tab and global settings`.
+
+**Code thật (2026-12-23), khác bản đầu:**
+- `update_global(patch)` nhận `GlobalPatchDto` (mọi mục tùy chọn), không nhận cả bộ: hai lần đổi liền nhau không ghi đè nhau. Giá trị hiện tại nằm trong `get_scene_book` (`SceneBookDto.global`), cùng `scenes[]` và `tooMany`.
+- `application/global_control.rs` (`GlobalControl::update`): báo Windows trước rồi mới lưu; lưu lỗi thì trả Windows về như cũ. Port `AutostartControl`, adapter `infrastructure/autostart.rs`, mã lỗi `AutostartFailed`.
+- `highlight_instance(id | null)` phát event `highlight-instance` qua port `HighlightPublisher`; overlay vẽ ở `src/overlay/domain/Highlight.ts`. Đóng cửa sổ cài đặt thì Rust tự bỏ viền.
+- `InstanceDto` thêm `layout`, `opacity`, `interactive`; `PluginDto` thêm `interactive`, `layouts`. `LayoutDto` dùng chung hai chiều.
+- UI: `InstanceList` (kéo thả), `ScenePicker`, `PlacementFields`; `form/Slider.tsx` giữ giá trị đang kéo, dùng cho cả tùy chỉnh `range` của plugin.
+- Plugin nào chạy khi mở app (yêu cầu của Nhat, 2026-12-23): dùng ô bật/tắt sẵn có của từng plugin trong cảnh, vì nó được lưu qua các lần mở app. Không thêm cài đặt riêng; tab Cảnh có câu giải thích, test `plugin_switched_off_stays_off_after_restart`.
+- Package: `@dnd-kit/core` 6.3 (peer của `@dnd-kit/sortable` 10), `tauri-plugin-autostart` 2.7. Giấy phép MIT, MIT, MIT/Apache-2.0.
 
 ### Task 19: Tab Dev và tray
 

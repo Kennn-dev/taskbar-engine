@@ -22,7 +22,7 @@ use crate::domain::catalog::plugin::Plugin;
 use crate::domain::catalog::setting_schema::SettingKind;
 use crate::domain::events::DomainEvent;
 use crate::domain::scene::asset_ref::{is_image_file_name, AssetRef};
-use crate::domain::scene::global_settings::GlobalSettings;
+use crate::domain::scene::global_settings::{GlobalPatch, GlobalSettings};
 use crate::domain::scene::instance::{InstanceStatus, Opacity};
 use crate::domain::scene::layout::Layout;
 use crate::domain::scene::preset::InstancePresetData;
@@ -430,6 +430,17 @@ impl SceneService {
             &[DomainEvent::GlobalChanged, DomainEvent::SceneChanged],
             |b| {
                 b.update_global(g);
+                Ok(())
+            },
+        )
+    }
+
+    /// Đổi vài mục, tính trên bản mới nhất ngay trong khóa.
+    pub fn patch_global(&self, p: &GlobalPatch) -> Result<(), AppError> {
+        self.mutate(
+            &[DomainEvent::GlobalChanged, DomainEvent::SceneChanged],
+            |b| {
+                b.update_global(b.global().patched(p));
                 Ok(())
             },
         )
@@ -946,5 +957,86 @@ mod tests {
         assert_eq!(f.svc.count_instances_of(&snow_id()), 2);
         let none = PluginId::parse("nhat.none").unwrap();
         assert_eq!(f.svc.count_instances_of(&none), 0);
+    }
+
+    #[derive(Default)]
+    struct Autostart {
+        calls: Mutex<Vec<bool>>,
+        fail: AtomicBool,
+    }
+    impl crate::application::ports::AutostartControl for Autostart {
+        fn set(&self, on: bool) -> Result<(), AppError> {
+            if self.fail.load(Ordering::SeqCst) {
+                return Err(AppError::new(AppErrorCode::AutostartFailed));
+            }
+            self.calls.lock().unwrap().push(on);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn autostart_follows_the_switch_and_never_lies() {
+        use crate::application::global_control::GlobalControl;
+        let f = fx();
+        let os = Arc::new(Autostart::default());
+        let c = GlobalControl::new(f.svc.clone(), os.clone());
+        let on = |v| GlobalPatch {
+            autostart: Some(v),
+            ..GlobalPatch::default()
+        };
+        assert!(!f.svc.global().autostart);
+        // Đổi mục khác không động tới hệ điều hành.
+        c.update(&GlobalPatch {
+            allow_clicks: Some(false),
+            ..GlobalPatch::default()
+        })
+        .unwrap();
+        assert!(os.calls.lock().unwrap().is_empty());
+
+        c.update(&on(true)).unwrap();
+        assert!(f.svc.global().autostart);
+        assert!(!f.svc.global().allow_clicks);
+        assert_eq!(*os.calls.lock().unwrap(), vec![true]);
+
+        // Lưu lỗi: trả hệ điều hành về như cũ.
+        f.repo.fail.store(true, Ordering::SeqCst);
+        assert!(c.update(&on(false)).is_err());
+        assert_eq!(*os.calls.lock().unwrap(), vec![true, false, true]);
+        assert!(f.svc.global().autostart);
+        f.repo.fail.store(false, Ordering::SeqCst);
+
+        // Hệ điều hành từ chối: công tắc giữ nguyên.
+        os.fail.store(true, Ordering::SeqCst);
+        let e = c.update(&on(false)).unwrap_err();
+        assert_eq!(e.code, AppErrorCode::AutostartFailed);
+        assert!(f.svc.global().autostart);
+    }
+
+    #[test]
+    fn book_dto_describes_scenes_layout_and_limit() {
+        use crate::application::scene_resolver::LayoutDto;
+        use crate::application::settings_dto::SceneBookDto;
+        let f = fx();
+        let id = f.svc.add_instance(&snow_id()).unwrap();
+        f.svc.set_opacity(&id, 0.5).unwrap();
+        let night = f.svc.create_scene("Đêm").unwrap();
+        let dto = SceneBookDto::from(&f.svc.snapshot());
+        let names: Vec<&str> = dto.scenes.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, vec!["Mặc định", "Đêm"]);
+        assert_eq!(dto.scenes[1].id, night.to_string());
+        assert_eq!(dto.instances[0].opacity, 0.5);
+        assert!(matches!(dto.instances[0].layout, LayoutDto::Full { .. }));
+        assert!(!dto.too_many);
+        for _ in 0..8 {
+            f.svc.add_instance(&snow_id()).unwrap();
+        }
+        assert!(SceneBookDto::from(&f.svc.snapshot()).too_many);
+        // Vùng ngược không lọt qua DTO.
+        let bad = LayoutDto::Region {
+            from: 0.6,
+            to: 0.4,
+            height_ratio: 1.0,
+        };
+        assert!(Layout::try_from(&bad).is_err());
     }
 }

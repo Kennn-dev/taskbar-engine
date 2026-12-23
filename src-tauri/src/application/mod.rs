@@ -2,6 +2,7 @@
 
 pub mod catalog_service;
 pub mod errors;
+pub mod global_control;
 pub mod instance_storage;
 pub mod interaction_tracker;
 pub mod overlay_coordinator;

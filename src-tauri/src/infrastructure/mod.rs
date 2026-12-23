@@ -1,5 +1,6 @@
 //! Lớp infrastructure: adapter cài đặt port (file, Win32, Tauri events, log).
 
+pub mod autostart;
 pub mod fs_asset_store;
 pub mod fs_plugin_repository;
 pub mod json_kv_store;
