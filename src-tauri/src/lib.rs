@@ -125,6 +125,12 @@ pub fn run() {
                     autostart: Arc::new(crate::infrastructure::autostart::TauriAutostart(
                         app.handle().clone(),
                     )),
+                    dev_folders: Arc::new(
+                        crate::infrastructure::dev_folder_watcher::DevFolderWatcher::new(),
+                    ),
+                    logs: Arc::new(crate::infrastructure::log_files::FsLogFiles::new(
+                        log_dir.clone(),
+                    )),
                 },
             )?;
             app.manage(composition::build(adapters));
@@ -166,20 +172,18 @@ pub fn run() {
                     );
                 }
             }
-            create_windows(app)?;
+            // Cửa sổ cài đặt chỉ được tạo khi người dùng mở (từ khay).
+            presentation::windows::create(app.handle(), "overlay")?;
             #[cfg(windows)]
             match app.get_webview_window("overlay").map(|w| w.hwnd()) {
                 Some(Ok(h)) => overlay.attach(h.0 as isize),
                 Some(Err(e)) => tracing::warn!(error = %e, "không lấy được HWND overlay"),
                 None => tracing::warn!("không có cửa sổ overlay"),
             }
-            // Tray tới Task 19 mới có; bản debug mở sẵn cửa sổ cài đặt để QA M1.
+            presentation::tray::build(app.handle())?;
+            // Bản phát hành mở cài đặt từ khay; bản debug mở sẵn cho tiện.
             #[cfg(debug_assertions)]
-            if let Some(w) = app.get_webview_window("settings") {
-                if let Err(e) = w.show() {
-                    tracing::warn!(error = ?e, "không mở được cửa sổ cài đặt");
-                }
-            }
+            presentation::windows::open_settings(app.handle());
             // Thread `win32-events` gửi tín hiệu (foreground, taskbar tạo lại, DPI, pin…);
             // thread `overlay-coordinator` đặt và hiện overlay. Lần đầu làm mới ngay.
             #[cfg(windows)]
@@ -263,15 +267,6 @@ fn fonts() -> Arc<dyn crate::application::ports::FontCatalog> {
         }
         Arc::new(NoFonts)
     }
-}
-
-/// Tạo các cửa sổ khai báo trong `tauri.conf.json` (đều để `create: false`). Chỉ gọi sau
-/// khi mọi state đã `manage`: trang web gọi lệnh ngay khi nạp.
-fn create_windows(app: &tauri::App) -> tauri::Result<()> {
-    for config in &app.config().app.windows {
-        tauri::WebviewWindowBuilder::from_config(app, config)?.build()?;
-    }
-    Ok(())
 }
 
 #[cfg(not(windows))]

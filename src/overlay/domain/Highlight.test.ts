@@ -37,6 +37,21 @@ it("draws_dashed_box_around_edited_instance", () => {
   expect(box()).toBeNull();
 });
 
+it("forget_plugin_rebuilds_only_its_frames", () => {
+  const scene = {
+    id: "s",
+    instances: [instance("a", { pluginId: "p.one" }), instance("b", { pluginId: "p.two" })],
+  };
+  manager.apply(scene, state());
+  const [a, b] = [manager.get("a"), manager.get("b")];
+  manager.forgetPlugin("p.one");
+  expect(manager.get("a")).toBeUndefined();
+  expect(stage.querySelectorAll("iframe").length).toBe(1);
+  manager.apply(scene, state());
+  expect(manager.get("a")).not.toBe(a);
+  expect(manager.get("b")).toBe(b);
+});
+
 it("box_follows_layout_and_disappears_with_instance", () => {
   manager.apply({ id: "s", instances: [region(0.2, 0.5)] }, state());
   manager.setHighlight("a");

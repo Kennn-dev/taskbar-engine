@@ -30,6 +30,12 @@ vi.mock("./api/client", async (original) => ({
     highlightInstance: async () => {},
     onChanged: () => () => {},
   },
+  tauriDevApi: {
+    getSceneBook: async () => ({ language: h.language, instances: [] }),
+    listPlugins: async () => [],
+    readRecentLogs: async () => [],
+    onChanged: () => () => {},
+  },
   tauriGlobalApi: {
     getGlobal: async () => ({
       overflowMode: "auto",

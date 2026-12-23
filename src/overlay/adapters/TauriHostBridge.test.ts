@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("../../shared/bindings", () => ({
   commands: {
+    pluginLog: vi.fn(async () => null),
     reportSubscriptions: vi.fn(),
     reportHitRegions: vi.fn(),
     storageGet: vi.fn(),
@@ -18,6 +19,34 @@ import { TauriHostBridge } from "./TauriHostBridge";
 const get = vi.mocked(commands.storageGet);
 const set = vi.mocked(commands.storageSet);
 const remove = vi.mocked(commands.storageRemove);
+
+it("plugin_log_goes_to_host_as_one_text", () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "info").mockImplementation(() => {});
+  const b = new TauriHostBridge();
+  const loop: Record<string, unknown> = {};
+  loop.self = loop;
+  b.log("a", "info", ["x", 1, { k: [true] }, null, undefined]);
+  b.log("a", "error", [loop]);
+  expect(vi.mocked(commands.pluginLog).mock.calls).toEqual([
+    ["a", false, 'x 1 {"k":[true]} null undefined'],
+    ["a", true, "[object Object]"],
+  ]);
+  for (let i = 0; i < 200; i++) b.log("a", "info", ["lặp"]);
+  expect(vi.mocked(commands.pluginLog).mock.calls.length).toBeLessThan(120);
+  b.log("b", "info", ["x".repeat(100_000)]);
+  expect(vi.mocked(commands.pluginLog).mock.lastCall![2].length).toBeLessThan(3000);
+});
+
+it("reload_event_reaches_callback", async () => {
+  const seen: string[] = [];
+  await new TauriHostBridge().onPluginReloaded((id) => seen.push(id));
+  const [name, cb] = vi.mocked(listen).mock.lastCall!;
+  expect(name).toBe("plugin-reloaded");
+  cb({ event: name, id: 0, payload: { pluginId: "dev.a" } });
+  cb({ event: name, id: 0, payload: null });
+  expect(seen).toEqual(["dev.a"]);
+});
 
 it("highlight_event_reaches_callback", async () => {
   const seen: Array<string | null> = [];

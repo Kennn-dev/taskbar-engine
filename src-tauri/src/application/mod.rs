@@ -1,6 +1,8 @@
 //! Lớp application: use case và port (trait). Chỉ biết domain/.
 
 pub mod catalog_service;
+pub mod dev_log;
+pub mod dev_reload;
 pub mod errors;
 pub mod global_control;
 pub mod instance_storage;

@@ -336,6 +336,35 @@ impl SceneService {
         Ok(())
     }
 
+    /// Giết renderer của plugin mà không coi là lỗi (sắp dựng lại). Không giết được thì
+    /// chỉ ghi log. Có thể chờ tới vài giây.
+    pub fn stop_renderer(&self, plugin: &PluginId) {
+        if let Err(e) = self.deps.processes.kill_renderer_of(plugin) {
+            tracing::warn!(%plugin, error = ?e, "không giết được renderer cũ");
+        }
+    }
+
+    /// Chạy lại mọi instance đang lỗi của plugin, ở mọi cảnh.
+    pub fn retry_plugin(&self, plugin: &PluginId) -> Result<(), AppError> {
+        let failed = |b: &SceneBook| -> Vec<InstanceId> {
+            b.scenes()
+                .iter()
+                .flat_map(Scene::instances)
+                .filter(|i| i.plugin_id() == plugin && i.status() == InstanceStatus::Failed)
+                .map(|i| *i.id())
+                .collect()
+        };
+        if failed(&self.snapshot()).is_empty() {
+            return Ok(());
+        }
+        self.mutate(&Self::changed(), |b| {
+            for id in failed(b) {
+                scene_with(b, &id)?.retry(&id)?;
+            }
+            Ok(())
+        })
+    }
+
     pub fn retry(&self, id: &InstanceId) -> Result<(), AppError> {
         self.with_instance_scene(id, |s| s.retry(id))
     }

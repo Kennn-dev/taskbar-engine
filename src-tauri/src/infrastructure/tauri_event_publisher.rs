@@ -77,6 +77,10 @@ impl EventPublisher for TauriEventPublisher {
                     f.catalog_changed();
                 }
             }
+            DomainEvent::PluginReloaded(id) => self.sink.emit(
+                "plugin-reloaded",
+                serde_json::json!({ "pluginId": id.as_str() }),
+            ),
             // Overlay sẽ nhận `scene-changed` ngay sau đó (instance không còn trong cảnh).
             DomainEvent::InstanceFailed(id) => tracing::warn!(instance = %id, "instance lỗi"),
         }
