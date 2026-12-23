@@ -49,3 +49,4 @@ description: Use when touching anything plugins can observe — src/shared/proto
 | Plugin mẫu chỉ test phần logic, không test file nói chuyện với host (review Task 21; cùng loại với "chỗ nối dây" ở M2) | Test nạp file đó với jsdom và đồng hồ giả: `pause` còn 0 timer, `ping`, vùng click, `resize`, `settingsChanged` (mẫu: `plugins/tests/white-cat-host.test.js`) |
 | Gán `canvas.width` khi `resize` rồi chờ nhịp sau mới vẽ: hình nháy (review Task 21) | Chỉ gán khi kích thước đổi, và vẽ lại ngay trong cùng handler |
 | Test cách ưu tiên plugin theo từng cặp nguồn, bỏ sót ca đủ ba nguồn và ca mở lại app (review Task 22) | Đổi nguồn hay cách ưu tiên thì test đủ builtin + zip + thư mục dev cùng id, kèm dựng lại service từ đĩa |
+| Dựng lại iframe khi renderer cũ đang treo: iframe mới cùng origin vào lại đúng renderer đó và không chạy (review Task 19, ADR 0007) | Mọi đường tải lại phải giết renderer cũ trước (`SceneService::stop_renderer`), khi frame cũ còn |

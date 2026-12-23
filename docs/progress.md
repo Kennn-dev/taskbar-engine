@@ -1,11 +1,20 @@
 # Progress — sổ bàn giao giữa các session AI
 
 ## Trạng thái hiện tại
-- **Mốc:** M3 ⏳ (M2 đã merge, PR #3) · **Task kế tiếp:** Task 19 · **Nhánh:** `m3` (đi từ `main` @670f624)
+- **Mốc:** M3 ⏳ (M2 đã merge, PR #3) · **Task kế tiếp:** Task 20 · **Nhánh:** `m3` (đi từ `main` @670f624)
 - **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. Báo session plugin: spec đổi — tên dành riêng `instance.json`/`instance-files/`, file bị bỏ khi xuất (file ẩn, `node_modules`, `.zip`), giới hạn manifest/`instance.json` 1 MB, chuỗi 32 000 ký tự, `default` 32 tầng; loại *làm rõ (siết)*, ngày 2026-12-23. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 (click/kéo) và 15.5–15.7 (âm thanh) mới. QA M3 (docs/qa/M3.md): 17.1–17.6, 18.1–18.7. Báo session plugin: spec đổi — tín hiệu mới `mic` `{ supported, active, level }`, loại *thêm*, ngày 2026-12-23. QA mèo trắng (docs/qa/white-cat.md): 21.1–21.18 (22.2–22.5 đã đạt), 22.1 kỳ vọng mới. QA tuyết rơi (docs/qa/weather-fall.md): 23.1–23.11; duyệt sửa mục 11 của spec cho khớp plugin tuyết.
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
+
+### 2026-12-24 · Task 19 — Tab Dev và tray · ⏸ chờ QA tay
+- Đã làm: tab Dev (nạp thư mục plugin, danh sách plugin dev, log theo từng plugin, copy log, mở thư mục log, mở DevTools). Sửa file là plugin tự chạy bản mới trong khoảng 0,5 giây; manifest hỏng thì giữ bản cũ. Icon khay: bật/tắt trang trí, bật/tắt click, đổi cảnh, mở cài đặt, thoát. Cửa sổ cài đặt chỉ tồn tại khi mở.
+- Mỗi lần tải lại, app giết renderer cũ của plugin rồi mới dựng iframe, nên plugin đang treo vẫn cứu được bằng cách sửa file (đo trên app thật).
+- Chạy thật trên máy Nhat bằng kịch bản tự động: đạt hết; dữ liệu app trả về như trước. Chưa đo: hộp thoại chọn thư mục, ba nút log/DevTools, chuột thật trên khay, plugin có nhận `pause` khi tắt từ khay.
+- Quyết định: chữ ký khác plan, ghi ở cuối Task 19 trong plan. Crate mới `notify` 9 (CC0-1.0), đã có trong plan.
+- Review: PASS_WITH_NOTES (0 cao, 5 trung bình, 8 thấp). Đã sửa 4 mục trung bình và 8 mục thấp, có test đỏ trước cho phần lõi. Phần sửa chưa có người review lại. Mục còn lại (phân quyền lệnh theo cửa sổ) là việc của Task 20.
+- Cần Nhat: docs/qa/M3.md 19.1–19.9.
+- Session sau bắt đầu từ: Task 20.
 
 ### 2026-12-23 · Task 23 — Plugin tuyết rơi có sẵn (Nhat yêu cầu, làm song song M3) · ⏸ chờ QA tay
 - Đã làm: `plugins/builtin/weather-fall/`: tuyết rơi khắp taskbar, đọng thành lớp gợn ở đáy, dạt theo chuột; gạt tuyết bằng chuột và gió từng cơn (Nhat chọn sau khi xem bản đầu); 8 tùy chỉnh. Không đụng engine. `firstRun` vẫn rỗng: người dùng tự thêm vào cảnh.

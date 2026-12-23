@@ -745,14 +745,23 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - DevTab: nạp thư mục, danh sách plugin dev, log theo instance, nút "Mở thư mục log" và "Copy log" (review #9)
   - Tray: Bật/Tắt decor · Bật/Tắt click vào decor · submenu Cảnh · Mở cài đặt · Thoát. Click trái mở cài đặt. Đóng cửa sổ cài đặt thì `destroy()`.
 
-- [ ] **Step 1:** Viết các test sau:
+- [x] **Step 1:** Viết các test sau:
   - `reload_keeps_old_on_invalid_manifest`
   - `debounce_coalesces_events`
   - `dev_tab_shows_logs_for_selected_instance`
   - `copy_logs_puts_text_on_clipboard`
-- [ ] **Step 2:** Run test → FAIL. Implement. Run lại → PASS.
-- [ ] **Step 3:** Kiểm tra thủ công: sửa `debug.js` thì plugin tự tải lại trong khoảng 1 s; các mục trên tray hoạt động; tắt decor thì plugin nhận `pause`.
-- [ ] **Step 4:** Commit `feat: dev tab and tray`.
+- [x] **Step 2:** Run test → FAIL. Implement. Run lại → PASS.
+- [x] **Step 3:** Kiểm tra thủ công (đo tự động trên app thật 2026-12-23; phần bằng tay ở QA 19.x; ý "nhận `pause`" mới đo overlay ẩn/hiện): sửa `debug.js` thì plugin tự tải lại trong khoảng 1 s; các mục trên tray hoạt động; tắt decor thì plugin nhận `pause`.
+- [x] **Step 4:** Commit `feat: dev tab and tray`.
+- **Code thật (2026-12-23), khác phần Interfaces ở trên:**
+  - Rust: `application/dev_reload.rs` (`DevReloader { load, sync_watches, changed }`), `application/dev_log.rs` (đọc và lọc dòng log), port `DevFolderWatch` và `LogFiles` trong `ports.rs`, adapter `dev_folder_watcher.rs` và `log_files.rs`. `CatalogService::{dev_folders, reload_dev_folder}`, `SceneService::retry_plugin`, `DomainEvent::PluginReloaded`.
+  - Mọi thư mục dev đang có trong danh sách đều được theo dõi, không chỉ thư mục vừa nạp. Tải lại xong thì instance đang lỗi của plugin đó cũng chạy lại.
+  - `plugin-reloaded` mang `{ pluginId }`. Manifest đổi `id` thì coi là lỗi, giữ bản cũ.
+  - Thêm command `plugin_log(instance_id, error, text)`: overlay ghi `decor.log` và lỗi JS vào file log, tối đa 50 dòng mỗi giây cho mỗi instance (`LogLimiter`).
+  - `presentation/windows.rs` tạo cửa sổ. Cửa sổ cài đặt chỉ được tạo khi mở, đóng là hủy; bản debug mở sẵn, bản phát hành mở từ khay.
+  - Tải lại: `SceneService::stop_renderer` giết renderer cũ, rồi `PluginReloaded`, rồi `retry_plugin`. `load` cũng đi đường này.
+  - Thư mục dev biến mất rồi có lại thì được theo dõi lại (kiểm mỗi giây, chỉ khi có thư mục dev).
+  - Crate mới `notify` 9 (CC0-1.0); feature Tauri `tray-icon`, `devtools`.
 
 ### Task 20: Đóng gói và hiệu năng (→ M3)
 

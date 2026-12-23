@@ -1,12 +1,18 @@
-// Cửa sổ cài đặt: tab Cảnh, Plugin, Cài đặt chung. Tab Dev ở Task 19.
+// Cửa sổ cài đặt: tab Cảnh, Plugin, Cài đặt chung, Dev.
 import { useCallback, useState, useSyncExternalStore } from "react";
-import { tauriGlobalApi, tauriPluginsApi, tauriScenesApi } from "./api/client";
+import {
+  tauriDevApi,
+  tauriGlobalApi,
+  tauriPluginsApi,
+  tauriScenesApi,
+} from "./api/client";
+import { DevTab } from "./features/dev/DevTab";
 import { GlobalTab } from "./features/global/GlobalTab";
 import { PluginsTab } from "./features/plugins/PluginsTab";
 import { ScenesTab } from "./features/scenes/ScenesTab";
 import { getLang, onLangChange, t } from "./i18n";
 
-const TABS = ["scenes", "plugins", "global"] as const;
+const TABS = ["scenes", "plugins", "global", "dev"] as const;
 type Tab = (typeof TABS)[number];
 
 export function App() {
@@ -37,6 +43,9 @@ export function App() {
       </section>
       <section role="tabpanel" hidden={tab !== "global"}>
         <GlobalTab api={tauriGlobalApi} />
+      </section>
+      <section role="tabpanel" hidden={tab !== "dev"}>
+        <DevTab api={tauriDevApi} visible={tab === "dev"} />
       </section>
     </main>
   );

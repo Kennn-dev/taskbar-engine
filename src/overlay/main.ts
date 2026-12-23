@@ -41,6 +41,10 @@ if (stage) {
     }),
     bridge.onCaptureTarget((id) => manager.setCaptureTarget(id)),
     bridge.onHighlight((id) => manager.setHighlight(id)),
+    bridge.onPluginReloaded((id) => {
+      manager.forgetPlugin(id);
+      render();
+    }),
     bridge.onSignal((name, payload) => {
       try {
         manager.broadcastSignal(name, payload);

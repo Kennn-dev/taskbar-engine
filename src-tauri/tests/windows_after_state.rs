@@ -25,7 +25,10 @@ fn config_windows_are_not_created_before_setup() {
 fn setup_creates_windows_only_after_managing_state() {
     let lib = read("src/lib.rs");
     let at = |s: &str| lib.find(s).unwrap_or_else(|| panic!("không thấy `{s}`"));
-    let create = at("create_windows(app)?");
+    // Cửa sổ overlay, rồi khay (từ đó mới mở được cửa sổ cài đặt).
+    let create = at("windows::create(app.handle()");
+    assert!(at("tray::build(app.handle())") > create);
+    assert!(at("windows::open_settings(app.handle())") > create);
     assert!(at("app.manage(composition::build(adapters))") < create);
     assert!(at("app.manage(state.protocol.clone())") < create);
 }

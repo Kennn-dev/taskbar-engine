@@ -13,7 +13,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["devtools", "tray-icon"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tracing = "0.1"
@@ -30,6 +30,8 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 realfft = "3"
 tauri-plugin-dialog = "2"
 tauri-plugin-autostart = "2"
+# Theo dõi thư mục plugin đang viết (Task 19). Giấy phép CC0-1.0.
+notify = "9"
 
 [target."cfg(windows)".dependencies]
 cpal = "0.18"

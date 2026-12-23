@@ -38,6 +38,20 @@ export const commands = {
 	 * thread.
 	 */
 	pluginHung: (pluginId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_hung", { pluginId }, options),
+	/**
+	 * `decor.log` và lỗi JS của plugin. Overlay đã giới hạn nhịp (`LogLimiter`). Đồng bộ để
+	 * giữ thứ tự dòng; chỉ gửi vào hàng đợi của log nên không chặn main thread.
+	 */
+	pluginLog: (instanceId: string, error: boolean, text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_log", { instanceId, error, text }, options),
+	/** Nạp thư mục plugin đang viết: chạy thẳng từ đó, tự tải lại khi file đổi. Trả id plugin. */
+	loadDevPlugin: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("load_dev_plugin", { path }, options),
+	openOverlayDevtools: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_overlay_devtools", undefined, options),
+	openLogFolder: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_log_folder", undefined, options),
+	/**
+	 * Các dòng log mới nhất (cũ trước). Có `instance_id` thì chỉ lấy dòng của instance đó và
+	 * của plugin nó dùng (vd. lỗi tải lại).
+	 */
+	readRecentLogs: (instanceId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<LogLine[]>("read_recent_logs", { instanceId }, options),
 	getSceneBook: (options?: InvokeOptions) => __TAURI_INVOKE<SceneBookDto>("get_scene_book", undefined, options),
 	/** Thêm plugin lên trên cùng cảnh đang chạy. Trả id instance mới. */
 	addInstance: (pluginId: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("add_instance", { pluginId }, options),
@@ -272,6 +286,12 @@ export type LocalizedDto_Deserialize = {
 export type LocalizedDto_Serialize = {
 	vi: string | null,
 	en: string | null,
+};
+
+export type LogLine = {
+	time: string,
+	level: string,
+	message: string,
 };
 
 export type OverflowModeDto = "auto" | "always" | "never";

@@ -76,6 +76,15 @@ export class RuntimeManager {
     this.drawHighlight();
   }
 
+  /** Gỡ mọi instance của plugin; lần `apply` sau dựng lại từ đầu (file của nó vừa đổi). */
+  forgetPlugin(pluginId: string): void {
+    for (const [id, rt] of this.runtimes) {
+      if (rt.instance.pluginId !== pluginId) continue;
+      this.drop(rt);
+      this.runtimes.delete(id);
+    }
+  }
+
   /** Viền quanh instance đang được sửa; `null` là bỏ. */
   setHighlight(id: string | null): void {
     this.highlighted = id;

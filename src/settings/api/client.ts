@@ -12,6 +12,7 @@ import {
   type ImportPreviewDto_Serialize,
   type InstanceDto,
   type LayoutDto,
+  type LogLine,
   type PluginDto_Serialize,
   type SceneBookDto,
   type SettingDefDto_Serialize,
@@ -30,6 +31,7 @@ export type ImportPreview = ImportPreviewDto_Serialize;
 export type ImportDone = ImportDoneDto_Serialize;
 export type Signal = SignalDescriptorDto_Serialize;
 export type Layout = LayoutDto;
+export type { LogLine };
 export type GlobalSettings = GlobalDto;
 export type GlobalPatch = Partial<GlobalPatchDto>;
 export type Values = Record<string, unknown>;
@@ -192,6 +194,41 @@ export interface GlobalApi {
 export const tauriGlobalApi: GlobalApi = {
   getGlobal: async () => (await call(commands.getSceneBook())).global,
   updateGlobal: (patch) => write(() => commands.updateGlobal(patch)),
+  onChanged,
+};
+
+/** Những gì tab Dev cần; test thay bằng bản giả. */
+export interface DevApi {
+  getSceneBook(): Promise<SceneBook>;
+  listPlugins(): Promise<Plugin[]>;
+  /** Mở hộp thoại chọn thư mục; `null` khi người dùng hủy. */
+  pickFolder(): Promise<string | null>;
+  /** Trả id plugin. */
+  loadDevPlugin(path: string): Promise<string>;
+  /** Dòng mới nhất nằm cuối; `null` là log của cả app. */
+  readRecentLogs(instanceId: string | null): Promise<LogLine[]>;
+  openLogFolder(): Promise<void>;
+  openOverlayDevtools(): Promise<void>;
+  copyText(text: string): Promise<void>;
+  onChanged(cb: () => void): () => void;
+}
+
+export const tauriDevApi: DevApi = {
+  getSceneBook: () => call(commands.getSceneBook()),
+  listPlugins: () => call(commands.listPlugins()),
+  pickFolder: async () => {
+    const path = await open({ multiple: false, directory: true });
+    return typeof path === "string" ? path : null;
+  },
+  loadDevPlugin: (path) => serial(() => call(commands.loadDevPlugin(path))),
+  readRecentLogs: (id) => call(commands.readRecentLogs(id)),
+  openLogFolder: async () => {
+    await call(commands.openLogFolder());
+  },
+  openOverlayDevtools: async () => {
+    await call(commands.openOverlayDevtools());
+  },
+  copyText: (text) => call(navigator.clipboard.writeText(text)),
   onChanged,
 };
 
