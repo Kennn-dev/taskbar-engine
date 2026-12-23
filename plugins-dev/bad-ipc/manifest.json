@@ -1,0 +1,30 @@
+{
+  "id": "dev.bad-ipc",
+  "name": {
+    "vi": "Lỗi: gọi lệnh của app",
+    "en": "Bad: app commands"
+  },
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "author": "Taskbar Decor",
+  "description": {
+    "vi": "Plugin hỏng có chủ ý: thử gọi thẳng lệnh của app (Task 20)",
+    "en": "Deliberately broken plugin: tries to call app commands (Task 20)"
+  },
+  "entry": "index.html",
+  "layout": {
+    "default": "region",
+    "allowed": [
+      "region"
+    ],
+    "defaultRegion": {
+      "from": 0.7,
+      "to": 0.8
+    }
+  },
+  "signals": [],
+  "permissions": {
+    "network": []
+  },
+  "settings": []
+}

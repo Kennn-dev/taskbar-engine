@@ -10,4 +10,6 @@
   - WebView2 cũ hơn 152 vẫn hở WebRTC, DNS, preconnect và đường sang plugin khác. WebView2 tự cập nhật nên hiếm gặp; có chặn hẳn hay không thì Nhat quyết (backlog).
   - Plugin tự chuyển trang thì bị gỡ với lỗi `navigated`, như trước.
   - Domain đã khai báo thì plugin gửi được dữ liệu tới đó. Người dùng thấy danh sách này lúc cài.
+- **Bổ sung 2026-12-24 (Nhat đồng ý 2026-12-23, làm ở Task 20):** bộ cài đòi WebView2 từ 152. `minimumWebview2Version` của Tauri chỉ cố cập nhật rồi vẫn cài tiếp khi không được, nên `src-tauri/installer/hooks.nsh` kiểm lại và dừng hẳn. Test `bundle_config` giữ số này khớp với `ALLOWLIST_MIN_MAJOR`. App đã cài thì vẫn chỉ ghi cảnh báo khi WebView2 cũ.
+- **Bổ sung 2026-12-24:** iframe plugin trên Windows **có** `__TAURI_INTERNALS__`, nhưng đo trên WebView2 159 (`plugins-dev/bad-ipc`) thì không đường nào gọi được lệnh của app. Thêm một lớp: mỗi cửa sổ chỉ gọi được lệnh của nó (`src-tauri/permissions/`), nên trang overlay cũng không cài được plugin hay đọc log.
 - **Kiểm lại:** `plugins-dev/bad-exfil` cùng `collector.mjs` (cách chạy ở docs/qa/M3.md, mục 23).

@@ -282,7 +282,9 @@ src/
     i18n.ts, App.tsx
 plugins/                      # plugin có sẵn, tách khỏi code app (ADR 0009, plugins/README.md)
   builtin/{builtin.json, <tên>/…}, tests/
-plugins-dev/{debug, bad-loop, bad-errors, bad-fetch, bad-exfil}
+plugins-dev/{debug, bad-loop, bad-errors, bad-fetch, bad-exfil, bad-ipc}
+src-tauri/permissions/        # lệnh nào thuộc cửa sổ nào; thêm command là phải thêm ở đây (có test)
+src-tauri/installer/hooks.nsh # bước kiểm WebView2 của bộ cài
 ```
 
 ---

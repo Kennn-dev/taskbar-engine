@@ -1,0 +1,44 @@
+{
+  "permission": [
+    {
+      "identifier": "settings-commands",
+      "description": "Lệnh của cửa sổ cài đặt",
+      "commands": {
+        "allow": [
+          "load_dev_plugin",
+          "open_overlay_devtools",
+          "open_log_folder",
+          "read_recent_logs",
+          "get_scene_book",
+          "add_instance",
+          "remove_instance",
+          "set_instance_enabled",
+          "update_instance_values",
+          "set_instance_image",
+          "reorder_instances",
+          "set_instance_layout",
+          "set_instance_opacity",
+          "set_instance_interactive",
+          "retry_instance",
+          "highlight_instance",
+          "create_scene",
+          "rename_scene",
+          "delete_scene",
+          "set_active_scene",
+          "update_global",
+          "list_plugins",
+          "list_system_fonts",
+          "image_extensions",
+          "list_signal_descriptors",
+          "preview_import",
+          "confirm_import",
+          "cancel_import",
+          "remove_plugin",
+          "count_plugin_instances",
+          "export_plugin",
+          "export_instance"
+        ]
+      }
+    }
+  ]
+}
