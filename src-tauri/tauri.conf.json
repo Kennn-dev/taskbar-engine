@@ -13,6 +13,7 @@
     "windows": [
       {
         "label": "overlay",
+        "create": false,
         "url": "src/overlay/index.html",
         "title": "Taskbar Decor Overlay",
         "transparent": true,
@@ -26,6 +27,7 @@
       },
       {
         "label": "settings",
+        "create": false,
         "url": "src/settings/index.html",
         "title": "Taskbar Decor",
         "width": 960,

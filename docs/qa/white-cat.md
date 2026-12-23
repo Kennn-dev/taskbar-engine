@@ -26,6 +26,7 @@
 | 22.2 | Bỏ mèo khỏi cảnh, mở lại app | Mèo không tự quay lại; vẫn thêm lại được từ danh sách plugin | ___ |
 | 22.3 | Sửa một file trong `plugins/builtin/white-cat/`, mở lại app dev | Thấy thay đổi, không phải sửa code engine (`tauri dev` có thể tự biên dịch lại vài giây) | ___ |
 | 22.4 | Cài zip mèo có version cao hơn, rồi bấm "Gỡ" | Chạy bản zip; gỡ xong thì quay về bản có sẵn, mèo vẫn trên taskbar | ___ |
+| 22.5 | Mở và tắt app 10 lần | Lần nào mèo cũng hiện; log không có `state not managed` | ___ |
 
 ## Góp ý thêm (sẽ chuyển vào backlog)
 -
