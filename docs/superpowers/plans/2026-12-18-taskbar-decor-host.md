@@ -758,3 +758,21 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 
   Ghi kết quả vào `docs/perf-check.md`. Nếu vượt mục tiêu thì chỉ ghi lại nguyên nhân, không tự tối ưu ngoài phạm vi plan.
 - [ ] **Step 4:** Commit `chore: packaging and perf check`. **Dừng ở đây để Nhat QA M3**: import Tuyết / mưa từ session plugin, và chạy plugin debug trên host giả.
+
+## Ngoài plan gốc
+
+### Task 21: Plugin mèo trắng và tín hiệu `mic` (Nhat yêu cầu 2026-12-23, làm song song M3)
+
+Nhat chọn "nhân vật biết phản ứng" làm hướng đầu tiên cho bản dùng cá nhân, và yêu cầu làm luôn mà không chờ hết M3. Rủi ro **cao** (đổi hợp đồng plugin, thêm Win32).
+
+**Files:**
+- Create: `plugins-dev/meo-trang/{manifest.json, index.html, sprites.js, brain.js, main.js, icon.png}`, `plugins-dev/tests/meo-trang.test.js`, `infrastructure/signals/mic.rs`, `infrastructure/win32/mic.rs`
+- Modify: `signals/mod.rs`, `win32/mod.rs`, `Cargo.toml` (thêm feature `Win32_Media_Audio`, `Win32_Media_Audio_Endpoints`, `Win32_System_Com` cho crate `windows` có sẵn), spec mục 5 và 8, `plugins-dev/debug/manifest.json`, `vitest.config.ts`
+
+**Interfaces:**
+- `mic::{MicPayload { supported, active, level }, MicSource, MicPoller, MicProvider}`; `win32::mic::CaptureMeters::{refresh_devices, refresh_sessions, peak}`. `audio::to_unit` thành `pub(super)` để dùng chung thang dB.
+- Mèo: `brain.js` (logic, không đụng DOM, có test), `sprites.js` (hình, vẽ bằng code), `main.js` (nói chuyện với host, vẽ canvas). Script thường gắn vào `globalThis.MeoBrain` / `MeoSprites`, không cần bước build.
+
+- [x] **Step 1:** Plugin mèo: trạng thái, click, tùy chỉnh, test.
+- [x] **Step 2:** Tín hiệu `mic`, spec, plugin debug, test.
+- [ ] **Step 3:** Chạy thật trên Windows theo `docs/qa/meo-trang.md`.

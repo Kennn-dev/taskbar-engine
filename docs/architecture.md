@@ -264,7 +264,7 @@ src-tauri/src/
     fs_asset_store.rs, json_kv_store.rs, plugin_protocol.rs (bể origin tdpN + CSP), dev_folder_watcher.rs,
     tauri_event_publisher.rs, log_sink.rs
     win32/   {system_probe.rs, overlay_surface.rs, win_events.rs, fonts.rs, webview_processes.rs}
-    signals/ {cursor.rs, time.rs, system.rs, audio.rs, brightness.rs}
+    signals/ {cursor.rs, time.rs, system.rs, audio.rs, brightness.rs, mic.rs}
   presentation/
     commands/ {catalog.rs, scenes.rs, global.rs, overlay.rs, dev.rs}
     tray.rs

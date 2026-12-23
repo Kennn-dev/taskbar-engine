@@ -111,8 +111,15 @@ Plugin chỉ nhận những tín hiệu đã khai báo trong `signals` hoặc `o
 | `audio` | `{ level, bands }` (`level` 0–1; `bands`: mảng 32 số 0–1, từ trầm đến cao) | ~30–60 Hz khi có âm thanh; một gói toàn 0 khi im lặng |
 | `brightness` | `{ supported, value }` (`value` 0–100 hoặc `null`) | Khi bắt đầu và mỗi khi thay đổi |
 | `system` | `{ theme: "light"\|"dark", accent: "#rrggbb", onBattery }` | Khi bắt đầu và mỗi khi thay đổi |
+| `mic` | `{ supported, active, level }` (`active`: có app nào đang thu micro không; `level` 0–1: độ to, luôn 0 khi `active` là `false`) | Khi bắt đầu và mỗi khi thay đổi, tối đa ~25 Hz khi có người dùng micro |
 
 Lưu ý cho người viết plugin: `brightness.supported` thường là `false` với màn hình rời. Plugin phải có cách xử lý khi đó, ví dụ ẩn đi hoặc dùng giá trị mặc định.
+
+Lưu ý về `mic` (thêm 2026-12-23):
+- Host **không mở micro và không thu âm**. Plugin chỉ biết có người đang dùng micro và độ to, không bao giờ nhận được âm thanh hay nội dung.
+- `supported` là `false` khi máy không có micro hoặc host không đọc được; khi đó `active` là `false`, `level` là 0. Giá trị này đổi được lúc đang chạy (cắm, rút micro).
+- `level` theo thang dB như `audio.level` (0 là −70 dB trở xuống, 1 là mức tối đa) và gồm cả tiếng ồn nền. Muốn bắt tiếng nói thì so với mức nền, đừng so với 0. Một số app giữ micro mở cả khi không ai nói, nên `active` không có nghĩa là đang có người nói.
+- Bản app cũ chưa có tín hiệu này: khai báo trong `optionalSignals` nếu plugin vẫn chạy được khi thiếu nó.
 
 ### 5.1 Quy tắc mở rộng tín hiệu
 
@@ -177,7 +184,7 @@ decor.on("resize", ({ geometry }) => {});
 decor.on("pause", () => {});
 decor.on("resume", () => {});
 decor.on("destroy", () => {});
-decor.on("cursor" | "time" | "audio" | "brightness" | "system", (data) => {});
+decor.on("cursor" | "time" | "audio" | "brightness" | "system" | "mic", (data) => {});
 
 await decor.storage.get(key);          // → giá trị JSON hoặc undefined
 await decor.storage.set(key, value);   // giá trị JSON, tổng tối đa 1 MB mỗi instance
@@ -246,3 +253,4 @@ Nếu viết plugin mà thấy bộ khung thiếu, thì **ghi lại và đề xu
 | 2026-12-18 | Bản đầu tiên của API v1: tín hiệu mở rộng được, `optionalSignals`, `interactive` + hit regions, một plugin có sẵn (Tuyết / mưa) | — |
 | 2026-12-20 | Plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng của plugin) | thêm |
 | 2026-12-23 | Ghi rõ tên dành riêng `instance.json`, `instance-files/`; file bị bỏ khi xuất (file ẩn, `node_modules`, `.zip`); giới hạn manifest / `instance.json` 1 MB, chuỗi 32 000 ký tự, `default` 32 tầng. Plugin có sẵn (Tuyết / mưa, debug) không bị ảnh hưởng | làm rõ (siết, không lên `apiVersion` vì v1 chưa phát hành) |
+| 2026-12-23 | Tín hiệu mới `mic` `{ supported, active, level }`: có app nào đang thu micro không và độ to, không có âm thanh. Plugin có sẵn (Tuyết / mưa) không bị ảnh hưởng; host giả nên thêm công tắc `supported`/`active` và thanh trượt `level` | thêm |

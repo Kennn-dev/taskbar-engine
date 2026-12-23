@@ -1,0 +1,251 @@
+// Nối bộ não của mèo với host (postMessage thô, spec mục 9) và vẽ lên canvas.
+(function () {
+  "use strict";
+  const { CAT_W, CAT_H, YARN, PALETTE, cat: catGrid, yarn: yarnGrid, yarnPalette, text } = globalThis.MeoSprites;
+
+  const TICK = 50;
+  const TICK_ASLEEP = 400;
+  const HIT_EVERY = 100;
+
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("2d");
+
+  const brain = globalThis.MeoBrain.createBrain();
+  let settings = {};
+  let geo = null;
+  let locale = "vi";
+  let interactive = false;
+  let mic = null;
+  let hour = null;
+  let scale = 2; // pixel màn hình cho mỗi ô
+  let frame = null;
+  let drawn = "";
+  let timer = null;
+  let running = false;
+  let last = 0;
+  let hits = "[]";
+  let hitsAt = 0;
+
+  function send(kind, data) {
+    parent.postMessage(data === undefined ? { td: 1, kind } : { td: 1, kind, data }, "*");
+  }
+
+  const dpr = () => (geo && geo.dpr > 0 ? geo.dpr : 1);
+  /** Mép dưới của taskbar, nơi mèo đứng, theo pixel màn hình. */
+  const ground = () => Math.round((geo.taskbarTop + geo.taskbarHeight) * dpr());
+
+  function applyGeometry(g) {
+    if (!g) return;
+    geo = g;
+    canvas.width = Math.max(1, Math.round(g.width * dpr()));
+    canvas.height = Math.max(1, Math.round(g.height * dpr()));
+    canvas.style.width = `${g.width}px`;
+    canvas.style.height = `${g.height}px`;
+    // Số nguyên để pixel luôn vuông và nét.
+    scale = Math.max(1, Math.floor((g.taskbarHeight * dpr()) / CAT_H));
+    brain.resize(Math.floor(canvas.width / scale));
+    drawn = "";
+  }
+
+  function applySettings(s) {
+    settings = s || {};
+    brain.configure({
+      activity: settings.activity,
+      sleepFrom: Number(settings.sleepFrom),
+      sleepTo: Number(settings.sleepTo),
+      micReaction: settings.micReaction !== false,
+    });
+    drawn = "";
+  }
+
+  /** Số ô trống phía trên đầu mèo mà không bị cắt. */
+  function headroom() {
+    const top = geo.overflowAllowed ? 0 : Math.round(geo.taskbarTop * dpr());
+    return Math.max(0, Math.floor((ground() - top) / scale) - CAT_H);
+  }
+
+  function cells(grid, x, y, palette) {
+    grid.forEach((row, j) =>
+      row.forEach((c, i) => {
+        if (c === ".") return;
+        ctx.fillStyle = palette[c];
+        ctx.fillRect((x + i) * scale, y + j * scale, scale, scale);
+      }),
+    );
+  }
+
+  /** Chữ cạnh đầu mèo: bên phải, hết chỗ thì sang trái. */
+  function besideHead(widthCells) {
+    const headLeft = frame.facing < 0 ? frame.x + 7 : frame.x + 6;
+    const right = headLeft + 15;
+    return (right + widthCells) * scale <= canvas.width ? right : Math.max(0, headLeft - 2 - widthCells);
+  }
+
+  function pixelText(s, y, color) {
+    const t = text(s);
+    const x = besideHead(t.width);
+    // Viền tối để đọc được trên cả taskbar sáng lẫn tối.
+    ctx.fillStyle = PALETTE.O;
+    for (const [i, j] of t.cells) ctx.fillRect((x + i) * scale - 1, y + j * scale - 1, scale + 2, scale + 2);
+    ctx.fillStyle = color;
+    for (const [i, j] of t.cells) ctx.fillRect((x + i) * scale, y + j * scale, scale, scale);
+  }
+
+  function nameTag(name, y) {
+    ctx.font = `600 ${6 * scale}px "Segoe UI", system-ui, sans-serif`;
+    ctx.textBaseline = "top";
+    ctx.lineJoin = "round";
+    const x = besideHead(Math.ceil(ctx.measureText(name).width / scale) + 1) * scale;
+    ctx.lineWidth = Math.max(2, scale);
+    ctx.strokeStyle = PALETTE.O;
+    ctx.strokeText(name, x + scale, y);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(name, x + scale, y);
+  }
+
+  function draw() {
+    const phase = frame.state === "sleep" ? frame.frame : 0;
+    const key = JSON.stringify(frame);
+    if (key === drawn) return;
+    drawn = key;
+    const room = headroom();
+    const base = ground() - CAT_H * scale;
+    const top = base - Math.min(room, frame.hop) * scale;
+    const labelY = base - Math.min(room, 2) * scale;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (frame.yarn) {
+      cells(yarnGrid(frame.yarn.frame), frame.yarn.x, ground() - YARN * scale, yarnPalette(settings.yarnColor));
+    }
+    cells(catGrid(frame), frame.x, top, PALETTE);
+    if (frame.state === "meow" && frame.mouth !== "shut") {
+      pixelText(locale.startsWith("vi") ? "meo!" : "meow!", labelY, "#f5a0b2");
+    } else if (frame.state === "sleep") {
+      pixelText(phase ? "z z" : "z", labelY, "#c3cbe6");
+    } else if (frame.state === "clicked" && settings.name) {
+      nameTag(String(settings.name), labelY);
+    }
+  }
+
+  const catBox = () => ({ x: frame.x + 3, y: 0, w: CAT_W - 6, h: CAT_H });
+
+  function reportHits(now, force) {
+    if (!force && now - hitsAt < HIT_EVERY) return;
+    const k = scale / dpr();
+    const bottom = geo.taskbarTop + geo.taskbarHeight;
+    const rects = [];
+    if (interactive && frame) {
+      const b = catBox();
+      rects.push({ x: b.x * k, y: bottom - CAT_H * k, w: b.w * k, h: b.h * k });
+      if (frame.yarn) rects.push({ x: frame.yarn.x * k, y: bottom - YARN * k, w: YARN * k, h: YARN * k });
+    }
+    const key = JSON.stringify(rects);
+    if (key === hits) return;
+    hits = key;
+    hitsAt = now;
+    send("hitRegions", rects);
+  }
+
+  function tick() {
+    timer = null;
+    if (!running || !geo) return;
+    const now = performance.now();
+    // Máy vừa ngủ dậy hay timer bị bóp: không nhảy cóc.
+    const dt = Math.min(500, Math.max(0, now - last));
+    last = now;
+    frame = brain.step(dt, { mic, hour });
+    draw();
+    reportHits(now, false);
+    schedule(frame.state === "sleep" ? TICK_ASLEEP : TICK);
+  }
+
+  function schedule(ms) {
+    clearTimeout(timer);
+    timer = running ? setTimeout(tick, ms) : null;
+  }
+
+  function start() {
+    if (running) return;
+    running = true;
+    last = performance.now();
+    schedule(0);
+  }
+
+  function stop() {
+    running = false;
+    clearTimeout(timer);
+    timer = null;
+  }
+
+  /** Có chuyện mới lúc mèo đang ngủ (nhịp chậm): phản ứng ngay. */
+  function nudge() {
+    if (running && frame && frame.state === "sleep") schedule(0);
+  }
+
+  function onSignal(name, p) {
+    if (!p) return;
+    if (name === "cursor" && geo) {
+      const k = dpr() / scale;
+      brain.moveCursor(p.x * k, (p.y * dpr() - (ground() - CAT_H * scale)) / scale);
+      nudge();
+    } else if (name === "time") {
+      hour = Number.isInteger(p.hour) ? p.hour : null;
+    } else if (name === "mic") {
+      mic = p.supported ? { active: p.active === true, level: Number(p.level) } : null;
+      nudge();
+    }
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || !frame || !geo) return;
+    const x = (e.offsetX * dpr()) / scale;
+    const up = (ground() - e.offsetY * dpr()) / scale;
+    const b = catBox();
+    const onCat = x >= b.x && x < b.x + b.w && up <= CAT_H + frame.hop;
+    const onYarn = frame.yarn && x >= frame.yarn.x && x < frame.yarn.x + YARN && up <= YARN;
+    if (onYarn) brain.clickYarn();
+    else if (onCat) brain.clickCat();
+    nudge();
+  });
+
+  window.addEventListener("message", (ev) => {
+    if (ev.source !== parent) return;
+    const m = ev.data;
+    if (!m || m.td !== 1 || typeof m.kind !== "string") return;
+    const d = m.data || {};
+    switch (m.kind) {
+      case "init":
+        locale = d.locale || "vi";
+        interactive = !!d.interactive;
+        applyGeometry(d.geometry);
+        applySettings(d.settings);
+        send("ready");
+        start();
+        break;
+      case "settingsChanged":
+        applySettings(d.settings);
+        break;
+      case "resize":
+        applyGeometry(d.geometry);
+        break;
+      case "pause":
+      case "destroy":
+        stop();
+        break;
+      case "resume":
+        start();
+        break;
+      case "signal":
+        onSignal(d.name, d.payload);
+        break;
+      case "interactionChanged":
+        interactive = !!d.enabled;
+        if (geo) reportHits(performance.now(), true);
+        break;
+      case "ping":
+        send("pong");
+        break;
+    }
+  });
+
+  window.addEventListener("error", (e) => send("error", { message: String(e.message) }));
+})();

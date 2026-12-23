@@ -39,7 +39,7 @@ impl AudioPayload {
 }
 
 /// Biên độ (tuyến tính, 1 = toàn dải) → 0..1 theo thang −70..0 dB.
-fn to_unit(amplitude: f32) -> f32 {
+pub(super) fn to_unit(amplitude: f32) -> f32 {
     if amplitude.is_nan() || amplitude <= 0.0 {
         return 0.0;
     }

@@ -1,0 +1,20 @@
+# QA plugin mèo trắng và tín hiệu `mic`
+
+**Bản build:** nhánh `claude/project-thread-w24q2s` · **Chuẩn bị:** `npm run tauri dev`, rồi tab Plugin → "Cài từ file zip…" → gói mèo trắng (nén nội dung thư mục `plugins-dev/meo-trang/`).
+
+| # | Bước | Kỳ vọng | Kết quả (✅ / ❌ + ghi chú) |
+|---|---|---|---|
+| 21.1 | Cài gói mèo, xem hộp thoại quyền | Có dòng "Biết khi micro đang được dùng và độ to (không nghe được nội dung)" và "Nhận click và kéo chuột" | ___ |
+| 21.2 | Nhìn taskbar vài phút | Mèo đứng sát đáy taskbar, pixel nét; lúc ngồi, lúc đi, lúc chơi len, đôi khi xoay vòng | ___ |
+| 21.3 | Đưa chuột lại gần mèo, qua trái rồi qua phải | Mèo ngồi lại, mắt nhìn theo | ___ |
+| 21.4 | Bấm vào mèo; bấm vào cuộn len | Mèo nhảy, hiện tên. Cuộn len lăn, mèo chạy theo khều | ___ |
+| 21.5 | **Mở Ghi âm (Sound Recorder) của Windows, bấm ghi rồi nói từng câu** | Mèo há miệng "meo!" theo câu, im khoảng nửa giây thì khép. Dòng `mic` của plugin debug có `level` nhảy theo giọng | ___ |
+| 21.6 | Đang ghi nhưng không nói gì | Mèo không meo (`active: true`, `level` thấp) | ___ |
+| 21.7 | Dừng ghi | `active: false`, `level: 0` trong chưa tới nửa giây | ___ |
+| 21.8 | Lặp lại 21.5 trong một cuộc gọi (Discord, Zoom, Meet) | Như 21.5 | ___ |
+| 21.9 | Không app nào ghi âm: xem biểu tượng micro ở khay hệ thống và Settings → Privacy → Microphone | Không hiện là Taskbar Decor đang dùng micro | ___ |
+| 21.10 | Đang ghi thì rút rồi cắm lại tai nghe có micro | `mic` đổi theo trong khoảng 2 giây, app không lỗi | ___ |
+| 21.11 | Task Manager lúc mèo đi lại và lúc ngủ | CPU của app và WebView2 thấp; ghi lại số đo | ___ |
+
+## Góp ý thêm (sẽ chuyển vào backlog)
+-

@@ -391,7 +391,7 @@ mod tests {
         let inst = &scene.instances[0];
         assert_eq!(inst.plugin_id, "dev.debug");
         assert_eq!(inst.entry_url, "http://tdp0.localhost/p/index.html?v=0.1.0");
-        assert_eq!(inst.signals.len(), 5);
+        assert_eq!(inst.signals.len(), 6);
         // Ảnh mặc định trong gói thành URL cùng origin.
         assert_eq!(
             inst.settings["picture"],
@@ -681,12 +681,26 @@ mod tests {
     }
 
     #[test]
+    fn sample_plugin_white_cat_is_valid_and_gets_its_signals() {
+        let tmp = TempDir::new("composition-white-cat");
+        let state = build_in(&tmp, Arc::new(Sink::default()));
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../plugins-dev/meo-trang");
+        dev_bootstrap(&state, &dir).unwrap();
+        let scene = state.resolved_scene();
+        let cat = &scene.instances[0];
+        assert_eq!(cat.plugin_id, "dev.meo-trang");
+        let mut signals = cat.signals.clone();
+        signals.sort();
+        assert_eq!(signals, ["cursor", "mic", "time"]);
+    }
+
+    #[test]
     fn builtin_known_matches_registry() {
         let tmp = TempDir::new("composition-known");
         let state = build_in(&tmp, Arc::new(Sink::default()));
         let known = state.signals.known().signals;
         assert_eq!(known, builtin_known().signals);
-        for n in ["cursor", "time", "audio", "brightness", "system"] {
+        for n in ["cursor", "time", "audio", "brightness", "system", "mic"] {
             assert!(known.iter().any(|s| s.to_string() == n), "{n}");
         }
         assert_eq!(state.catalog.known_capabilities().signals, known);

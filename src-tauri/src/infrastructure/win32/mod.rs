@@ -2,6 +2,7 @@
 
 pub mod cursor;
 pub mod fonts;
+pub mod mic;
 pub mod overlay_surface;
 pub mod system_probe;
 pub mod theme;

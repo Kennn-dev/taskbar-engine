@@ -1,0 +1,38 @@
+{
+  "id": "dev.meo-trang",
+  "name": { "vi": "Mèo trắng", "en": "White cat" },
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "author": "Taskbar Decor",
+  "description": {
+    "vi": "Mèo trắng pixel đi dạo, chơi cuộn len, ngủ, và meo meo khi có người nói vào mic",
+    "en": "A white pixel cat that wanders, plays with yarn, naps, and meows along when someone talks into the mic"
+  },
+  "entry": "index.html",
+  "icon": "icon.png",
+  "layout": {
+    "default": "region",
+    "allowed": ["region", "full"],
+    "defaultRegion": { "from": 0.05, "to": 0.3 },
+    "wantsOverflow": true
+  },
+  "interactive": true,
+  "signals": ["cursor", "time"],
+  "optionalSignals": ["mic"],
+  "permissions": { "network": [] },
+  "settings": [
+    { "key": "name", "type": "text", "label": { "vi": "Tên mèo", "en": "Cat's name" }, "default": "Bông", "maxLength": 20,
+      "description": { "vi": "Hiện khi bạn bấm vào mèo", "en": "Shown when you click the cat" } },
+    { "key": "yarnColor", "type": "color", "label": { "vi": "Màu cuộn len", "en": "Yarn color" }, "default": "#e25478" },
+    { "key": "activity", "type": "select", "label": { "vi": "Độ hiếu động", "en": "Activity" }, "default": "normal",
+      "options": [
+        { "value": "calm", "label": { "vi": "Lười", "en": "Lazy" } },
+        { "value": "normal", "label": { "vi": "Vừa", "en": "Normal" } },
+        { "value": "playful", "label": { "vi": "Quậy", "en": "Playful" } }
+      ] },
+    { "key": "sleepFrom", "type": "range", "label": { "vi": "Ngủ từ (giờ)", "en": "Sleep from (hour)" }, "default": 23, "min": 0, "max": 23, "step": 1,
+      "description": { "vi": "Đặt trùng với giờ dậy thì mèo không ngủ theo giờ", "en": "Same as the wake-up hour turns bedtime off" } },
+    { "key": "sleepTo", "type": "range", "label": { "vi": "Dậy lúc (giờ)", "en": "Wake up at (hour)" }, "default": 7, "min": 0, "max": 23, "step": 1 },
+    { "key": "micReaction", "type": "boolean", "label": { "vi": "Meo khi có người nói vào mic", "en": "Meow when someone talks into the mic" }, "default": true }
+  ]
+}
