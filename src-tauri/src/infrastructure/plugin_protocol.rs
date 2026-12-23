@@ -272,6 +272,10 @@ impl PluginProtocol {
                     "Content-Security-Policy".into(),
                     csp_for(&manifest, &Origin::for_slot(slot)),
                 ));
+                headers.push((
+                    "Connection-Allowlist".into(),
+                    connection_allowlist_for(&manifest),
+                ));
             }
             Route::User(_, f) => {
                 let ty = content_type(f.as_str());
@@ -355,6 +359,40 @@ pub fn csp_for(m: &Manifest, origin: &Origin) -> String {
         "form-action 'none'".to_owned(),
     ]
     .join("; ")
+}
+
+/// `Connection-Allowlist` của plugin. CSP không quản WebRTC, DNS prefetch, preconnect và
+/// việc trang tự chuyển đi nơi khác; header này chặn cả bốn (đo trên WebView2 159).
+/// Cần Chromium `ALLOWLIST_MIN_MAJOR` trở lên. `redirects=allow` giữ cho domain khai báo
+/// được chuyển hướng: đích vẫn bị CSP `connect-src` (fetch) và `frame-src` của trang overlay
+/// (chuyển trang) kiểm.
+pub fn connection_allowlist_for(m: &Manifest) -> String {
+    let mut hosts: Vec<String> = m
+        .permissions()
+        .network()
+        .iter()
+        .map(|h| format!("\"https://{h}/*\""))
+        .collect();
+    hosts.sort();
+    let list = std::iter::once("response-origin".to_owned())
+        .chain(hosts)
+        .collect::<Vec<_>>()
+        .join(" ");
+    format!("({list}); redirects=allow")
+}
+
+/// Bản Chromium đầu tiên hiểu `Connection-Allowlist`. Cũ hơn thì chỉ còn `frame-src`: plugin
+/// vẫn gửi được dữ liệu qua WebRTC, tên miền tra DNS, preconnect và sang trang của plugin khác.
+const ALLOWLIST_MIN_MAJOR: u32 = 152;
+
+/// WebView có chặn được mọi đường gửi dữ liệu của plugin không. Không đọc được version thì
+/// coi là không.
+pub fn webview_enforces_allowlist(version: &str) -> bool {
+    version
+        .split('.')
+        .next()
+        .and_then(|major| major.trim().parse::<u32>().ok())
+        .is_some_and(|major| major >= ALLOWLIST_MIN_MAJOR)
 }
 
 pub fn content_type(file: &str) -> &'static str {
@@ -741,6 +779,73 @@ mod tests {
             )),
             "{csp}"
         );
+    }
+
+    #[test]
+    fn allowlist_only_own_origin_and_declared_domains() {
+        let none = connection_allowlist_for(&manifest("nhat.snow", &[]));
+        assert_eq!(none, "(response-origin); redirects=allow");
+        let some =
+            connection_allowlist_for(&manifest("nhat.snow", &["b.example.org", "a.example.org"]));
+        assert_eq!(
+            some,
+            "(response-origin \"https://a.example.org/*\" \"https://b.example.org/*\"); redirects=allow"
+        );
+        // Không được mở WebRTC: mặc định của header là chặn.
+        assert!(!some.contains("webrtc"), "{some}");
+    }
+
+    #[test]
+    fn every_bundled_response_carries_allowlist() {
+        let env = env();
+        let s = slot(&env, "nhat.snow");
+        // Plugin tự chuyển được sang trang khác trong gói, nên không chỉ `entry` mới cần.
+        for path in ["/p/index.html", "/p/js/app.js"] {
+            let r = env.proto.handle(s, path);
+            assert_eq!(
+                header(&r, "connection-allowlist"),
+                Some("(response-origin \"https://api.open-meteo.com/*\"); redirects=allow"),
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn old_or_unknown_webview_does_not_enforce_allowlist() {
+        for (version, ok) in [
+            ("152.0.3900.1", true),
+            ("159.0.8154.112", true),
+            ("151.0.3800.9", false),
+            ("99.0.1", false),
+            ("", false),
+            ("abc", false),
+        ] {
+            assert_eq!(webview_enforces_allowlist(version), ok, "{version}");
+        }
+    }
+
+    /// CSP của plugin không quản được việc iframe tự chuyển trang; `frame-src` của trang
+    /// overlay thì có. Danh sách phải khớp đúng bể origin, không dùng ký tự đại diện.
+    #[test]
+    fn overlay_page_frames_only_plugin_origins() {
+        let html = include_str!("../../../src/overlay/index.html");
+        let policy = html
+            .split_once("http-equiv=\"Content-Security-Policy\"")
+            .and_then(|(_, r)| r.split_once("content=\""))
+            .and_then(|(_, r)| r.split_once('"'))
+            .map(|(c, _)| c)
+            .expect("trang overlay phải có CSP");
+        let want: Vec<String> = (0..POOL_SIZE)
+            .map(|i| Origin::for_slot(i).to_string())
+            .collect();
+        let got: Vec<&str> = policy
+            .split(';')
+            .map(str::trim)
+            .find_map(|d| d.strip_prefix("frame-src "))
+            .expect("phải có frame-src")
+            .split_whitespace()
+            .collect();
+        assert_eq!(got, want);
     }
 
     #[test]

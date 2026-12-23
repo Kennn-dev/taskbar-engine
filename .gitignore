@@ -7,3 +7,4 @@ src-tauri/gen/
 taskbar-engine-pack.tgz
 spikes/*/src-tauri/target/
 spikes/*/src-tauri/gen/
+plugins-dev/bad-exfil/collector.json

@@ -17,6 +17,14 @@
 - Cần Nhat: docs/qa/M3.md 18.1–18.7.
 - Session sau bắt đầu từ: Task 19.
 
+### 2026-12-23 · Chặn plugin gửi dữ liệu ra ngoài (Nhat yêu cầu, làm song song M3) · ✅ xong
+- Đã làm: trang overlay có `frame-src` đúng 32 origin plugin; file trong gói trả về kèm `Connection-Allowlist`; log cảnh báo khi WebView2 cũ hơn 152; plugin thử `plugins-dev/bad-exfil` và `collector.mjs`. Không đổi giao thức hay spec: host nay mới đúng lời hứa ở mục 7.
+- Quyết định: ADR 0010.
+- Chạy thật trên máy Nhat (WebView2 159): trước khi sửa lọt 5 đường, sau khi sửa không lọt đường nào; mèo trắng và plugin debug chạy bình thường. Chưa đo: WebView2 cũ hơn 152, và trên WebView2 thật thì chưa thử plugin có khai báo domain (mới thử trong Chromium 159).
+- Review: PASS_WITH_NOTES (2 trung bình ở plugin thử, 1 ở WebView2 cũ, 5 thấp). Đã sửa, trừ ca "chuyển sang plugin khác" chưa thêm vào `bad-exfil`: ca này mới đo trong Chromium 159, chưa đo trên WebView2.
+- Cần Nhat: có chặn hẳn khi WebView2 quá cũ không (backlog, không gấp).
+- Session sau bắt đầu từ: task kế tiếp của M3.
+
 ### 2026-12-23 · Task 22 — Plugin có sẵn đi kèm app · ⏸ chờ QA tay
 - Đã làm: mèo trắng chuyển sang `plugins/builtin/white-cat/`, có trên cảnh ở lần mở đầu. App chỉ quét thư mục và đọc `builtin.json`, không nhắc tên plugin nào; `check-architecture` kiểm cả hai chiều. Bản zip version cao hơn được dùng thay bản có sẵn, gỡ thì quay về; bản có sẵn không gỡ được.
 - Quyết định: ADR 0009. Spec mục 11 thêm mèo trắng cạnh Tuyết / mưa.

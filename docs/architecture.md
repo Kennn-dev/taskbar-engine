@@ -261,7 +261,7 @@ src-tauri/src/
     errors.rs                 # AppError { code, message_vi, message_en } gửi lên UI
   infrastructure/
     fs_plugin_repository.rs, zip_package_reader.rs, json_scene_repository.rs (+ migrations),
-    fs_asset_store.rs, json_kv_store.rs, plugin_protocol.rs (bể origin tdpN + CSP), dev_folder_watcher.rs,
+    fs_asset_store.rs, json_kv_store.rs, plugin_protocol.rs (bể origin tdpN + CSP + Connection-Allowlist, ADR 0010), dev_folder_watcher.rs,
     tauri_event_publisher.rs, log_sink.rs
     win32/   {system_probe.rs, overlay_surface.rs, win_events.rs, fonts.rs, webview_processes.rs}
     signals/ {cursor.rs, time.rs, system.rs, audio.rs, brightness.rs, mic.rs}
@@ -282,7 +282,7 @@ src/
     i18n.ts, App.tsx
 plugins/                      # plugin có sẵn, tách khỏi code app (ADR 0009, plugins/README.md)
   builtin/{builtin.json, <tên>/…}, tests/
-plugins-dev/{debug, bad-loop, bad-errors, bad-fetch}
+plugins-dev/{debug, bad-loop, bad-errors, bad-fetch, bad-exfil}
 ```
 
 ---

@@ -12,7 +12,7 @@
 - **Đã kiểm 2026-12-23:** đọc trường `license` của mọi crate (đích Windows) và package npm trong lockfile; không thấy giấy phép nào không tương thích GPL-3.0. Tất cả tải từ crates.io và npm. Chưa đọc từng file giấy phép.
 - **Trước khi công khai:**
   - [ ] Xong M3, có bộ cài chạy trên máy sạch.
-  - [ ] Kiểm và bịt đường rò mạng của plugin (backlog 2026-12-23).
+  - [x] Kiểm và bịt đường rò mạng của plugin (ADR 0010, 2026-12-23).
   - [ ] Tạo repo công khai mới với lịch sử sạch, vì lịch sử hiện tại chứa email cá nhân.
   - [ ] Nhat chốt giấy phép; thêm `LICENSE`, trường `license` trong `Cargo.toml` và `package.json`, danh sách giấy phép của thư viện đi kèm bộ cài.
   - [ ] README và hướng dẫn đóng góp tiếng Anh, cách báo lỗi bảo mật, bản tiếng Anh của spec plugin.

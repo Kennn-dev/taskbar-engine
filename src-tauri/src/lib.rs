@@ -156,6 +156,16 @@ pub fn run() {
             }
             // Bản debug không giành khóa `Run` của bản cài.
             state.global.sync_autostart(!cfg!(debug_assertions));
+            #[cfg(windows)]
+            {
+                let version = tauri::webview_version().unwrap_or_default();
+                if !crate::infrastructure::plugin_protocol::webview_enforces_allowlist(&version) {
+                    tracing::warn!(
+                        version,
+                        "WebView2 quá cũ: plugin vẫn gửi được dữ liệu ra ngoài qua WebRTC và DNS"
+                    );
+                }
+            }
             create_windows(app)?;
             #[cfg(windows)]
             match app.get_webview_window("overlay").map(|w| w.hwnd()) {
