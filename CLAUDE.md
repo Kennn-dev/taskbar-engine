@@ -34,6 +34,8 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 6. **Lỗi lên UI** là `AppError { code, detail }`. UI dịch theo `code`.
 7. **TDD**: viết test trước, thấy test đỏ, rồi mới implement. Task chỉ "xong" khi `cargo test`, `vitest`, `clippy` và `check-architecture` đều xanh.
 
+**Hướng open source** (ADR 0008, chưa có máy kiểm): thư viện mới phải có giấy phép mở dễ dùng (MIT, Apache-2.0, BSD, MPL-2.0…), tránh GPL khi app chưa chốt giấy phép; build được từ bản clone sạch, không cần khóa hay máy chủ riêng; không đưa khóa, email hay đường dẫn cá nhân vào repo; tài nguyên phải ghi nguồn và giấy phép.
+
 ## Quy trình
 
 - Mỗi session làm **một task**: `/next` → làm → (task rủi ro cao thì `/review`) → `/handoff`. Sau đó `/clear`.
