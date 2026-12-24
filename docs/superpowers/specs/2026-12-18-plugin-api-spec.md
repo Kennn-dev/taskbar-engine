@@ -228,19 +228,22 @@ Là một trang web dùng để phát triển và kiểm thử plugin khi chưa 
 
 _(Bổ sung 2026-12-23, Nhat quyết định)_ App có thêm một plugin có sẵn: **Mèo trắng** (`id`: `builtin.white-cat`), viết trong repo app ở `plugins/builtin/white-cat/`. Plugin có sẵn theo đúng đặc tả này, không có đặc quyền. Tiền tố id `builtin.` dành cho plugin đi kèm app; plugin khác không nên dùng.
 
-Plugin có sẵn viết ở session plugin: **Tuyết / mưa** (`id`: `builtin.weather-fall`) _(gộp thành một plugin là lựa chọn của Claude)_.
+**Tuyết rơi** (`id`: `builtin.weather-fall`), viết trong repo app ở `plugins/builtin/weather-fall/` _(Nhat duyệt 2026-12-24)_. Kiểu **mưa** làm sau, thêm vào chính plugin này (giữ nguyên `id` để người dùng không mất cấu hình).
 
-| Tùy chỉnh | Loại | Mặc định |
+| Tùy chỉnh (`key`) | Loại | Mặc định |
 |---|---|---|
-| Kiểu | `select`: `snow` / `rain` | `snow` |
-| Mật độ | `range` 10–300, bước 10 | 80 |
-| Độ dạt theo chuột | `range` 0–10, bước 1 | 5 |
-| Màu hạt | `color` | `#ffffff` (tuyết) |
-| Đọng trên mép taskbar (chỉ áp dụng cho tuyết) | `boolean` | `true` |
+| Mật độ tuyết (`density`) | `range` 10–300, bước 10 | 80 |
+| Tốc độ rơi (`speed`) | `range` 1–10, bước 1 | 5 |
+| Độ dạt theo chuột (`drift`) | `range` 0–10, bước 1 | 5 |
+| Màu tuyết (`color`) | `color` | `#ffffff` |
+| Đọng lại dưới đáy taskbar (`settle`) | `boolean` | `true` |
+| Độ dày lớp tuyết, % chiều cao taskbar (`depth`) | `range` 5–50, bước 5 | 20 |
+| Gạt tuyết bằng chuột (`brush`) | `boolean` | `true` |
+| Gió từng cơn (`gusts`) | `boolean` | `true` |
 
-- Bố cục `full`, `wantsOverflow: true`, `signals: ["cursor"]`.
-- Hạt dạt theo vận tốc chuột (`vx`, `vy`) khi chuột đi gần. Tuyết có thể đọng thành lớp mỏng trên mép taskbar; mưa thì bắn tia nhỏ khi chạm mép.
-- Khi `overflowAllowed = false`, hạt chỉ rơi trong phần taskbar.
+- Bố cục `full` (cho chọn `region`), không vẽ phần tràn, `signals: ["cursor"]`, không `interactive`.
+- Tuyết rơi trong phạm vi taskbar và đọng thành lớp ở **đáy** taskbar, không đọng trên mép.
+- Hạt dạt theo vận tốc ngang của chuột (`vx`) khi chuột đi gần. Rê chuột qua lớp tuyết thì tuyết bị gạt ra rồi đầy lại dần; plugin chỉ dùng tín hiệu `cursor` nên không chặn click vào taskbar.
 
 Những phần của bộ khung mà plugin này không dùng (âm thanh, giờ, độ sáng, `system`, `image`, `font`, `interactive`, `storage`…) được kiểm bằng **plugin debug của dự án host**. Plugin debug khai báo đủ mọi tín hiệu và mọi loại tùy chỉnh. **Host giả** cũng phải chạy được plugin debug đó (lấy từ repo host, thư mục `plugins-dev/debug/`).
 
@@ -257,3 +260,4 @@ Nếu viết plugin mà thấy bộ khung thiếu, thì **ghi lại và đề xu
 | 2026-12-23 | Ghi rõ tên dành riêng `instance.json`, `instance-files/`; file bị bỏ khi xuất (file ẩn, `node_modules`, `.zip`); giới hạn manifest / `instance.json` 1 MB, chuỗi 32 000 ký tự, `default` 32 tầng. Plugin có sẵn (Tuyết / mưa, debug) không bị ảnh hưởng | làm rõ (siết, không lên `apiVersion` vì v1 chưa phát hành) |
 | 2026-12-23 | Tín hiệu mới `mic` `{ supported, active, level }`: có app nào đang thu micro không và độ to, không có âm thanh. Plugin có sẵn (Tuyết / mưa) không bị ảnh hưởng; host giả nên thêm công tắc `supported`/`active` và thanh trượt `level` | thêm |
 | 2026-12-23 | Mục 11: thêm plugin có sẵn Mèo trắng (`builtin.white-cat`); tiền tố id `builtin.` dành cho plugin đi kèm app | làm rõ |
+| 2026-12-24 | Mục 11: plugin Tuyết / mưa thành Tuyết rơi (cùng `id` `builtin.weather-fall`), viết trong repo app: đọng ở đáy taskbar thay vì mép trên, không vẽ phần tràn, tùy chỉnh mới; mưa làm sau. Giao thức, host và plugin debug không đổi | làm rõ |

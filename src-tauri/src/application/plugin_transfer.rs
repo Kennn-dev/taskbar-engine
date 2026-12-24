@@ -32,6 +32,13 @@ impl PluginTransfer {
     /// không trả lỗi mà báo qua `preset_failed`.
     pub fn confirm_import(&self, preview_id: &str) -> Result<ImportDone, AppError> {
         let done = self.catalog.confirm_import(preview_id)?;
+        // Bản mới có thể đã sửa đúng lỗi làm instance bị dừng, nên cho chạy lại.
+        let retried = PluginId::parse(&done.plugin.id)
+            .map_err(AppError::from)
+            .and_then(|id| self.scenes.retry_plugin(&id));
+        if let Err(e) = retried {
+            tracing::warn!(id = %done.plugin.id, error = ?e, "không chạy lại được instance lỗi");
+        }
         let added = done.preset.as_ref().map(|preset| {
             let id = PluginId::parse(&done.plugin.id)?;
             self.scenes.add_instance_from_preset(&id, preset, &done.dir)

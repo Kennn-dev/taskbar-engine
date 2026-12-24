@@ -21,10 +21,31 @@ vi.mock("./api/client", async (original) => ({
       activeSceneId: "s",
       activeSceneName: "Desk",
       language: h.language,
+      scenes: [{ id: "s", name: "Desk" }],
+      tooMany: false,
       instances: [],
     }),
     listPlugins: async () => [],
     listSystemFonts: async () => [],
+    highlightInstance: async () => {},
+    onChanged: () => () => {},
+  },
+  tauriDevApi: {
+    getSceneBook: async () => ({ language: h.language, instances: [] }),
+    listPlugins: async () => [],
+    readRecentLogs: async () => [],
+    onChanged: () => () => {},
+  },
+  tauriGlobalApi: {
+    getGlobal: async () => ({
+      overflowMode: "auto",
+      overflowMaxRatio: 1.5,
+      pauseOnBattery: true,
+      autostart: false,
+      language: h.language,
+      enabled: true,
+      allowClicks: true,
+    }),
     onChanged: () => () => {},
   },
   tauriPluginsApi: {
@@ -59,11 +80,11 @@ it("tabs_follow_language_loaded_later", async () => {
 
 it("drop_works_from_any_tab_and_switches_to_plugins", async () => {
   render(<App />);
-  await screen.findByText("Desk");
+  const title = await screen.findByRole("heading", { name: "Desk" });
   await act(async () => h.drop(["C:/a.png"]));
   expect(selected()).toBe("Plugins");
   // Tab kia chỉ ẩn, không bị dựng lại: form đang sửa không mất.
-  expect(screen.getByText("Desk").closest("section")!.hidden).toBe(true);
+  expect(title.closest("section")!.hidden).toBe(true);
   fireEvent.click(screen.getAllByRole("tab")[0]!);
   expect(selected()).toBe("Scene");
 });

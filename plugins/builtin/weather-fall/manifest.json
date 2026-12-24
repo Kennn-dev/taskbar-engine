@@ -1,0 +1,33 @@
+{
+  "id": "builtin.weather-fall",
+  "name": { "vi": "Tuyết rơi", "en": "Snowfall" },
+  "version": "1.1.1",
+  "apiVersion": 1,
+  "author": "Taskbar Decor",
+  "description": {
+    "vi": "Tuyết rơi khắp taskbar, đọng dần thành lớp ở dưới đáy; có gió, và gạt được tuyết bằng chuột",
+    "en": "Snow falls across the taskbar, piles up along the bottom, with gusts of wind; brush it aside with your cursor"
+  },
+  "entry": "index.html",
+  "icon": "icon.png",
+  "layout": {
+    "default": "full",
+    "allowed": ["full", "region"],
+    "defaultRegion": { "from": 0, "to": 0.5 }
+  },
+  "signals": ["cursor"],
+  "permissions": { "network": [] },
+  "settings": [
+    { "key": "density", "type": "range", "label": { "vi": "Mật độ tuyết", "en": "Amount of snow" }, "default": 80, "min": 10, "max": 300, "step": 10 },
+    { "key": "speed", "type": "range", "label": { "vi": "Tốc độ rơi", "en": "Falling speed" }, "default": 5, "min": 1, "max": 10, "step": 1 },
+    { "key": "drift", "type": "range", "label": { "vi": "Độ dạt theo chuột", "en": "Drift with the cursor" }, "default": 5, "min": 0, "max": 10, "step": 1,
+      "description": { "vi": "Đặt 0 thì hạt đang rơi không bị chuột cuốn theo", "en": "At 0 the cursor does not pull falling flakes along" } },
+    { "key": "color", "type": "color", "label": { "vi": "Màu tuyết", "en": "Snow color" }, "default": "#ffffff" },
+    { "key": "settle", "type": "boolean", "label": { "vi": "Đọng lại dưới đáy taskbar", "en": "Pile up along the bottom" }, "default": true },
+    { "key": "depth", "type": "range", "label": { "vi": "Độ dày lớp tuyết (% chiều cao taskbar)", "en": "Snow depth (% of taskbar height)" }, "default": 20, "min": 5, "max": 50, "step": 5,
+      "description": { "vi": "Lớp dày có thể che vạch báo app đang mở", "en": "Deep snow can cover the marks under open apps" } },
+    { "key": "brush", "type": "boolean", "label": { "vi": "Gạt tuyết bằng chuột", "en": "Brush snow with the cursor" }, "default": true,
+      "description": { "vi": "Rê chuột qua lớp tuyết ở đáy taskbar, không cần bấm", "en": "Move the cursor through the snow along the bottom, no click needed" } },
+    { "key": "gusts", "type": "boolean", "label": { "vi": "Gió từng cơn", "en": "Gusts of wind" }, "default": true }
+  ]
+}

@@ -2,6 +2,13 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "settings",
   "description": "Chỉ cửa sổ settings được mở hộp thoại chọn file (ảnh, gói zip) và chọn nơi lưu gói export",
-  "windows": ["settings"],
-  "permissions": ["dialog:allow-open", "dialog:allow-save"]
+  "windows": [
+    "settings"
+  ],
+  "permissions": [
+    "core:default",
+    "dialog:allow-open",
+    "dialog:allow-save",
+    "settings-commands"
+  ]
 }

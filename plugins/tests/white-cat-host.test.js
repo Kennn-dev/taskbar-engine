@@ -17,6 +17,9 @@ const last = (kind) => sent.filter((m) => m.kind === kind).at(-1);
 
 beforeAll(async () => {
   vi.useFakeTimers();
+  // Cả file dùng chung một con mèo: số ngẫu nhiên cố định để lần nào nó cũng đi như nhau.
+  let seed = 1;
+  vi.spyOn(Math, "random").mockImplementation(() => (seed = (seed * 48271) % 2147483647) / 2147483647);
   document.body.innerHTML = '<canvas id="c"></canvas>';
   canvas = document.getElementById("c");
   const ctx = new Proxy(
@@ -29,7 +32,10 @@ beforeAll(async () => {
   await import("../builtin/white-cat/brain.js");
   await import("../builtin/white-cat/main.js");
 });
-afterAll(() => vi.useRealTimers());
+afterAll(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
 
 beforeEach(() => {
   host("pause");

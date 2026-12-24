@@ -277,6 +277,47 @@ impl CatalogService {
         Ok(())
     }
 
+    /// Các thư mục dev đang được dùng.
+    pub fn dev_folders(&self) -> Vec<(PluginId, PathBuf)> {
+        self.lock()
+            .plugins
+            .iter()
+            .filter(|(_, e)| e.plugin.source() == PluginSource::DevFolder)
+            .map(|(id, e)| (id.clone(), e.dir.clone()))
+            .collect()
+    }
+
+    /// Đọc lại manifest của thư mục dev. Lỗi (kể cả đổi `id`) thì bản cũ còn nguyên.
+    pub fn reload_dev_folder(&self, id: &PluginId) -> Result<(), AppError> {
+        let gone = || AppError::with(AppErrorCode::PluginNotFound, id.as_str());
+        let dir = self
+            .dev_folders()
+            .into_iter()
+            .find(|(i, _)| i == id)
+            .map(|(_, d)| d)
+            .ok_or_else(gone)?;
+        let stored = self.deps.repo.read_dev_folder(&dir)?;
+        let manifest = validate(&self.known, &stored.raw_manifest, &stored)?;
+        if manifest.id() != id {
+            return Err(AppError::with(
+                AppErrorCode::PluginIdConflict,
+                format!("manifest đổi id từ {id} sang {}", manifest.id()),
+            ));
+        }
+        {
+            let mut state = self.lock();
+            // Có thể đã bị gỡ hoặc trỏ sang thư mục khác trong lúc đọc.
+            let entry = state
+                .plugins
+                .get_mut(id)
+                .filter(|e| e.plugin.source() == PluginSource::DevFolder && e.dir == dir)
+                .ok_or_else(gone)?;
+            entry.plugin = Plugin::new(manifest, PluginSource::DevFolder);
+        }
+        self.deps.events.publish(DomainEvent::CatalogChanged);
+        Ok(())
+    }
+
     /// Thêm thư mục dev: không copy, plugin chạy thẳng từ thư mục đó.
     /// Cùng id với một thư mục dev khác thì thay (dev không cần version cao hơn);
     /// cùng id với bản đã cài thì lỗi `PluginIdConflict`.

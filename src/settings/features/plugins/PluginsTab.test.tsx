@@ -23,6 +23,9 @@ const snow: Plugin = {
   name: { vi: "Tuyết", en: "Snow" },
   version: "1.0.0",
   source: "installed",
+  interactive: false,
+  layouts: ["full"],
+  defaultRegion: null,
   settings: [],
 };
 

@@ -1,11 +1,50 @@
 # Progress — sổ bàn giao giữa các session AI
 
 ## Trạng thái hiện tại
-- **Mốc:** M3 ⏳ (M2 đã merge, PR #3) · **Task kế tiếp:** Task 18 · **Nhánh:** `m3` (đi từ `main` @670f624)
-- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. Báo session plugin: spec đổi — tên dành riêng `instance.json`/`instance-files/`, file bị bỏ khi xuất (file ẩn, `node_modules`, `.zip`), giới hạn manifest/`instance.json` 1 MB, chuỗi 32 000 ký tự, `default` 32 tầng; loại *làm rõ (siết)*, ngày 2026-12-23. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 (click/kéo) và 15.5–15.7 (âm thanh) mới. QA M3 (docs/qa/M3.md): 17.1–17.6. Báo session plugin: spec đổi — tín hiệu mới `mic` `{ supported, active, level }`, loại *thêm*, ngày 2026-12-23. QA mèo trắng (docs/qa/white-cat.md): 21.1–21.18 (22.2–22.5 đã đạt), 22.1 kỳ vọng mới.
+- **Mốc:** M3 ⏸ code xong, chờ Nhat kiểm tay rồi merge (M2 đã merge, PR #3) · **Task kế tiếp:** không còn trong plan; xem `docs/backlog.md` · **Nhánh:** `m3` (đi từ `main` @670f624)
+- **Cần Nhat:** Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. Báo session plugin: spec đổi — tên dành riêng `instance.json`/`instance-files/`, file bị bỏ khi xuất (file ẩn, `node_modules`, `.zip`), giới hạn manifest/`instance.json` 1 MB, chuỗi 32 000 ký tự, `default` 32 tầng; loại *làm rõ (siết)*, ngày 2026-12-23. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 (click/kéo) và 15.5–15.7 (âm thanh) mới. QA M3 (docs/qa/M3.md): 17.1–17.6, 18.1–18.7. Báo session plugin: spec đổi — tín hiệu mới `mic` `{ supported, active, level }`, loại *thêm*, ngày 2026-12-23. QA mèo trắng (docs/qa/white-cat.md): 21.1–21.18 (22.2–22.5 đã đạt), 22.1 kỳ vọng mới. QA tuyết rơi (docs/qa/weather-fall.md): 23.1–23.11. Báo session plugin: spec đổi — mục 11, plugin Tuyết rơi viết trong repo app, đọng ở đáy taskbar, mưa làm sau; loại *làm rõ*, ngày 2026-12-24.
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
+
+### 2026-12-24 · Chặn mở app hai lần · ⏸ chờ kiểm trên Windows (làm trên cloud)
+- Nhat đồng ý thêm crate `tauri-plugin-single-instance` 2 (MIT/Apache-2.0, hợp ADR 0008). Đăng ký đầu tiên trong `lib.rs`; lần mở thứ hai thoát ngay, bản đang chạy mở cửa sổ cài đặt (trên thread riêng, như khay).
+- Kiểm: `cargo test` (Linux), clippy Linux và `--target x86_64-pc-windows-msvc`, check-architecture đều sạch. Không có test tự động cho hành vi này (cần hai process thật): QA 20.8.
+- Lưu ý: bản dev cùng identifier với bản cài, nên đang chạy bản cài thì `npm run tauri dev` sẽ thoát ngay và mở cài đặt của bản cài. Tắt bản cài trước khi chạy dev.
+
+### 2026-12-24 · Task 20 và đóng mốc M3 · ⏸ chờ QA tay
+- Đã làm: bộ cài NSIS cho người dùng hiện tại (3,3 MB, có Mèo trắng và Tuyết rơi), đòi WebView2 từ 152; workflow phát hành khi đẩy tag `v*` (tạo Release nháp); mỗi cửa sổ chỉ gọi được lệnh của nó; `docs/perf-check.md`.
+- Đo trên bản cài: một plugin chỉ nghe `time` tốn 1,9% một nhân và 105 MB RAM; ba plugin 15% một nhân và 141 MB; tắt trang trí thì gần 0. Cài và gỡ im lặng trên máy Nhat: sạch.
+- Chưa chạy: workflow trên GitHub, cài trên máy sạch, cài bằng tay.
+- Review Task 20: PASS_WITH_NOTES (0 cao, 0 trung bình, 8 thấp). Review cả mốc: PASS_WITH_NOTES (0 cao, 3 trung bình, 9 thấp). Đã sửa, có test đỏ trước: gỡ bản che plugin có sẵn cùng version thì overlay chạy đúng bản có sẵn; cập nhật plugin thì instance lỗi chạy lại; tuyết không bị gạt nhầm sau khi tạm dừng (Tuyết rơi lên 1.1.1). Phần còn lại ở `docs/backlog.md`. Phần sửa chưa có người review lại.
+- Cần Nhat: docs/qa/M3.md, weather-fall.md, white-cat.md; QA 20.8 (chặn mở hai bản app, đã thêm `tauri-plugin-single-instance`).
+- Session sau bắt đầu từ: góp ý QA của Nhat.
+
+### 2026-12-24 · Task 19 — Tab Dev và tray · ⏸ chờ QA tay
+- Đã làm: tab Dev (nạp thư mục plugin, danh sách plugin dev, log theo từng plugin, copy log, mở thư mục log, mở DevTools). Sửa file là plugin tự chạy bản mới trong khoảng 0,5 giây; manifest hỏng thì giữ bản cũ. Icon khay: bật/tắt trang trí, bật/tắt click, đổi cảnh, mở cài đặt, thoát. Cửa sổ cài đặt chỉ tồn tại khi mở.
+- Mỗi lần tải lại, app giết renderer cũ của plugin rồi mới dựng iframe, nên plugin đang treo vẫn cứu được bằng cách sửa file (đo trên app thật).
+- Chạy thật trên máy Nhat bằng kịch bản tự động: đạt hết; dữ liệu app trả về như trước. Chưa đo: hộp thoại chọn thư mục, ba nút log/DevTools, chuột thật trên khay, plugin có nhận `pause` khi tắt từ khay.
+- Quyết định: chữ ký khác plan, ghi ở cuối Task 19 trong plan. Crate mới `notify` 9 (CC0-1.0), đã có trong plan.
+- Review: PASS_WITH_NOTES (0 cao, 5 trung bình, 8 thấp). Đã sửa 4 mục trung bình và 8 mục thấp, có test đỏ trước cho phần lõi. Phần sửa chưa có người review lại. Mục còn lại (phân quyền lệnh theo cửa sổ) là việc của Task 20.
+- Cần Nhat: docs/qa/M3.md 19.1–19.9.
+- Session sau bắt đầu từ: Task 20.
+
+### 2026-12-23 · Task 23 — Plugin tuyết rơi có sẵn (Nhat yêu cầu, làm song song M3) · ⏸ chờ QA tay
+- Đã làm: `plugins/builtin/weather-fall/`: tuyết rơi khắp taskbar, đọng thành lớp gợn ở đáy, dạt theo chuột; gạt tuyết bằng chuột và gió từng cơn (Nhat chọn sau khi xem bản đầu); 8 tùy chỉnh. Không đụng engine. `firstRun` vẫn rỗng: người dùng tự thêm vào cảnh.
+- Đã chạy: trong Chromium với host giả nhỏ (iframe sandbox, 48 px, scale 200%, nền tối và sáng). Chưa chạy trên taskbar thật.
+- Test thấy đỏ trước (đỏ vì chưa có file).
+- Spec mục 11 đã sửa theo (Nhat đồng ý 2026-12-24): tuyết đọng ở **đáy** taskbar thay vì mép trên, và chỉ rơi trong taskbar (Nhat mô tả như vậy); chưa có kiểu mưa. Giữ id `builtin.weather-fall` để thêm mưa sau mà không mất cấu hình.
+- Cần Nhat: docs/qa/weather-fall.md.
+
+### 2026-12-23 · Task 18 — Tab Cảnh đầy đủ, tab Cài đặt chung · ⏸ chờ QA tay
+- Đã làm: nhiều cảnh (tạo, đổi tên, xóa có hỏi lại), kéo thả thứ tự lớp, vị trí, độ rõ, cho phép click, chạy lại plugin lỗi, gợi ý cài lại plugin thiếu, cảnh báo quá 8 plugin, viền nét đứt trên taskbar quanh plugin đang sửa. Tab Cài đặt chung: click, vẽ tràn, chiều cao, pin, khởi động cùng Windows, ngôn ngữ.
+- Plugin nào chạy khi mở app: theo ô bật/tắt của từng plugin (đã lưu), có câu giải thích trong tab Cảnh.
+- Chạy thật trên máy Nhat bằng kịch bản tự động (13 mục, gồm kéo thả bằng sự kiện chuột của trình duyệt): đạt hết; dữ liệu app trả về như trước.
+- Test Rust và test giao diện đều thấy đỏ trước (phần lớn đỏ vì chưa có file/hàm).
+- Quyết định: chữ ký khác plan, ghi ở cuối Task 18 trong plan.
+- Review: PASS_WITH_NOTES (0 cao, 5 trung bình, 7 thấp). Đã sửa cả 5 mục trung bình (kéo nhanh thanh trượt mất giá trị hoặc giật lùi; công tắc khởi động cùng Windows nói sai) và 6 mục thấp, có test đỏ trước cho phần giao diện; kéo thật trên app đã đúng. Phần sửa chưa có người review lại. Còn 1 mục thấp ở backlog.
+- Cần Nhat: docs/qa/M3.md 18.1–18.7.
+- Session sau bắt đầu từ: Task 19.
 
 ### 2026-12-23 · Chặn plugin gửi dữ liệu ra ngoài (Nhat yêu cầu, làm song song M3) · ✅ xong
 - Đã làm: trang overlay có `frame-src` đúng 32 origin plugin; file trong gói trả về kèm `Connection-Allowlist`; log cảnh báo khi WebView2 cũ hơn 152; plugin thử `plugins-dev/bad-exfil` và `collector.mjs`. Không đổi giao thức hay spec: host nay mới đúng lời hứa ở mục 7.

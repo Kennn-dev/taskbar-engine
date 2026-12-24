@@ -1,4 +1,4 @@
-//! Command cho tab Cảnh (Task 9, bước đầu). Chỉ đổi DTO ↔ lời gọi use case.
+//! Command cho tab Cảnh. Chỉ đổi DTO ↔ lời gọi use case.
 //! Lệnh có ghi file chạy trên thread pool (`async`), không chặn main thread.
 
 use std::path::PathBuf;
@@ -6,8 +6,10 @@ use std::path::PathBuf;
 use tauri::State;
 
 use crate::application::errors::AppError;
+use crate::application::scene_resolver::LayoutDto;
 use crate::application::settings_dto::{SceneBookDto, ValuesPatch};
-use crate::domain::shared::ids::{InstanceId, PluginId};
+use crate::domain::scene::layout::Layout;
+use crate::domain::shared::ids::{InstanceId, PluginId, SceneId};
 use crate::presentation::app_state::AppState;
 
 #[tauri::command]
@@ -60,4 +62,82 @@ pub fn set_instance_image(
         .scenes
         .set_instance_image(&InstanceId::parse(&id)?, &key, &PathBuf::from(path))
         .map(|_| ())
+}
+
+/// Thứ tự lớp mới của cảnh đang chạy: đủ mọi instance, phần tử cuối nằm trên cùng.
+#[tauri::command(async)]
+pub fn reorder_instances(state: State<'_, AppState>, ids: Vec<String>) -> Result<(), AppError> {
+    let ids = ids
+        .iter()
+        .map(|i| InstanceId::parse(i))
+        .collect::<Result<Vec<_>, _>>()?;
+    state.scenes.reorder(&ids)
+}
+
+#[tauri::command(async)]
+pub fn set_instance_layout(
+    state: State<'_, AppState>,
+    id: String,
+    layout: LayoutDto,
+) -> Result<(), AppError> {
+    state
+        .scenes
+        .set_layout(&InstanceId::parse(&id)?, Layout::try_from(&layout)?)
+}
+
+/// Độ mờ 0–1, ngoài khoảng thì kẹp.
+#[tauri::command(async)]
+pub fn set_instance_opacity(
+    state: State<'_, AppState>,
+    id: String,
+    opacity: f32,
+) -> Result<(), AppError> {
+    state.scenes.set_opacity(&InstanceId::parse(&id)?, opacity)
+}
+
+#[tauri::command(async)]
+pub fn set_instance_interactive(
+    state: State<'_, AppState>,
+    id: String,
+    interactive: bool,
+) -> Result<(), AppError> {
+    state
+        .scenes
+        .set_interactive(&InstanceId::parse(&id)?, interactive)
+}
+
+/// Chạy lại instance đã bị đánh dấu lỗi.
+#[tauri::command(async)]
+pub fn retry_instance(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
+    state.scenes.retry(&InstanceId::parse(&id)?)
+}
+
+/// Overlay vẽ viền quanh instance này; `null` là bỏ viền.
+#[tauri::command]
+pub fn highlight_instance(state: State<'_, AppState>, id: Option<String>) -> Result<(), AppError> {
+    let id = id.map(|i| InstanceId::parse(&i)).transpose()?;
+    state.highlight.highlight(id.as_ref());
+    Ok(())
+}
+
+/// Trả id cảnh mới. Cảnh đang chạy không đổi.
+#[tauri::command(async)]
+pub fn create_scene(state: State<'_, AppState>, name: String) -> Result<String, AppError> {
+    Ok(state.scenes.create_scene(&name)?.to_string())
+}
+
+#[tauri::command(async)]
+pub fn rename_scene(state: State<'_, AppState>, id: String, name: String) -> Result<(), AppError> {
+    state.scenes.rename_scene(&SceneId::parse(&id)?, &name)
+}
+
+/// Xóa cảnh cùng dữ liệu các instance trong đó. Không hoàn tác được.
+#[tauri::command(async)]
+pub fn delete_scene(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
+    state.scenes.delete_scene(&SceneId::parse(&id)?)
+}
+
+#[tauri::command(async)]
+pub fn set_active_scene(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
+    state.scenes.set_active(&SceneId::parse(&id)?)
 }

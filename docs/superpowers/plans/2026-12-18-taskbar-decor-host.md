@@ -76,7 +76,7 @@ src/overlay/{domain/{InstanceRuntime,RuntimeManager,Watchdog,HitRegions,geometry
              adapters/{TauriHostBridge,IframeChannel}.ts, MessageRouter.ts, main.ts, index.html}
 src/settings/{api/client.ts, form/{SettingsForm.tsx, controlRegistry.ts},
               features/{scenes,plugins,global,dev}/, i18n.ts, App.tsx, main.tsx, index.html}
-plugins-dev/{debug, bad-loop, bad-errors, bad-fetch}
+plugins-dev/{debug, bad-loop, bad-errors, bad-fetch, bad-exfil, bad-ipc}
 spikes/webview2-isolation/        # Task 0, code bỏ đi sau khi có kết quả
 ```
 
@@ -705,7 +705,7 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - ScenesTab: kéo thả sắp xếp lớp (`@dnd-kit/sortable`, phần tử trên cùng hiện ở đầu danh sách); radio bố cục (chỉ hiện những loại trong `allowed`); hai thanh trượt from/to; thanh độ mờ; công tắc "Cho phép click" (chỉ hiện khi `manifest.interactive`); bộ chọn cảnh (tạo / đổi tên / xóa); cảnh báo khi có hơn 8 instance; gợi ý cài lại cho instance `missing`; nút Retry cho instance `failed`. Khi đang sửa một instance thì gọi `highlight_instance` để overlay vẽ viền nét đứt quanh nó.
   - GlobalTab: công tắc cho phép click; chế độ tràn; tỉ lệ 1.0–3.0 bước 0.1; tạm dừng khi dùng pin; khởi động cùng Windows (`tauri-plugin-autostart`, mặc định tắt); ngôn ngữ.
 
-- [ ] **Step 1:** Viết các test sau:
+- [x] **Step 1:** Viết các test sau:
   - `drag_reorder`
   - `layout_radio_allowed_only`
   - `region_sliders_keep_from_lt_to`
@@ -718,8 +718,19 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - `ratio_bounds`
   - `autostart_default_off`
   - `language_switch`
-- [ ] **Step 2:** Run test → FAIL. Implement. Run lại → PASS.
-- [ ] **Step 3:** Commit `feat(settings): full scenes tab and global settings`.
+- [x] **Step 2:** Run test → FAIL. Implement. Run lại → PASS.
+- [x] **Step 3:** Commit `feat(settings): full scenes tab and global settings`.
+
+**Code thật (2026-12-23), khác bản đầu:**
+- `update_global(patch)` nhận `GlobalPatchDto` (mọi mục tùy chọn), không nhận cả bộ: hai lần đổi liền nhau không ghi đè nhau. Giá trị hiện tại nằm trong `get_scene_book` (`SceneBookDto.global`), cùng `scenes[]` và `tooMany`.
+- `application/global_control.rs` (`GlobalControl::update`): báo Windows trước rồi mới lưu; lưu lỗi thì trả Windows về như cũ. Port `AutostartControl`, adapter `infrastructure/autostart.rs`, mã lỗi `AutostartFailed`.
+- `highlight_instance(id | null)` phát event `highlight-instance` qua port `HighlightPublisher`; overlay vẽ ở `src/overlay/domain/Highlight.ts`. Đóng cửa sổ cài đặt thì Rust tự bỏ viền.
+- `InstanceDto` thêm `layout`, `opacity`, `interactive`; `PluginDto` thêm `interactive`, `layouts`. `LayoutDto` dùng chung hai chiều.
+- UI: `InstanceList` (kéo thả), `ScenePicker`, `PlacementFields`. `form/useLatest.ts`: bản nháp cho điều khiển kéo liên tục (thanh trượt, ô màu); đang có lệnh chạy thì chỉ gửi tiếp giá trị mới nhất.
+- `AutostartControl` có `is_enabled()`; `GlobalControl::sync_autostart` chạy lúc mở app, lấy trạng thái thật của Windows (bản cài còn ghi lại khóa để trỏ tới chính nó).
+- `PluginDto.defaultRegion`: đoạn plugin muốn đứng khi chọn "Một đoạn".
+- Plugin nào chạy khi mở app (yêu cầu của Nhat, 2026-12-23): dùng ô bật/tắt sẵn có của từng plugin trong cảnh, vì nó được lưu qua các lần mở app. Không thêm cài đặt riêng; tab Cảnh có câu giải thích, test `plugin_switched_off_stays_off_after_restart`.
+- Package: `@dnd-kit/core` 6.3 (peer của `@dnd-kit/sortable` 10), `tauri-plugin-autostart` 2.7. Giấy phép MIT, MIT, MIT/Apache-2.0.
 
 ### Task 19: Tab Dev và tray
 
@@ -734,14 +745,23 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
   - DevTab: nạp thư mục, danh sách plugin dev, log theo instance, nút "Mở thư mục log" và "Copy log" (review #9)
   - Tray: Bật/Tắt decor · Bật/Tắt click vào decor · submenu Cảnh · Mở cài đặt · Thoát. Click trái mở cài đặt. Đóng cửa sổ cài đặt thì `destroy()`.
 
-- [ ] **Step 1:** Viết các test sau:
+- [x] **Step 1:** Viết các test sau:
   - `reload_keeps_old_on_invalid_manifest`
   - `debounce_coalesces_events`
   - `dev_tab_shows_logs_for_selected_instance`
   - `copy_logs_puts_text_on_clipboard`
-- [ ] **Step 2:** Run test → FAIL. Implement. Run lại → PASS.
-- [ ] **Step 3:** Kiểm tra thủ công: sửa `debug.js` thì plugin tự tải lại trong khoảng 1 s; các mục trên tray hoạt động; tắt decor thì plugin nhận `pause`.
-- [ ] **Step 4:** Commit `feat: dev tab and tray`.
+- [x] **Step 2:** Run test → FAIL. Implement. Run lại → PASS.
+- [x] **Step 3:** Kiểm tra thủ công (đo tự động trên app thật 2026-12-23; phần bằng tay ở QA 19.x; ý "nhận `pause`" mới đo overlay ẩn/hiện): sửa `debug.js` thì plugin tự tải lại trong khoảng 1 s; các mục trên tray hoạt động; tắt decor thì plugin nhận `pause`.
+- [x] **Step 4:** Commit `feat: dev tab and tray`.
+- **Code thật (2026-12-23), khác phần Interfaces ở trên:**
+  - Rust: `application/dev_reload.rs` (`DevReloader { load, sync_watches, changed }`), `application/dev_log.rs` (đọc và lọc dòng log), port `DevFolderWatch` và `LogFiles` trong `ports.rs`, adapter `dev_folder_watcher.rs` và `log_files.rs`. `CatalogService::{dev_folders, reload_dev_folder}`, `SceneService::retry_plugin`, `DomainEvent::PluginReloaded`.
+  - Mọi thư mục dev đang có trong danh sách đều được theo dõi, không chỉ thư mục vừa nạp. Tải lại xong thì instance đang lỗi của plugin đó cũng chạy lại.
+  - `plugin-reloaded` mang `{ pluginId }`. Manifest đổi `id` thì coi là lỗi, giữ bản cũ.
+  - Thêm command `plugin_log(instance_id, error, text)`: overlay ghi `decor.log` và lỗi JS vào file log, tối đa 50 dòng mỗi giây cho mỗi instance (`LogLimiter`).
+  - `presentation/windows.rs` tạo cửa sổ. Cửa sổ cài đặt chỉ được tạo khi mở, đóng là hủy; bản debug mở sẵn, bản phát hành mở từ khay.
+  - Tải lại: `SceneService::stop_renderer` giết renderer cũ, rồi `PluginReloaded`, rồi `retry_plugin`. `load` cũng đi đường này.
+  - Thư mục dev biến mất rồi có lại thì được theo dõi lại (kiểm mỗi giây, chỉ khi có thư mục dev).
+  - Crate mới `notify` 9 (CC0-1.0); feature Tauri `tray-icon`, `devtools`.
 
 ### Task 20: Đóng gói và hiệu năng (→ M3)
 
@@ -749,15 +769,21 @@ Code ở đây là code bỏ đi. Không cần test, không cần cấu trúc l�
 - Modify: `tauri.conf.json` (NSIS cài cho user hiện tại, `version 0.1.0`, icon), `.github/workflows/release.yml`
 - Create: `docs/perf-check.md`
 
-- [ ] **Step 1:** Workflow chạy khi push tag `v*` trên `windows-latest`: `npm ci`, `node .claude/skills/architecture-guard/scripts/check-architecture.mjs`, `npm test`, `cargo test` (gồm `architecture_rules` và `bindings_are_up_to_date`), `tauri build` (dùng `tauri-apps/tauri-action`), rồi đính file `.exe` vào GitHub Release.
-- [ ] **Step 2:** Cài trên Windows Sandbox, kiểm tra app chạy, file log được tạo, và gỡ cài đặt sạch.
-- [ ] **Step 3:** Đo trong 5 phút, tính cả các tiến trình WebView2 con:
+- [x] **Step 1:** Workflow chạy khi push tag `v*` trên `windows-latest`: `npm ci`, `node .claude/skills/architecture-guard/scripts/check-architecture.mjs`, `npm test`, `cargo test` (gồm `architecture_rules` và `bindings_are_up_to_date`), `tauri build` (dùng `tauri-apps/tauri-action`), rồi đính file `.exe` vào GitHub Release.
+- [ ] **Step 2:** *(đã cài thử và gỡ thử trên máy Nhat; máy sạch: QA 20.4)* Cài trên Windows Sandbox, kiểm tra app chạy, file log được tạo, và gỡ cài đặt sạch.
+- [x] **Step 3:** Đo trong 5 phút, tính cả các tiến trình WebView2 con:
   - plugin debug chỉ nghe `time`: CPU dưới 2%, RAM dưới ~120 MB;
   - 3 plugin khác nhau cùng chạy (mỗi plugin một renderer, ADR 0007): ghi RAM tổng và RAM mỗi renderer;
   - khi đang pause: CPU gần 0.
 
   Ghi kết quả vào `docs/perf-check.md`. Nếu vượt mục tiêu thì chỉ ghi lại nguyên nhân, không tự tối ưu ngoài phạm vi plan.
-- [ ] **Step 4:** Commit `chore: packaging and perf check`. **Dừng ở đây để Nhat QA M3**: import Tuyết / mưa từ session plugin, và chạy plugin debug trên host giả.
+- [x] **Step 4:** Commit `chore: packaging and perf check`. **Dừng ở đây để Nhat QA M3**: Tuyết rơi và Mèo trắng (plugin có sẵn trong app), và chạy plugin debug trên host giả.
+
+**Code thật (2026-12-24):**
+- Thêm so với plan: `src-tauri/permissions/{overlay,settings}.json` và `capabilities/{overlay,settings}.json` thay `default.json` (mỗi cửa sổ chỉ gọi được lệnh của nó; **thêm command mới phải thêm tên vào `permissions/`**, test `command_permissions` nhắc); `src-tauri/installer/hooks.nsh` và `minimumWebview2Version` (WebView2 từ 152, ADR 0010); test `bundle_config`; `plugins-dev/bad-ipc`.
+- Workflow chạy được cả bằng tay (`workflow_dispatch`, chỉ tạo Artifact); tag `v*` thì tạo Release **nháp**, Nhat bấm phát hành. Bộ cài không ký số; không cần khóa nào.
+- Bản phát hành build với `--remap-path-prefix` để không lộ đường dẫn máy build.
+- Workflow chưa chạy thật lần nào (QA 20.6).
 
 ## Ngoài plan gốc
 

@@ -22,7 +22,7 @@ use crate::domain::catalog::plugin::Plugin;
 use crate::domain::catalog::setting_schema::SettingKind;
 use crate::domain::events::DomainEvent;
 use crate::domain::scene::asset_ref::{is_image_file_name, AssetRef};
-use crate::domain::scene::global_settings::GlobalSettings;
+use crate::domain::scene::global_settings::{GlobalPatch, GlobalSettings};
 use crate::domain::scene::instance::{InstanceStatus, Opacity};
 use crate::domain::scene::layout::Layout;
 use crate::domain::scene::preset::InstancePresetData;
@@ -336,6 +336,35 @@ impl SceneService {
         Ok(())
     }
 
+    /// Giết renderer của plugin mà không coi là lỗi (sắp dựng lại). Không giết được thì
+    /// chỉ ghi log. Có thể chờ tới vài giây.
+    pub fn stop_renderer(&self, plugin: &PluginId) {
+        if let Err(e) = self.deps.processes.kill_renderer_of(plugin) {
+            tracing::warn!(%plugin, error = ?e, "không giết được renderer cũ");
+        }
+    }
+
+    /// Chạy lại mọi instance đang lỗi của plugin, ở mọi cảnh.
+    pub fn retry_plugin(&self, plugin: &PluginId) -> Result<(), AppError> {
+        let failed = |b: &SceneBook| -> Vec<InstanceId> {
+            b.scenes()
+                .iter()
+                .flat_map(Scene::instances)
+                .filter(|i| i.plugin_id() == plugin && i.status() == InstanceStatus::Failed)
+                .map(|i| *i.id())
+                .collect()
+        };
+        if failed(&self.snapshot()).is_empty() {
+            return Ok(());
+        }
+        self.mutate(&Self::changed(), |b| {
+            for id in failed(b) {
+                scene_with(b, &id)?.retry(&id)?;
+            }
+            Ok(())
+        })
+    }
+
     pub fn retry(&self, id: &InstanceId) -> Result<(), AppError> {
         self.with_instance_scene(id, |s| s.retry(id))
     }
@@ -430,6 +459,17 @@ impl SceneService {
             &[DomainEvent::GlobalChanged, DomainEvent::SceneChanged],
             |b| {
                 b.update_global(g);
+                Ok(())
+            },
+        )
+    }
+
+    /// Đổi vài mục, tính trên bản mới nhất ngay trong khóa.
+    pub fn patch_global(&self, p: &GlobalPatch) -> Result<(), AppError> {
+        self.mutate(
+            &[DomainEvent::GlobalChanged, DomainEvent::SceneChanged],
+            |b| {
+                b.update_global(b.global().patched(p));
                 Ok(())
             },
         )
@@ -946,5 +986,120 @@ mod tests {
         assert_eq!(f.svc.count_instances_of(&snow_id()), 2);
         let none = PluginId::parse("nhat.none").unwrap();
         assert_eq!(f.svc.count_instances_of(&none), 0);
+    }
+
+    #[derive(Default)]
+    struct Autostart {
+        on: AtomicBool,
+        calls: Mutex<Vec<bool>>,
+        fail: AtomicBool,
+    }
+    impl crate::application::ports::AutostartControl for Autostart {
+        fn is_enabled(&self) -> Result<bool, AppError> {
+            Ok(self.on.load(Ordering::SeqCst))
+        }
+        fn set(&self, on: bool) -> Result<(), AppError> {
+            if self.fail.load(Ordering::SeqCst) {
+                return Err(AppError::new(AppErrorCode::AutostartFailed));
+            }
+            self.calls.lock().unwrap().push(on);
+            self.on.store(on, Ordering::SeqCst);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn autostart_takes_the_real_state_at_startup() {
+        use crate::application::global_control::GlobalControl;
+        let f = fx();
+        let os = Arc::new(Autostart::default());
+        let c = GlobalControl::new(f.svc.clone(), os.clone());
+        // Dữ liệu app mất nhưng khóa Run còn: công tắc phải hiện "bật".
+        os.on.store(true, Ordering::SeqCst);
+        c.sync_autostart(false);
+        assert!(f.svc.global().autostart);
+        assert!(os.calls.lock().unwrap().is_empty());
+        // Bản cài ghi lại khóa để trỏ tới chính nó.
+        c.sync_autostart(true);
+        assert_eq!(*os.calls.lock().unwrap(), vec![true]);
+        // Người dùng tắt trong Task Manager: không tự bật lại.
+        os.on.store(false, Ordering::SeqCst);
+        c.sync_autostart(true);
+        assert!(!f.svc.global().autostart);
+        assert_eq!(*os.calls.lock().unwrap(), vec![true]);
+        // Cài đặt đã ghi "bật" mà Windows đang tắt: bật lại vẫn phải gọi Windows.
+        let on = GlobalPatch {
+            autostart: Some(true),
+            ..GlobalPatch::default()
+        };
+        f.svc.patch_global(&on).unwrap();
+        c.update(&on).unwrap();
+        assert!(os.on.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn autostart_follows_the_switch_and_never_lies() {
+        use crate::application::global_control::GlobalControl;
+        let f = fx();
+        let os = Arc::new(Autostart::default());
+        let c = GlobalControl::new(f.svc.clone(), os.clone());
+        let on = |v| GlobalPatch {
+            autostart: Some(v),
+            ..GlobalPatch::default()
+        };
+        assert!(!f.svc.global().autostart);
+        // Đổi mục khác không động tới hệ điều hành.
+        c.update(&GlobalPatch {
+            allow_clicks: Some(false),
+            ..GlobalPatch::default()
+        })
+        .unwrap();
+        assert!(os.calls.lock().unwrap().is_empty());
+
+        c.update(&on(true)).unwrap();
+        assert!(f.svc.global().autostart);
+        assert!(!f.svc.global().allow_clicks);
+        assert_eq!(*os.calls.lock().unwrap(), vec![true]);
+
+        // Lưu lỗi: trả hệ điều hành về như cũ.
+        f.repo.fail.store(true, Ordering::SeqCst);
+        assert!(c.update(&on(false)).is_err());
+        assert_eq!(*os.calls.lock().unwrap(), vec![true, false, true]);
+        assert!(f.svc.global().autostart);
+        f.repo.fail.store(false, Ordering::SeqCst);
+
+        // Hệ điều hành từ chối: công tắc giữ nguyên.
+        os.fail.store(true, Ordering::SeqCst);
+        let e = c.update(&on(false)).unwrap_err();
+        assert_eq!(e.code, AppErrorCode::AutostartFailed);
+        assert!(f.svc.global().autostart);
+    }
+
+    #[test]
+    fn book_dto_describes_scenes_layout_and_limit() {
+        use crate::application::scene_resolver::LayoutDto;
+        use crate::application::settings_dto::SceneBookDto;
+        let f = fx();
+        let id = f.svc.add_instance(&snow_id()).unwrap();
+        f.svc.set_opacity(&id, 0.5).unwrap();
+        let night = f.svc.create_scene("Đêm").unwrap();
+        let dto = SceneBookDto::from(&f.svc.snapshot());
+        let names: Vec<&str> = dto.scenes.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, vec!["Mặc định", "Đêm"]);
+        assert_eq!(dto.scenes[1].id, night.to_string());
+        assert_eq!(dto.instances[0].opacity, 0.5);
+        assert!(matches!(dto.instances[0].layout, LayoutDto::Full { .. }));
+        assert!(!dto.too_many);
+        for _ in 0..8 {
+            f.svc.add_instance(&snow_id()).unwrap();
+        }
+        assert!(SceneBookDto::from(&f.svc.snapshot()).too_many);
+        // Vùng ngược không lọt qua DTO.
+        let bad = LayoutDto::Region {
+            from: 0.6,
+            to: 0.4,
+            height_ratio: 1.0,
+        };
+        assert!(Layout::try_from(&bad).is_err());
     }
 }

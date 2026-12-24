@@ -26,6 +26,8 @@ description: Use when touching anything plugins can observe — src/shared/proto
    - (b) cập nhật plugin debug (`plugins-dev/debug/`) để dùng được tính năng mới;
    - (c) chạy `/review`, vì đây là task rủi ro cao.
 
+5. **Nghĩ tới nhiều loại plugin** (ADR 0011, đọc trước khi đề xuất API): khả năng chung chứ không riêng cho một plugin, có plugin thật cần rồi mới thêm, hành động mới theo một khuôn chung. Thư viện tương lai sẽ dựa trên hợp đồng này, nên bản cũ phải chạy được mãi.
+
 ## Checklist khi sửa phía host
 
 - [ ] Tên `kind` và tên trường khớp **từng chữ** với spec (camelCase).
@@ -47,5 +49,7 @@ description: Use when touching anything plugins can observe — src/shared/proto
 | Gửi `destroy` rồi gỡ iframe ngay cùng tick; plugin không kịp nhận (review Task 7) | Gửi `destroy`, ẩn và cắt kênh, gỡ iframe sau một khoảng ân hạn |
 | Bỏ qua `load` lần hai của iframe (plugin tự điều hướng), vẫn coi `contentWindow` là của instance (review Task 4 và Task 7) | `load` lần hai → `fail("navigated")` |
 | Plugin mẫu chỉ test phần logic, không test file nói chuyện với host (review Task 21; cùng loại với "chỗ nối dây" ở M2) | Test nạp file đó với jsdom và đồng hồ giả: `pause` còn 0 timer, `ping`, vùng click, `resize`, `settingsChanged` (mẫu: `plugins/tests/white-cat-host.test.js`) |
+| Nguồn của plugin đổi (cập nhật zip, nạp thư mục dev, gỡ bản che) mà cùng version thì URL không đổi, overlay giữ code cũ (Task 17, 19, review M3) | Mọi đường đổi nguồn đi qua `DevReloader::restart` hoặc phát `PluginReloaded`; test với **cùng version** |
 | Gán `canvas.width` khi `resize` rồi chờ nhịp sau mới vẽ: hình nháy (review Task 21) | Chỉ gán khi kích thước đổi, và vẽ lại ngay trong cùng handler |
 | Test cách ưu tiên plugin theo từng cặp nguồn, bỏ sót ca đủ ba nguồn và ca mở lại app (review Task 22) | Đổi nguồn hay cách ưu tiên thì test đủ builtin + zip + thư mục dev cùng id, kèm dựng lại service từ đĩa |
+| Dựng lại iframe khi renderer cũ đang treo: iframe mới cùng origin vào lại đúng renderer đó và không chạy (review Task 19, ADR 0007) | Mọi đường tải lại phải giết renderer cũ trước (`SceneService::stop_renderer`), khi frame cũ còn |

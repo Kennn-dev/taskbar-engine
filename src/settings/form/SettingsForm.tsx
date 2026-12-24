@@ -8,7 +8,7 @@ export interface SettingsFormProps {
   values: Values;
   lang: Lang;
   fonts: string[];
-  onChange(key: string, value: unknown): void;
+  onChange(key: string, value: unknown): Promise<unknown> | void;
   onPickImage(key: string): void;
 }
 

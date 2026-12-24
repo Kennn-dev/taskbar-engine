@@ -3,7 +3,7 @@ description: Đề xuất và áp dụng thay đổi hợp đồng plugin (plugi
 ---
 Thay đổi đề xuất: $ARGUMENTS
 
-Dùng skill `plugin-contract`.
+Dùng skill `plugin-contract`. Đối chiếu đề xuất với `docs/decisions/0011-huong-nen-tang-plugin.md` (khả năng chung, chỉ thêm, có plugin thật cần).
 
 1. Viết đề xuất cho Nhat **trước khi sửa gì**:
    - đổi gì, vì sao;

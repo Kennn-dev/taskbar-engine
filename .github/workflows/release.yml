@@ -1,0 +1,69 @@
+# Phát hành: đẩy tag `v*` thì kiểm, đóng gói rồi tạo bản nháp GitHub Release kèm file cài.
+# Người bấm "Publish" là chủ dự án. Chạy tay (workflow_dispatch) thì chỉ kiểm và đóng gói,
+# file cài nằm ở phần Artifacts. Không cần khóa riêng nào (ADR 0008): bộ cài chưa ký số.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Tag khớp version trong tauri.conf.json
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          $v = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ("v$v" -ne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME khác version $v" }
+
+      - run: npm ci
+      - run: node .claude/skills/architecture-guard/scripts/check-architecture.mjs
+      - run: npm test
+      # Gồm architecture_rules, bindings_are_up_to_date, command_permissions, bundle_config.
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+
+      # Không để đường dẫn của máy build trong file chạy.
+      - name: Rút gọn đường dẫn nguồn
+        shell: pwsh
+        run: |
+          $cargo = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { "$env:USERPROFILE\.cargo" }
+          "RUSTFLAGS=--remap-path-prefix=$cargo=cargo --remap-path-prefix=$env:GITHUB_WORKSPACE=app" >> $env:GITHUB_ENV
+
+      - name: Đóng gói và tạo bản nháp Release
+        if: github.ref_type == 'tag'
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: Taskbar Decor ${{ github.ref_name }}
+          releaseBody: Bộ cài cho Windows 11 (chưa ký số nên Windows SmartScreen có thể cảnh báo).
+          releaseDraft: true
+
+      - name: Đóng gói thử
+        if: github.ref_type != 'tag'
+        run: npx tauri build
+      - if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer
+          path: src-tauri/target/release/bundle/nsis/*.exe

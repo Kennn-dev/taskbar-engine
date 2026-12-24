@@ -1,7 +1,7 @@
 //! Dựng `ResolvedScene` (cái overlay cần để mount iframe) từ cảnh đang chạy.
 //! Hàm thuần: không khóa, không IO; URL lấy qua port `AssetUrls`.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::ports::{AssetError, AssetUrls};
@@ -11,11 +11,12 @@ use crate::domain::catalog::setting_schema::SettingKind;
 use crate::domain::scene::asset_ref::AssetRef;
 use crate::domain::scene::instance::{Instance, InstanceStatus};
 use crate::domain::scene::layout::Layout;
+use crate::domain::scene::scene::SceneError;
 use crate::domain::scene::scene_book::SceneBook;
 use crate::domain::shared::ids::InstanceId;
 use crate::domain::shared::localized::Lang;
 
-#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(
     tag = "kind",
     rename_all = "camelCase",
@@ -51,6 +52,20 @@ impl From<&Layout> for LayoutDto {
                 to: to.get(),
                 height_ratio: height_ratio.get(),
             },
+        }
+    }
+}
+
+impl TryFrom<&LayoutDto> for Layout {
+    type Error = SceneError;
+    fn try_from(l: &LayoutDto) -> Result<Self, SceneError> {
+        match l {
+            LayoutDto::Full { height_ratio } => Ok(Self::full(*height_ratio)),
+            LayoutDto::Region {
+                from,
+                to,
+                height_ratio,
+            } => Self::region(*from, *to, *height_ratio),
         }
     }
 }

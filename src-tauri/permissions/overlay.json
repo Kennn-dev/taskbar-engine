@@ -1,0 +1,22 @@
+{
+  "permission": [
+    {
+      "identifier": "overlay-commands",
+      "description": "Lệnh của trang overlay (nơi chạy iframe plugin)",
+      "commands": {
+        "allow": [
+          "get_resolved_scene",
+          "get_overlay_state",
+          "storage_get",
+          "storage_set",
+          "storage_remove",
+          "report_subscriptions",
+          "report_hit_regions",
+          "instance_failed",
+          "plugin_hung",
+          "plugin_log"
+        ]
+      }
+    }
+  ]
+}

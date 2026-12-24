@@ -287,6 +287,37 @@ pub trait CaptureTargetPublisher: Send + Sync {
     fn capture_target(&self, id: Option<&InstanceId>);
 }
 
+/// Báo trang overlay vẽ viền quanh instance đang được sửa (event `highlight-instance`).
+pub trait HighlightPublisher: Send + Sync {
+    fn highlight(&self, id: Option<&InstanceId>);
+}
+
+/// Hàm nhận thư mục dev vừa đổi (đã gom các lần ghi liên tiếp).
+pub type FolderChanged = Box<dyn Fn(&Path) + Send + Sync>;
+
+/// Theo dõi các thư mục plugin đang viết.
+pub trait DevFolderWatch: Send + Sync {
+    /// Gắn hàm nhận, một lần, sau khi dựng xong service.
+    fn connect(&self, f: FolderChanged);
+    /// Theo dõi đúng các thư mục này, thôi theo dõi thư mục khác.
+    fn watch_only(&self, dirs: &[PathBuf]);
+}
+
+/// File log của app.
+pub trait LogFiles: Send + Sync {
+    /// Phần cuối của log, cũ trước. Dòng đầu có thể bị cắt.
+    fn tail(&self) -> String;
+    fn open_folder(&self) -> Result<(), AppError>;
+}
+
+/// Đăng ký app khởi động cùng Windows. Có IO: không gọi khi đang giữ khóa.
+pub trait AutostartControl: Send + Sync {
+    /// Trạng thái thật ở hệ điều hành (người dùng có thể tắt trong Task Manager).
+    fn is_enabled(&self) -> Result<bool, AppError>;
+    /// Lỗi nếu xong mà trạng thái thật chưa đúng ý.
+    fn set(&self, on: bool) -> Result<(), AppError>;
+}
+
 /// Kết quả giết renderer của một plugin.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KillOutcome {

@@ -222,7 +222,7 @@ class TauriHostBridge implements HostBridge {}   // adapter
 | `PreviewImport` | đường dẫn zip | `PackageReader.stage` → `ManifestValidator` → `Plugin.can_be_replaced_by` | — |
 | `ConfirmImport` | preview id | `PluginTransfer`: `CatalogService.confirm_import`, rồi nếu có `instance.json` thì `SceneService.add_instance_from_preset` (không giữ hai khóa cùng lúc) | `CatalogChanged`, `SceneChanged` |
 | `ExportPlugin` / `ExportInstance` | id, file `.zip` đích | `PackageWriter.write`; `ExportInstance` kèm cấu hình và ảnh, qua `PluginTransfer` | — |
-| `RemovePlugin` | plugin id | xóa; `Scene.reconcile` → instance thành `missing` | `PluginRemoved`, `SceneChanged` |
+| `RemovePlugin` | plugin id | xóa; `Scene.reconcile` → instance thành `missing` | `CatalogChanged`, `SceneChanged`; bản có sẵn hiện ra thay thì thêm `PluginReloaded` |
 | `AddInstance` / `UpdateInstance` / `RemoveInstance` / `ReorderInstances` | … | sửa qua `Scene`, lưu `SceneRepository` | `SceneChanged` |
 | `SetInstanceImage` | instance, key, file | copy qua `AssetStore` port → `AssetRef::UserFile` | `SceneChanged` |
 | `SwitchScene`, `CreateScene`, `RenameScene`, `DeleteScene` | … | qua `SceneBook` | `SceneChanged` |
@@ -258,7 +258,10 @@ src-tauri/src/
     signal_registry.rs
     interaction_tracker.rs
     instance_storage.rs
-    errors.rs                 # AppError { code, message_vi, message_en } gửi lên UI
+    plugin_transfer.rs        # import kèm cấu hình, chia sẻ instance
+    dev_reload.rs, dev_log.rs # thư mục dev: nạp, tải lại, gỡ; log cho tab Dev
+    global_control.rs         # sửa cài đặt chung từ khay và từ cửa sổ cài đặt
+    errors.rs                 # AppError { code, detail } gửi lên UI, UI dịch theo code
   infrastructure/
     fs_plugin_repository.rs, zip_package_reader.rs, json_scene_repository.rs (+ migrations),
     fs_asset_store.rs, json_kv_store.rs, plugin_protocol.rs (bể origin tdpN + CSP + Connection-Allowlist, ADR 0010), dev_folder_watcher.rs,
@@ -282,7 +285,9 @@ src/
     i18n.ts, App.tsx
 plugins/                      # plugin có sẵn, tách khỏi code app (ADR 0009, plugins/README.md)
   builtin/{builtin.json, <tên>/…}, tests/
-plugins-dev/{debug, bad-loop, bad-errors, bad-fetch, bad-exfil}
+plugins-dev/{debug, bad-loop, bad-errors, bad-fetch, bad-exfil, bad-ipc}
+src-tauri/permissions/        # lệnh nào thuộc cửa sổ nào; thêm command là phải thêm ở đây (có test)
+src-tauri/installer/hooks.nsh # bước kiểm WebView2 của bộ cài
 ```
 
 ---

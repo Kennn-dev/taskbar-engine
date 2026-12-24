@@ -60,130 +60,154 @@ pub fn run() {
         });
     }
 
-    app.plugin(tauri_plugin_dialog::init())
-        .on_page_load(|webview, payload| {
-            if webview.label() == "overlay"
-                && payload.event() == tauri::webview::PageLoadEvent::Started
-            {
-                if let Some(s) = webview.try_state::<presentation::app_state::AppState>() {
-                    s.overlay_page_started();
-                }
+    // Phải đăng ký đầu tiên. Mở app lần hai khi đã có bản chạy (thường ẩn ở khay): bản mới
+    // thoát ngay, bản đang chạy mở cửa sổ cài đặt. Hai bản cùng chạy sẽ ghi đè dữ liệu của nhau.
+    app.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        tracing::info!("có lần mở app thứ hai, mở cài đặt của bản đang chạy");
+        // Không tạo WebView2 trong handler của main thread (xem `open_settings`).
+        let app = app.clone();
+        std::thread::spawn(move || presentation::windows::open_settings(&app));
+    }))
+    .plugin(tauri_plugin_dialog::init())
+    .plugin(tauri_plugin_autostart::Builder::new().build())
+    .on_window_event(|window, event| {
+        use tauri::WindowEvent::{CloseRequested, Destroyed};
+        // Đóng cửa sổ cài đặt giữa lúc sửa: trang không kịp tự bỏ viền.
+        if window.label() == "settings" && matches!(event, CloseRequested { .. } | Destroyed) {
+            if let Some(s) = window.try_state::<presentation::app_state::AppState>() {
+                s.highlight.highlight(None);
             }
-        })
-        .invoke_handler(builder.invoke_handler())
-        .setup(move |app| {
-            builder.mount_events(app)?;
-            let log_dir = app.path().app_log_dir()?;
-            let guard = log_sink::init(&log_dir)?;
-            // Giữ guard sống tới khi app thoát, để log trong hàng đợi được ghi nốt.
-            app.manage(guard);
+        }
+    })
+    .on_page_load(|webview, payload| {
+        if webview.label() == "overlay" && payload.event() == tauri::webview::PageLoadEvent::Started
+        {
+            if let Some(s) = webview.try_state::<presentation::app_state::AppState>() {
+                s.overlay_page_started();
+            }
+        }
+    })
+    .invoke_handler(builder.invoke_handler())
+    .setup(move |app| {
+        builder.mount_events(app)?;
+        let log_dir = app.path().app_log_dir()?;
+        let guard = log_sink::init(&log_dir)?;
+        // Giữ guard sống tới khi app thoát, để log trong hàng đợi được ghi nốt.
+        app.manage(guard);
 
-            let data_dir = app.path().app_data_dir()?;
-            let sink: Arc<dyn EventSink> = Arc::new(TauriSink(app.handle().clone()));
-            #[cfg(windows)]
-            let processes = Arc::new(
-                crate::infrastructure::win32::webview_processes::WebviewProcesses::new(
+        let data_dir = app.path().app_data_dir()?;
+        let sink: Arc<dyn EventSink> = Arc::new(TauriSink(app.handle().clone()));
+        #[cfg(windows)]
+        let processes = Arc::new(
+            crate::infrastructure::win32::webview_processes::WebviewProcesses::new(
+                app.handle().clone(),
+            ),
+        );
+        #[cfg(windows)]
+        let process_port: Arc<dyn crate::application::ports::PluginProcessControl> =
+            processes.clone();
+        #[cfg(not(windows))]
+        let process_port: Arc<dyn crate::application::ports::PluginProcessControl> =
+            Arc::new(NoProcesses);
+        // Cửa sổ overlay được tạo sau `manage`, rồi mới gắn vào đây.
+        #[cfg(windows)]
+        let overlay = Arc::new(
+            crate::infrastructure::win32::overlay_surface::Win32OverlaySurface::detached(),
+        );
+        #[cfg(windows)]
+        let surface: Arc<dyn crate::application::ports::OverlaySurface> = overlay.clone();
+        #[cfg(not(windows))]
+        let surface: Arc<dyn crate::application::ports::OverlaySurface> = Arc::new(NoSurface);
+        let adapters = composition::Adapters::on_disk(
+            &data_dir,
+            composition::builtin_plugins_dir(app.path().resource_dir().ok()),
+            sink.clone(),
+            Arc::new(SystemClock),
+            composition::Platform {
+                probe: probe(),
+                surface,
+                pointer: pointer(),
+                fonts: fonts(),
+                processes: process_port,
+                autostart: Arc::new(crate::infrastructure::autostart::TauriAutostart(
                     app.handle().clone(),
+                )),
+                dev_folders: Arc::new(
+                    crate::infrastructure::dev_folder_watcher::DevFolderWatcher::new(),
                 ),
-            );
-            #[cfg(windows)]
-            let process_port: Arc<dyn crate::application::ports::PluginProcessControl> =
-                processes.clone();
-            #[cfg(not(windows))]
-            let process_port: Arc<dyn crate::application::ports::PluginProcessControl> =
-                Arc::new(NoProcesses);
-            // Cửa sổ overlay được tạo sau `manage`, rồi mới gắn vào đây.
-            #[cfg(windows)]
-            let overlay = Arc::new(
-                crate::infrastructure::win32::overlay_surface::Win32OverlaySurface::detached(),
-            );
-            #[cfg(windows)]
-            let surface: Arc<dyn crate::application::ports::OverlaySurface> = overlay.clone();
-            #[cfg(not(windows))]
-            let surface: Arc<dyn crate::application::ports::OverlaySurface> = Arc::new(NoSurface);
-            let adapters = composition::Adapters::on_disk(
-                &data_dir,
-                composition::builtin_plugins_dir(app.path().resource_dir().ok()),
-                sink.clone(),
-                Arc::new(SystemClock),
-                composition::Platform {
-                    probe: probe(),
-                    surface,
-                    pointer: pointer(),
-                    fonts: fonts(),
-                    processes: process_port,
-                },
-            )?;
-            app.manage(composition::build(adapters));
-            let state = app.state::<presentation::app_state::AppState>();
-            // Watchdog giết renderer theo origin của plugin: adapter cần bể origin dùng chung.
-            #[cfg(windows)]
-            processes.connect(state.protocol.pool().clone());
-            // Handler `tdpN` tra đúng kiểu `Arc<PluginProtocol>`; sai kiểu thì trả 503 mãi.
-            app.manage(state.protocol.clone());
-            #[cfg(debug_assertions)]
-            if let Err(e) = composition::dev_bootstrap(&state, &composition::debug_plugin_dir()) {
-                tracing::warn!(error = ?e, "không nạp được plugin gỡ lỗi");
+                logs: Arc::new(crate::infrastructure::log_files::FsLogFiles::new(
+                    log_dir.clone(),
+                )),
+            },
+        )?;
+        app.manage(composition::build(adapters));
+        let state = app.state::<presentation::app_state::AppState>();
+        // Watchdog giết renderer theo origin của plugin: adapter cần bể origin dùng chung.
+        #[cfg(windows)]
+        processes.connect(state.protocol.pool().clone());
+        // Handler `tdpN` tra đúng kiểu `Arc<PluginProtocol>`; sai kiểu thì trả 503 mãi.
+        app.manage(state.protocol.clone());
+        #[cfg(debug_assertions)]
+        if let Err(e) = composition::dev_bootstrap(&state, &composition::debug_plugin_dir()) {
+            tracing::warn!(error = ?e, "không nạp được plugin gỡ lỗi");
+        }
+        // QA Task 11: `TASKBAR_DEV_PLUGINS=bad-loop,bad-errors` nạp thêm plugin hỏng
+        // có chủ ý từ `plugins-dev/` (chỉ bản debug).
+        #[cfg(debug_assertions)]
+        for name in std::env::var("TASKBAR_DEV_PLUGINS")
+            .unwrap_or_default()
+            .split(',')
+            .map(str::trim)
+            .filter(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-'))
+        {
+            let dir = composition::debug_plugin_dir().join("..").join(name);
+            if let Err(e) = composition::dev_bootstrap(&state, &dir) {
+                tracing::warn!(plugin = name, error = ?e, "không nạp được plugin dev");
             }
-            // QA Task 11: `TASKBAR_DEV_PLUGINS=bad-loop,bad-errors` nạp thêm plugin hỏng
-            // có chủ ý từ `plugins-dev/` (chỉ bản debug).
-            #[cfg(debug_assertions)]
-            for name in std::env::var("TASKBAR_DEV_PLUGINS")
-                .unwrap_or_default()
-                .split(',')
-                .map(str::trim)
-                .filter(|n| {
-                    !n.is_empty() && n.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
-                })
-            {
-                let dir = composition::debug_plugin_dir().join("..").join(name);
-                if let Err(e) = composition::dev_bootstrap(&state, &dir) {
-                    tracing::warn!(plugin = name, error = ?e, "không nạp được plugin dev");
-                }
+        }
+        // Bản debug không giành khóa `Run` của bản cài.
+        state.global.sync_autostart(!cfg!(debug_assertions));
+        #[cfg(windows)]
+        {
+            let version = tauri::webview_version().unwrap_or_default();
+            if !crate::infrastructure::plugin_protocol::webview_enforces_allowlist(&version) {
+                tracing::warn!(
+                    version,
+                    "WebView2 quá cũ: plugin vẫn gửi được dữ liệu ra ngoài qua WebRTC và DNS"
+                );
             }
-            #[cfg(windows)]
-            {
-                let version = tauri::webview_version().unwrap_or_default();
-                if !crate::infrastructure::plugin_protocol::webview_enforces_allowlist(&version) {
-                    tracing::warn!(
-                        version,
-                        "WebView2 quá cũ: plugin vẫn gửi được dữ liệu ra ngoài qua WebRTC và DNS"
-                    );
-                }
-            }
-            create_windows(app)?;
-            #[cfg(windows)]
-            match app.get_webview_window("overlay").map(|w| w.hwnd()) {
-                Some(Ok(h)) => overlay.attach(h.0 as isize),
-                Some(Err(e)) => tracing::warn!(error = %e, "không lấy được HWND overlay"),
-                None => tracing::warn!("không có cửa sổ overlay"),
-            }
-            // Tray tới Task 19 mới có; bản debug mở sẵn cửa sổ cài đặt để QA M1.
-            #[cfg(debug_assertions)]
-            if let Some(w) = app.get_webview_window("settings") {
-                if let Err(e) = w.show() {
-                    tracing::warn!(error = ?e, "không mở được cửa sổ cài đặt");
-                }
-            }
-            // Thread `win32-events` gửi tín hiệu (foreground, taskbar tạo lại, DPI, pin…);
-            // thread `overlay-coordinator` đặt và hiện overlay. Lần đầu làm mới ngay.
-            #[cfg(windows)]
-            crate::infrastructure::win32::win_events::spawn(state.overlay_queue.clone());
-            state.overlay_queue.refresh();
-            // Overlay cũng tự gọi `get_resolved_scene` lúc khởi động, phòng khi chưa kịp nghe.
-            match serde_json::to_value(state.resolved_scene()) {
-                Ok(v) => sink.emit("scene-changed", v),
-                Err(e) => tracing::error!(error = %e, "không serialize được cảnh"),
-            }
-            tracing::info!(
-                version = env!("CARGO_PKG_VERSION"),
-                log_dir = %log_dir.display(),
-                "Taskbar Decor khởi động"
-            );
-            Ok(())
-        })
-        .run(tauri::generate_context!())
-        .expect("lỗi khi chạy Taskbar Decor");
+        }
+        // Cửa sổ cài đặt chỉ được tạo khi người dùng mở (từ khay).
+        presentation::windows::create(app.handle(), "overlay")?;
+        #[cfg(windows)]
+        match app.get_webview_window("overlay").map(|w| w.hwnd()) {
+            Some(Ok(h)) => overlay.attach(h.0 as isize),
+            Some(Err(e)) => tracing::warn!(error = %e, "không lấy được HWND overlay"),
+            None => tracing::warn!("không có cửa sổ overlay"),
+        }
+        presentation::tray::build(app.handle())?;
+        // Bản phát hành mở cài đặt từ khay; bản debug mở sẵn cho tiện.
+        #[cfg(debug_assertions)]
+        presentation::windows::open_settings(app.handle());
+        // Thread `win32-events` gửi tín hiệu (foreground, taskbar tạo lại, DPI, pin…);
+        // thread `overlay-coordinator` đặt và hiện overlay. Lần đầu làm mới ngay.
+        #[cfg(windows)]
+        crate::infrastructure::win32::win_events::spawn(state.overlay_queue.clone());
+        state.overlay_queue.refresh();
+        // Overlay cũng tự gọi `get_resolved_scene` lúc khởi động, phòng khi chưa kịp nghe.
+        match serde_json::to_value(state.resolved_scene()) {
+            Ok(v) => sink.emit("scene-changed", v),
+            Err(e) => tracing::error!(error = %e, "không serialize được cảnh"),
+        }
+        tracing::info!(
+            version = env!("CARGO_PKG_VERSION"),
+            log_dir = %log_dir.display(),
+            "Taskbar Decor khởi động"
+        );
+        Ok(())
+    })
+    .run(tauri::generate_context!())
+    .expect("lỗi khi chạy Taskbar Decor");
 }
 
 fn to_http(r: ProtocolResponse) -> tauri::http::Response<Vec<u8>> {
@@ -248,15 +272,6 @@ fn fonts() -> Arc<dyn crate::application::ports::FontCatalog> {
         }
         Arc::new(NoFonts)
     }
-}
-
-/// Tạo các cửa sổ khai báo trong `tauri.conf.json` (đều để `create: false`). Chỉ gọi sau
-/// khi mọi state đã `manage`: trang web gọi lệnh ngay khi nạp.
-fn create_windows(app: &tauri::App) -> tauri::Result<()> {
-    for config in &app.config().app.windows {
-        tauri::WebviewWindowBuilder::from_config(app, config)?.build()?;
-    }
-    Ok(())
 }
 
 #[cfg(not(windows))]

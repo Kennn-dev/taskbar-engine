@@ -1,5 +1,6 @@
 // Giữ các InstanceRuntime khớp với ResolvedScene; phát tín hiệu cho đúng instance.
 import type { InstanceRegionsDto, OverlayState, ResolvedInstance, ResolvedScene } from "../../shared/bindings";
+import { Highlight } from "./Highlight";
 import { HitRegionReporter } from "./HitRegions";
 import { defaultLater, InstanceRuntime, type Later } from "./InstanceRuntime";
 import type { ChannelFactory, HostBridge } from "./ports";
@@ -29,6 +30,9 @@ export class RuntimeManager {
   private readonly hits: HitRegionReporter;
   /** Instance được host chọn nhận chuột (event `capture-target`). */
   private captureTarget: string | null = null;
+  private readonly highlight: Highlight;
+  /** Instance đang được sửa. Giữ cả khi nó tạm rời cảnh, để quay lại là có viền. */
+  private highlighted: string | null = null;
 
   constructor(
     private readonly container: HTMLElement,
@@ -37,6 +41,7 @@ export class RuntimeManager {
     private readonly later: Later = defaultLater,
     clock: Clock = realClock,
   ) {
+    this.highlight = new Highlight(container);
     this.watchdog = new Watchdog({
       clock,
       ...SPEC_LIMITS,
@@ -68,6 +73,27 @@ export class RuntimeManager {
     });
     this.setPaused(state.paused || !state.visible);
     this.publishSubscriptions();
+    this.drawHighlight();
+  }
+
+  /** Gỡ mọi instance của plugin; lần `apply` sau dựng lại từ đầu (file của nó vừa đổi). */
+  forgetPlugin(pluginId: string): void {
+    for (const [id, rt] of this.runtimes) {
+      if (rt.instance.pluginId !== pluginId) continue;
+      this.drop(rt);
+      this.runtimes.delete(id);
+    }
+  }
+
+  /** Viền quanh instance đang được sửa; `null` là bỏ. */
+  setHighlight(id: string | null): void {
+    this.highlighted = id;
+    this.drawHighlight();
+  }
+
+  private drawHighlight(): void {
+    const rt = this.highlighted ? this.runtimes.get(this.highlighted) : undefined;
+    this.highlight.show(rt?.geometry ?? null, this.runtimes.size + 1);
   }
 
   private applyOne(inst: ResolvedInstance, index: number, state: OverlayState): void {

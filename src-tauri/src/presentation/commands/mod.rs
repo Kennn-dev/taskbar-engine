@@ -2,6 +2,8 @@
 //! Command của từng nhóm (catalog, scenes, global, overlay, dev) nằm ở module con.
 
 pub mod catalog;
+pub mod dev;
+pub mod global;
 pub mod overlay;
 pub mod scenes;
 
@@ -24,12 +26,28 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             overlay::report_hit_regions,
             overlay::instance_failed,
             overlay::plugin_hung,
+            dev::plugin_log,
+            dev::load_dev_plugin,
+            dev::open_overlay_devtools,
+            dev::open_log_folder,
+            dev::read_recent_logs,
             scenes::get_scene_book,
             scenes::add_instance,
             scenes::remove_instance,
             scenes::set_instance_enabled,
             scenes::update_instance_values,
             scenes::set_instance_image,
+            scenes::reorder_instances,
+            scenes::set_instance_layout,
+            scenes::set_instance_opacity,
+            scenes::set_instance_interactive,
+            scenes::retry_instance,
+            scenes::highlight_instance,
+            scenes::create_scene,
+            scenes::rename_scene,
+            scenes::delete_scene,
+            scenes::set_active_scene,
+            global::update_global,
             catalog::list_plugins,
             catalog::list_system_fonts,
             catalog::image_extensions,

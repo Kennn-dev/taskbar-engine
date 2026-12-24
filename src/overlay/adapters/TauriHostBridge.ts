@@ -1,7 +1,20 @@
 // HostBridge thật, nói chuyện với Rust qua Tauri.
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { commands, type InstanceRegionsDto, type OverlayState, type ResolvedScene } from "../../shared/bindings";
+import { LogLimiter } from "../domain/LogLimiter";
 import type { HostBridge } from "../domain/ports";
+
+/** Dài hơn mức Rust giữ lại (2000) một chút, để nó biết mà ghi dấu "…". */
+const MAX_LOG_CHARS = 2100;
+
+function show(v: unknown): string {
+  if (typeof v === "string") return v;
+  try {
+    return JSON.stringify(v) ?? String(v);
+  } catch {
+    return String(v); // Vòng tham chiếu, BigInt…
+  }
+}
 
 /** Lỗi Rust (`AppError { code, detail }`) thành `Error` có mã ở đầu, để plugin đọc được. */
 function storageError(e: unknown): Error {
@@ -15,6 +28,7 @@ function storageError(e: unknown): Error {
 export class TauriHostBridge implements HostBridge {
   /** Hàng đợi storage theo từng instance (xem `queue`). */
   private tails = new Map<string, Promise<unknown>>();
+  private readonly logLimit = new LogLimiter();
 
   /**
    * Lệnh storage chạy trên thread pool phía Rust nên không giữ thứ tự gọi. Gửi nối tiếp
@@ -50,7 +64,17 @@ export class TauriHostBridge implements HostBridge {
     });
   }
   log(instanceId: string, level: "info" | "error", args: unknown[]): void {
+    const { text, dropped } = this.logLimit.take(instanceId, () =>
+      args.map(show).join(" ").slice(0, MAX_LOG_CHARS),
+    );
+    if (text === null) return;
     (level === "error" ? console.error : console.info)(`[plugin ${instanceId}]`, ...args);
+    const send = (line: string) =>
+      commands
+        .pluginLog(instanceId, level === "error", line)
+        .catch((e: unknown) => console.error("[overlay] không ghi được log của plugin", e));
+    if (dropped > 0) void send(`(log quá nhanh, đã bỏ ${dropped} dòng)`);
+    void send(text);
   }
   instanceFailed(instanceId: string, reason: string): void {
     console.warn(`[overlay] instance ${instanceId} lỗi: ${reason}`);
@@ -98,6 +122,16 @@ export class TauriHostBridge implements HostBridge {
   /** Instance đang được nhận chuột (`null`: click đi xuyên). */
   onCaptureTarget(cb: (instanceId: string | null) => void): Promise<UnlistenFn> {
     return listen<{ instanceId: string | null }>("capture-target", (e) => cb(e.payload?.instanceId ?? null));
+  }
+  /** File của plugin dev vừa đổi: phải dựng lại iframe. */
+  onPluginReloaded(cb: (pluginId: string) => void): Promise<UnlistenFn> {
+    return listen<{ pluginId: string } | null>("plugin-reloaded", (e) => {
+      if (typeof e.payload?.pluginId === "string") cb(e.payload.pluginId);
+    });
+  }
+  /** Instance đang được sửa ở cửa sổ cài đặt (`null`: không có). */
+  onHighlight(cb: (instanceId: string | null) => void): Promise<UnlistenFn> {
+    return listen<{ instanceId: string | null }>("highlight-instance", (e) => cb(e.payload?.instanceId ?? null));
   }
   onOverlayState(cb: (s: OverlayState) => void): Promise<UnlistenFn> {
     return listen<OverlayState>("overlay-state", (e) => cb(e.payload));

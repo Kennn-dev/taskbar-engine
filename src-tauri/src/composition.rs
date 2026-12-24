@@ -6,14 +6,16 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 
 use crate::application::catalog_service::{CatalogDeps, CatalogService};
+use crate::application::dev_reload::DevReloader;
 use crate::application::errors::AppError;
+use crate::application::global_control::GlobalControl;
 use crate::application::instance_storage::InstanceStorage;
 use crate::application::interaction_tracker::InteractionTracker;
 use crate::application::overlay_coordinator::{OverlayCoordinator, RefreshQueue};
 use crate::application::plugin_transfer::PluginTransfer;
 use crate::application::ports::{
-    Clock, EventPublisher, FontCatalog, OverlaySurface, PluginProcessControl, PointerProbe,
-    SystemProbe,
+    AutostartControl, Clock, DevFolderWatch, EventPublisher, FontCatalog, LogFiles, OverlaySurface,
+    PluginProcessControl, PointerProbe, SystemProbe,
 };
 use crate::application::scene_resolver::ResolvedScene;
 use crate::application::scene_service::{SceneDeps, SceneService};
@@ -39,6 +41,9 @@ pub struct Platform {
     pub pointer: Arc<dyn PointerProbe>,
     pub fonts: Arc<dyn FontCatalog>,
     pub processes: Arc<dyn PluginProcessControl>,
+    pub autostart: Arc<dyn AutostartControl>,
+    pub dev_folders: Arc<dyn DevFolderWatch>,
+    pub logs: Arc<dyn LogFiles>,
 }
 
 /// Mọi adapter app cần. Bản thật: `on_disk` + `TauriSink` + đồng hồ/`Platform` thật.
@@ -108,9 +113,15 @@ pub fn build(a: Adapters) -> AppState {
         repo: a.scenes,
         assets: a.assets.clone(),
         plugins: catalog.clone(),
-        events,
+        events: events.clone(),
         processes: os.processes,
     }));
+    let dev = Arc::new(DevReloader::new(
+        catalog.clone(),
+        scenes.clone(),
+        os.dev_folders.clone(),
+        events,
+    ));
     scenes.seed_first_run(&first_run);
     let storage = Arc::new(InstanceStorage::new(a.kv, scenes.clone()));
     let protocol = Arc::new(PluginProtocol::new(Arc::new(Lookup {
@@ -142,9 +153,21 @@ pub fn build(a: Adapters) -> AppState {
         scenes: Arc::downgrade(&scenes),
         protocol: Arc::downgrade(&protocol),
         overlay: overlay_queue.clone(),
+        dev: Arc::downgrade(&dev),
     }));
+    let weak = Arc::downgrade(&dev);
+    os.dev_folders.connect(Box::new(move |dir| {
+        if let Some(dev) = weak.upgrade() {
+            dev.changed(dir);
+        }
+    }));
+    dev.sync_watches();
     AppState {
+        dev,
+        logs: os.logs,
         transfer: PluginTransfer::new(catalog.clone(), scenes.clone()),
+        global: GlobalControl::new(scenes.clone(), os.autostart),
+        highlight: publisher,
         catalog,
         scenes,
         storage,
@@ -222,6 +245,7 @@ struct Feed {
     scenes: Weak<SceneService>,
     protocol: Weak<PluginProtocol>,
     overlay: RefreshQueue,
+    dev: Weak<DevReloader>,
 }
 
 impl SceneFeed for Feed {
@@ -235,6 +259,9 @@ impl SceneFeed for Feed {
         Some(resolve_scene(&scenes, &catalog, &protocol))
     }
     fn catalog_changed(&self) {
+        if let Some(dev) = self.dev.upgrade() {
+            dev.sync_watches();
+        }
         if let Some(scenes) = self.scenes.upgrade() {
             if let Err(e) = scenes.on_catalog_changed() {
                 tracing::warn!(error = ?e, "không đối chiếu được cảnh sau khi catalog đổi");
@@ -314,12 +341,15 @@ mod tests {
         }
     }
 
-    struct NoProcs;
+    /// Ghi lệnh giết vào cùng nhật ký với event, để test thấy thứ tự.
+    struct NoProcs(Arc<Sink>);
     impl PluginProcessControl for NoProcs {
         fn kill_renderer_of(
             &self,
-            _p: &PluginId,
+            p: &PluginId,
         ) -> Result<crate::application::ports::KillOutcome, AppError> {
+            let mut log = self.0 .0.lock().unwrap();
+            log.push(("kill".into(), p.as_str().into()));
             Err(AppError::new(
                 crate::application::errors::AppErrorCode::RendererKillFailed,
             ))
@@ -356,6 +386,42 @@ mod tests {
         sink: Arc<Sink>,
         surface: Arc<Surface>,
     ) -> AppState {
+        build_watched(data, builtin, sink, surface, Arc::new(Watch::default()))
+    }
+
+    /// Watcher giả: nhớ thư mục đang theo dõi, test tự bấm "file vừa đổi".
+    #[derive(Default)]
+    struct Watch {
+        dirs: Mutex<Vec<PathBuf>>,
+        cb: std::sync::OnceLock<crate::application::ports::FolderChanged>,
+    }
+    impl DevFolderWatch for Watch {
+        fn connect(&self, f: crate::application::ports::FolderChanged) {
+            assert!(self.cb.set(f).is_ok());
+        }
+        fn watch_only(&self, dirs: &[PathBuf]) {
+            *self.dirs.lock().unwrap() = dirs.to_vec();
+        }
+    }
+
+    struct NoLogs;
+    impl LogFiles for NoLogs {
+        fn tail(&self) -> String {
+            String::new()
+        }
+        fn open_folder(&self) -> Result<(), AppError> {
+            Ok(())
+        }
+    }
+
+    fn build_watched(
+        data: &Path,
+        builtin: Option<PathBuf>,
+        sink: Arc<Sink>,
+        surface: Arc<Surface>,
+        watch: Arc<Watch>,
+    ) -> AppState {
+        let processes = Arc::new(NoProcs(sink.clone()));
         build(
             Adapters::on_disk(
                 data,
@@ -367,7 +433,10 @@ mod tests {
                     surface,
                     pointer: Arc::new(Pointer),
                     fonts: Arc::new(NoFonts),
-                    processes: Arc::new(NoProcs),
+                    processes,
+                    autostart: Arc::new(NoAutostart),
+                    dev_folders: watch,
+                    logs: Arc::new(NoLogs),
                 },
             )
             .unwrap(),
@@ -412,6 +481,146 @@ mod tests {
         assert_eq!(all.len(), 2, "đổi cài đặt chung phải làm mới overlay");
         assert_eq!(all[1]["visible"], false);
         assert!(!state.overlay_state().visible);
+    }
+
+    struct NoAutostart;
+    impl AutostartControl for NoAutostart {
+        fn is_enabled(&self) -> Result<bool, AppError> {
+            Ok(false)
+        }
+        fn set(&self, _on: bool) -> Result<(), AppError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn plugin_switched_off_stays_off_after_restart() {
+        let tmp = TempDir::new("composition-start");
+        let id = {
+            let state = build_in(&tmp, Arc::new(Sink::default()));
+            dev_bootstrap(&state, &debug_dir()).unwrap();
+            let id = *state.scenes.snapshot().active_scene().instances()[0].id();
+            assert_eq!(state.resolved_scene().instances.len(), 1);
+            state.scenes.set_enabled(&id, false).unwrap();
+            id
+        };
+        let state = build_in(&tmp, Arc::new(Sink::default()));
+        dev_bootstrap(&state, &debug_dir()).unwrap();
+        assert!(state.resolved_scene().instances.is_empty());
+        state.scenes.set_enabled(&id, true).unwrap();
+        drop(state);
+        let state = build_in(&tmp, Arc::new(Sink::default()));
+        dev_bootstrap(&state, &debug_dir()).unwrap();
+        assert_eq!(state.resolved_scene().instances.len(), 1);
+    }
+
+    #[test]
+    fn highlight_reaches_overlay() {
+        let tmp = TempDir::new("composition-highlight");
+        let sink = Arc::new(Sink::default());
+        let state = build_in(&tmp, sink.clone());
+        let id = InstanceId::from_uuid(uuid::Uuid::from_bytes([7; 16]));
+        state.highlight.highlight(Some(&id));
+        state.highlight.highlight(None);
+        let got: Vec<Value> = sink
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(n, _)| n == "highlight-instance")
+            .map(|(_, v)| v["instanceId"].clone())
+            .collect();
+        assert_eq!(got, vec![Value::from(id.to_string()), Value::Null]);
+    }
+
+    #[test]
+    fn reload_keeps_old_on_invalid_manifest() {
+        let tmp = TempDir::new("composition-dev");
+        let sink = Arc::new(Sink::default());
+        let watch = Arc::new(Watch::default());
+        let state = build_watched(
+            &tmp.path().join("data"),
+            None,
+            sink.clone(),
+            Arc::new(Surface::default()),
+            watch.clone(),
+        );
+        let dir = tmp.path().join("plugin");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("index.html"), "x").unwrap();
+        let manifest = |id: &str, name: &str| {
+            let m = serde_json::json!({
+                "id": id, "name": name, "version": "1.0.0", "apiVersion": 1,
+                "entry": "index.html", "layout": { "default": "full" }
+            });
+            std::fs::write(dir.join("manifest.json"), m.to_string()).unwrap();
+        };
+        manifest("dev.a", "Một");
+        state.dev.load(&dir).unwrap();
+        assert_eq!(watch.dirs.lock().unwrap().len(), 1, "nạp xong là theo dõi");
+        let watched = watch.dirs.lock().unwrap()[0].clone();
+        let id = PluginId::parse("dev.a").unwrap();
+        let inst = state.scenes.add_instance(&id).unwrap();
+        state.scenes.mark_failed(&inst).unwrap();
+        assert!(state.resolved_scene().instances.is_empty());
+
+        sink.0.lock().unwrap().clear();
+        let reloads = || {
+            let e = sink.0.lock().unwrap();
+            e.iter().filter(|(n, _)| n == "plugin-reloaded").count()
+        };
+        let name = || {
+            let p = state.catalog.get(&id).unwrap();
+            p.manifest()
+                .name()
+                .get(crate::domain::shared::localized::Lang::Vi)
+        };
+        let change = || watch.cb.get().unwrap()(&watched);
+
+        // Đang gõ dở manifest, hoặc đổi id: bản cũ còn nguyên, overlay không bị dựng lại.
+        std::fs::write(dir.join("manifest.json"), "{").unwrap();
+        change();
+        manifest("dev.b", "Khác");
+        change();
+        assert_eq!((reloads(), name().as_str()), (0, "Một"));
+
+        // Nạp thư mục khác cùng id, cùng version: overlay phải dựng lại dù URL như cũ.
+        manifest("dev.a", "Một");
+        let other = tmp.path().join("plugin2");
+        std::fs::create_dir_all(&other).unwrap();
+        for f in ["index.html", "manifest.json"] {
+            std::fs::copy(dir.join(f), other.join(f)).unwrap();
+        }
+        sink.0.lock().unwrap().clear();
+        state.dev.load(&other).unwrap();
+        assert_eq!(reloads(), 1);
+        assert_eq!(
+            state.resolved_scene().instances.len(),
+            1,
+            "instance lỗi chạy lại"
+        );
+        // Renderer có thể đang treo: phải giết trước khi overlay dựng iframe mới.
+        let order: Vec<String> = {
+            let e = sink.0.lock().unwrap();
+            e.iter().map(|(n, _)| n.to_string()).collect()
+        };
+        let at = |n: &str| order.iter().position(|x| x == n).unwrap();
+        assert!(at("kill") < at("plugin-reloaded"));
+        state.dev.load(&dir).unwrap();
+        state.scenes.mark_failed(&inst).unwrap();
+        sink.0.lock().unwrap().clear();
+
+        // Hợp lệ: nhận bản mới, báo overlay, và instance từng lỗi chạy lại.
+        manifest("dev.a", "Hai");
+        change();
+        assert_eq!((reloads(), name().as_str()), (1, "Hai"));
+        assert_eq!(state.resolved_scene().instances.len(), 1);
+
+        state.catalog.remove(&id).unwrap();
+        assert!(
+            watch.dirs.lock().unwrap().is_empty(),
+            "gỡ thì thôi theo dõi"
+        );
     }
 
     #[test]
@@ -676,6 +885,24 @@ mod tests {
     }
 
     #[test]
+    fn plugin_update_runs_failed_instances_again() {
+        let tmp = TempDir::new("composition-update-retry");
+        let state = build_in(&tmp, Arc::new(Sink::default()));
+        let src = tmp.path().join("src");
+        let zip = tmp.path().join("p.zip");
+        write_plugin(&src, "1.0.0");
+        zip_of(&src, &zip);
+        import(&state, &zip);
+        let id = PluginId::parse("nhat.snow").unwrap();
+        let inst = state.scenes.add_instance(&id).unwrap();
+        state.scenes.mark_failed(&inst).unwrap();
+        write_plugin(&src, "1.1.0");
+        zip_of(&src, &zip);
+        import(&state, &zip);
+        assert_eq!(shown(&state), ["nhat.snow"]);
+    }
+
+    #[test]
     fn protocol_serves_debug_plugin_after_build() {
         let tmp = TempDir::new("composition-protocol");
         let state = build_in(&tmp, Arc::new(Sink::default()));
@@ -823,6 +1050,45 @@ mod tests {
         assert_eq!(version(&state), "0.1.0");
         drop(state);
         assert_eq!(version(&build_with_builtin(&data, dir)), "0.1.0");
+    }
+
+    /// Gỡ bản đang che plugin có sẵn cùng version: URL không đổi, nên phải báo overlay
+    /// dựng lại, và instance từng lỗi phải chạy lại với bản có sẵn.
+    #[test]
+    fn removing_override_restarts_builtin_of_same_version() {
+        let tmp = TempDir::new("composition-uncover");
+        let dir = fake_builtin(&tmp);
+        let dev = tmp.path().join("dev");
+        std::fs::create_dir_all(&dev).unwrap();
+        for f in ["index.html", "manifest.json"] {
+            std::fs::copy(dir.join("builtin.a").join(f), dev.join(f)).unwrap();
+        }
+        let sink = Arc::new(Sink::default());
+        let state = build_full(
+            &tmp.path().join("data"),
+            Some(dir),
+            sink.clone(),
+            Arc::new(Surface::default()),
+        );
+        state.dev.load(&dev).unwrap();
+        let inst = InstanceId::parse(&state.resolved_scene().instances[0].id).unwrap();
+        state.scenes.mark_failed(&inst).unwrap();
+        sink.0.lock().unwrap().clear();
+
+        state
+            .dev
+            .remove(&PluginId::parse("builtin.a").unwrap())
+            .unwrap();
+        let names: Vec<String> = {
+            let e = sink.0.lock().unwrap();
+            e.iter().map(|(n, _)| n.to_string()).collect()
+        };
+        let at = |n: &str| names.iter().position(|x| x == n);
+        assert!(
+            at("kill").is_some() && at("kill") < at("plugin-reloaded"),
+            "{names:?}"
+        );
+        assert_eq!(shown(&state), ["builtin.a"], "instance lỗi chạy lại");
     }
 
     #[test]

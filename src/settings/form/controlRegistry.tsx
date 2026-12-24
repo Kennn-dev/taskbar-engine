@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import type { SettingDef, SettingKind } from "../api/client";
 import { pick, t, type Lang } from "../i18n";
+import { Slider } from "./Slider";
+import { useLatest } from "./useLatest";
 
 export interface ControlProps<
   K extends SettingKind["type"] = SettingKind["type"],
@@ -10,7 +12,8 @@ export interface ControlProps<
   value: unknown;
   lang: Lang;
   fonts: string[];
-  onChange(value: unknown): void;
+  /** Resolve khi `value` đã là giá trị mới lưu. */
+  onChange(value: unknown): Promise<unknown> | void;
   onPickImage(): void;
 }
 
@@ -97,17 +100,13 @@ function RangeControl({ def, value, onChange }: ControlProps<"range">) {
   const k = def.kind;
   const v = num(value, k.default);
   return (
-    <>
-      <input
-        type="range"
-        value={v}
-        min={k.min}
-        max={k.max}
-        step={k.step}
-        onChange={(e) => onChange(e.target.valueAsNumber)}
-      />
-      <output>{v}</output>
-    </>
+    <Slider
+      value={v}
+      min={k.min}
+      max={k.max}
+      step={k.step}
+      onChange={onChange}
+    />
   );
 }
 
@@ -138,11 +137,15 @@ function SelectControl({ def, value, lang, onChange }: ControlProps<"select">) {
 }
 
 function ColorControl({ def, value, onChange }: ControlProps<"color">) {
+  const [shown, change] = useLatest(str(value, def.kind.default), onChange);
   return (
     <input
       type="color"
-      value={str(value, def.kind.default)}
-      onChange={(e) => onChange(e.target.value)}
+      value={shown}
+      onChange={(e) => {
+        const v = e.target.value;
+        change(() => v);
+      }}
     />
   );
 }

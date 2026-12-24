@@ -72,7 +72,7 @@ pub fn cancel_import(state: State<'_, AppState>, preview_id: String) {
 
 #[tauri::command(async)]
 pub fn remove_plugin(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
-    state.catalog.remove(&PluginId::parse(&id)?)
+    state.dev.remove(&PluginId::parse(&id)?)
 }
 
 /// Số instance (mọi cảnh) đang dùng plugin, để báo trước khi gỡ.

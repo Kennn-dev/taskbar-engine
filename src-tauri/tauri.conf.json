@@ -41,8 +41,15 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["nsis"],
     "icon": ["icons/icon.ico"],
-    "resources": { "../plugins/builtin/": "plugins/" }
+    "resources": { "../plugins/builtin/": "plugins/" },
+    "windows": {
+      "minimumWebview2Version": "152.0.0.0",
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "installer/hooks.nsh"
+      }
+    }
   }
 }

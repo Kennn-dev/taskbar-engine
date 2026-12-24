@@ -12,7 +12,7 @@ AI chỉ ghi vào đây, **không tự làm**. Nhat chọn mục nào để đư
 | 2026-12-19 | spike Task 0 | Mỗi instance một origin (thay vì mỗi plugin) | Cách ly kỹ hơn, tốn thêm renderer. Xem ADR 0007 |
 | 2026-12-21 | review Task 4 | `<img>` từ domain khai báo trong `permissions.network` | `img-src` hiện chỉ có origin của plugin. Chưa quyết (phần `fetch()` file trong gói đã làm qua `/spec-change` 2026-12-20) |
 | 2026-12-21 | review Task 4 | Bỏ `'unsafe-eval'` khỏi `script-src` nếu không plugin nào cần | Bớt quyền; đổi spec mục 7 |
-| 2026-12-21 | review Task 4 | Hỗ trợ HTTP Range cho video/âm thanh người dùng chọn | Hiện đọc cả file mỗi request (`no-store`), trần 64 MB. Đo ở Task 20 |
+| 2026-12-21 | review Task 4 | Hỗ trợ HTTP Range cho video/âm thanh người dùng chọn | Hiện đọc cả file mỗi request (`no-store`), trần 64 MB. Đo 2026-12-24 (Task 20): file 60 MB đọc trọn mất 0,4–0,5 giây mỗi request, kể cả khi trình duyệt chỉ xin 64 KB. Chấp nhận được với ảnh, tua video lớn sẽ chậm. Làm khi có plugin cần |
 | 2026-12-21 | review Task 4 | Mã lỗi riêng khi AssetRef trỏ sai (hiện báo `Io`) | Làm khi UI cần hiện lỗi này |
 | 2026-12-21 | review Task 4 | Iframe plugin A tự điều hướng sang `tdpB.localhost` sẽ nhận init/settings của A | Task 7 đã xử lý phần sau lần `load` đầu (`load` lần hai → `fail("navigated")`). Còn điều hướng trước lần `load` đầu: Task 12, token trong `entryUrl` hoặc kiểm handshake `init` theo origin |
 | 2026-12-21 | review Task 4 | `Origin::parse`: IPv6 `[::1]` và port rỗng `h:` | Chưa ảnh hưởng (chỉ so `tdpN`) |
@@ -20,7 +20,7 @@ AI chỉ ghi vào đây, **không tự làm**. Nhat chọn mục nào để đư
 | 2026-12-21 | review Task 6 | Taskbar ở cạnh trên/trái/phải: overlay hiện chỉ trùng taskbar, không tràn (có test). Bố trí và hướng tràn theo `uEdge` | Ngoài plan; cân nhắc sau M3 |
 | 2026-12-21 | review Task 6 | Reviewer đề xuất `SetLayeredWindowAttributes(255, LWA_ALPHA)` cho cửa sổ layered. Không làm: overlay đã hiện đúng trên máy thật, đặt alpha có thể làm mất trong suốt từng điểm ảnh của WebView2 | Xem lại nếu QA trên máy khác thấy overlay không hiện |
 | 2026-12-21 | /milestone M1 | Dependency có bản mới (không tự nâng): react/react-dom 19.3, @types/react(-dom) 19, vite 8.4.5, tokio 1.55, plist 1.11 | Nâng sau M1; React 19 cần kiểm lại testing-library |
-| 2026-12-21 | review M1 | App manifest (`tauri_build` `AppManifest::commands`) để lệnh settings chỉ cấp cho cửa sổ settings, lệnh overlay chỉ cho overlay (phòng khi main frame overlay dính XSS) | Task 20 (đóng gói). Task 17 thêm lệnh ghi file `export_plugin`/`export_instance` nên cần hơn trước |
+| 2026-12-21 | review M1 | App manifest (`tauri_build` `AppManifest::commands`) để lệnh settings chỉ cấp cho cửa sổ settings, lệnh overlay chỉ cho overlay (phòng khi main frame overlay dính XSS) | ✅ Xong ở Task 20 (2026-12-24): `src-tauri/permissions/`, test `command_permissions` |
 | 2026-12-21 | review M1 | Khai báo event bằng `tauri_specta::Event` để tên và payload `scene-changed`/`catalog-changed`/`overlay-state` có trong `bindings.ts` | Khi làm Task 10 (thêm event overlay) |
 | 2026-12-21 | review M1 | `SceneService::resolved()` gọi `mark_failed` (ghi file, publish) bên trong hàm đọc; `status` là `#[serde(skip)]` nên không cần lưu. Tách bước sửa trong bộ nhớ, gom event publish một lần | Task 11 (theo dõi plugin treo) |
 | 2026-12-21 | review M1 | Câu lỗi viết hai nơi (`AppErrorCode::message` và `i18n.ts`): test so khớp, hoặc sinh từ Rust | M2 |
@@ -44,7 +44,33 @@ AI chỉ ghi vào đây, **không tự làm**. Nhat chọn mục nào để đư
 - (2026-12-22, Task 17) Mở gói chia sẻ khi máy đã có đúng version plugin đó thì bị chặn (`VersionNotHigher`), nên không lấy được cấu hình của người gửi. Nên cho "chỉ thêm cấu hình vào cảnh" khi gói có `instance.json` và version bằng nhau.
 - (2026-12-22, Task 17) Bản cập nhật xin thêm quyền: hộp thoại liệt kê đủ quyền nhưng chưa đánh dấu quyền nào là mới so với bản đang cài.
 | 2026-12-23 | Nhat | Phát triển theo hướng có thể thành dự án open source | Chưa công khai repo, chưa chọn giấy phép. **Định hướng ngay từ giờ:** chọn kiến trúc và công nghệ sao cho mở mã được: crate/npm mới phải có giấy phép mở tương thích (MIT/Apache-2.0/BSD/Zlib…, tránh GPL nếu chưa chốt giấy phép); không phụ thuộc dịch vụ đóng hay khóa API; không để bí mật, đường dẫn hay dữ liệu cá nhân trong repo; docs đủ để người ngoài build được |
-- (2026-12-23, ADR 0010) WebView2 cũ hơn 152 chưa hiểu `Connection-Allowlist`, plugin vẫn lọt WebRTC, DNS, preconnect và sang trang plugin khác; app mới chỉ ghi log. Cân nhắc không chạy plugin ngoài khi WebView2 quá cũ, hoặc bộ cài đòi version tối thiểu (Task 20). Hỏi Nhat.
+- (2026-12-23, ADR 0010) WebView2 cũ hơn 152 chưa hiểu `Connection-Allowlist`, plugin vẫn lọt WebRTC, DNS, preconnect và sang trang plugin khác; app mới chỉ ghi log. Cân nhắc không chạy plugin ngoài khi WebView2 quá cũ, hoặc bộ cài đòi version tối thiểu (Task 20). **Đã chọn (Nhat, 2026-12-23): bộ cài đòi từ 152**, xong ở Task 20. Máy đã cài mà WebView2 bị giữ ở bản cũ thì app vẫn chỉ ghi log.
 - (2026-12-23, ADR 0008) Máy kiểm giấy phép thư viện (vd. `cargo-deny` và một script cho npm) để quy tắc open source không phụ thuộc vào trí nhớ. Là công cụ mới nên cần Nhat đồng ý.
 - (2026-12-23, Task 22) Gỡ bản zip đang che một plugin có sẵn: hộp thoại vẫn nói các chỗ đang dùng "sẽ ngừng hiện", trong khi thật ra chúng quay về bản có sẵn. Nên đổi nút thành "Quay về bản có sẵn".
-- (2026-12-23, review Task 22) Bản release còn một chuỗi đường dẫn tuyệt đối tới `src-tauri` của máy build (chưa rõ nguồn, có thể do macro của Tauri). Kiểm trên bản Windows ở Task 20; cần sạch trước khi công khai (ADR 0008).
+- (2026-12-23, review Task 22) Bản release còn một chuỗi đường dẫn tuyệt đối tới `src-tauri` của máy build (chưa rõ nguồn, có thể do macro của Tauri). Kiểm trên bản Windows ở Task 20; cần sạch trước khi công khai (ADR 0008). **Xong ở Task 20 (2026-12-24):** bản Windows không còn đường dẫn tới repo; 76 đường dẫn thư mục cargo được rút gọn bằng `--remap-path-prefix` trong workflow phát hành. Build tay không đặt `RUSTFLAGS` thì vẫn còn.
+- (2026-12-23, review Task 18) Overlay tự nạp lại đúng lúc đang sửa một plugin thì mất viền nét đứt tới khi đóng/mở lại form (Rust không nhớ instance đang được viền). Thấp.
+- (2026-12-23, thấy khi làm Task 19) Lỗi JS chưa bắt trong file `.js` riêng của plugin chỉ ghi được `Script error.`, không có nội dung hay số dòng, vì iframe không có origin. Người viết plugin phải tự `try/catch`. Cân nhắc: máy chủ file plugin trả `Access-Control-Allow-Origin` và hướng dẫn dùng `<script crossorigin>`. Cần xem lại với ADR 0010.
+- (2026-12-23, Task 19) Bản phát hành mở lần đầu: taskbar trống và không có cửa sổ nào, người dùng chỉ thấy icon ở khay. Cân nhắc tự mở cài đặt ở lần chạy đầu.
+- (2026-12-23, Task 19) Mở app hai lần thì có hai app và hai icon khay cùng ghi một file dữ liệu. Cân nhắc chỉ cho chạy một bản (`tauri-plugin-single-instance`, cần Nhat đồng ý vì là thư viện mới). → **Đã làm** 2026-12-24 (Nhat đồng ý).
+- (2026-12-24, review Task 19) Lưu file đúng lúc app đang giết renderer của plugin treo (tối đa 3 giây): bản mới có thể bị giết theo và bị đánh dấu lỗi. Lưu lại lần nữa, hoặc bấm "Chạy lại", là được. Thấp.
+- (2026-12-23, Nhat) Về sau engine chạy được nhiều loại plugin, kể cả dạng game (ví dụ nuôi trứng gà). **Nhat chọn: chưa làm, chỉ ghi lại.** Bản tổng hợp 9 loại plugin và API cần thêm: https://claude.ai/artifact/VdjNcFs7wwcPEoT6Mhv3aC. Thứ tự đề xuất khi làm: trứng gà bản nhỏ, đĩa than theo bài đang phát, nến hẹn giờ. Đổi spec thì qua `/spec-change`.
+- (2026-12-23, bàn về API) Game cần lưu bền: hiện gỡ instance là xóa luôn storage, hai cảnh có hai bản lưu. Đề xuất `storage.plugin` dùng chung giữa các instance, hỏi giữ dữ liệu khi gỡ, xuất/nhập bản lưu.
+- (2026-12-23, bàn về API) **Cân nhắc trước khi phát hành cho người khác**, vì app đã phát hành không học lại được: (1) manifest có `capabilities`/`optionalCapabilities`, thiếu khả năng bắt buộc thì chặn cài và báo cần cập nhật app; (2) `MessageRouter` trả lỗi `unsupported` cho yêu cầu lạ có `id` (nay bỏ qua im lặng); (3) spec ghi rõ khi nào dữ liệu bị xóa, và lưu trong handler `destroy` không kịp vì kênh bị cắt ngay; (4) kiểu `layout` lạ thì báo cần cập nhật app thay vì báo gói hỏng.
+- (2026-12-24, Task 20) Bộ cài mới có tiếng Anh (Tauri không kèm sẵn bản dịch tiếng Việt); riêng thông báo WebView2 quá cũ có cả hai thứ tiếng. Muốn tiếng Việt thì thêm file dịch của Tauri.
+- (2026-12-24, Task 20) Bộ cài chưa ký số nên Windows SmartScreen cảnh báo khi tải từ mạng. Chứng chỉ ký tốn tiền; quyết định trước khi phát hành rộng.
+- (2026-12-24, Task 20) Trang nào cũng xin `favicon.ico` nên mỗi lần mở có một dòng `ERROR asset not found: favicon.ico` trong log. Vô hại, nên thêm `<link rel="icon" href="data:,">`.
+
+Từ review cả mốc M3 và Task 20 (2026-12-24, chưa làm):
+- **Đã làm 2026-12-24 (Nhat đồng ý):** mở app lần hai (bấm shortcut khi app đã chạy ở khay) thì hai bản cùng ghi một file, thay đổi của bản này đè bản kia, và có hai overlay chồng nhau. Đề xuất thêm `tauri-plugin-single-instance` (MIT/Apache-2.0): lần mở thứ hai chỉ mở cửa sổ cài đặt.
+- Thư mục dev có manifest hỏng hoặc nằm trên ổ chưa cắm lúc mở app thì biến mất khỏi tab Dev tới lần mở sau. Nếu nó đang che plugin có sẵn thì app dùng bản có sẵn, và giá trị của các tùy chỉnh chỉ bản dev có sẽ mất. Nên giữ nó ở trạng thái lỗi, kèm nút gỡ.
+- Lưu manifest dev tạm thiếu một tùy chỉnh (đổi tên `key` rồi hoàn tác) thì giá trị đã lưu của tùy chỉnh đó mất ở mọi cảnh.
+- Hai luồng cùng đổi cảnh (khay và tải lại dev) có thể gửi cảnh cũ tới overlay sau cảnh mới. Khe rất hẹp; sửa bằng số thứ tự.
+- Đóng cửa sổ cài đặt khi đang xem trước gói thì bản giải nén nằm lại `staging/` tới lần mở app sau.
+- Nạp thư mục dev hay xuất gói lớn giữ hàng đợi ghi; đóng cửa sổ ngay lúc đó thì tùy chỉnh vừa sửa có thể mất.
+- `GlobalControl` giữ khóa `turn` khi ghi file và publish, khác quy tắc 5 của CLAUDE.md. Không thấy đường khóa chết; ghi ngoại lệ vào ADR hoặc sửa.
+- Trước khi nâng mức WebView2 của bộ cài: thêm bước kiểm sớm. Hiện bộ cài gỡ bản cũ trước rồi mới kiểm, nên máy WebView2 cũ sẽ mất app cũ mà không cài được bản mới.
+- Quyền `core:default` của cửa sổ cài đặt rộng hơn mức cần; thu lại thì phải thử kéo thả và hộp thoại trên bản phát hành.
+- Workflow phát hành: tách job build (chỉ đọc) khỏi job tạo Release, ghim action theo SHA.
+- README mới có tiêu đề; cần hướng dẫn build trước khi mở mã nguồn.
+- Chỉ test dùng: `SceneService::update_global`, `CatalogService::{list, pending_previews}`.
+- Thư viện có bản mới, chưa nâng: React 18 → 19 (kèm `@types`), `windows` 0.62 → 0.101; bản vá nhỏ: vite 8.4.5, tokio 1.55, thiserror 2.0.24, uuid 1.30, zip 9.10.1, plist 1.11.

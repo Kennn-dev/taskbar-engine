@@ -1,14 +1,44 @@
-// Tab Cảnh tối giản (Task 9): danh sách instance của cảnh đang chạy, thêm/gỡ/bật/tắt, sửa tùy chỉnh.
-import { useState } from "react";
-import type { ScenesApi } from "../../api/client";
+// Tab Cảnh: chọn cảnh, danh sách instance của cảnh đang chạy, sửa từng instance.
+import { useEffect, useState } from "react";
+import type { Instance, ScenesApi } from "../../api/client";
 import { pick, t, type Lang } from "../../i18n";
 import { InstanceEditor } from "./InstanceEditor";
+import { InstanceList } from "./InstanceList";
+import { ScenePicker } from "./ScenePicker";
 import { useScenes } from "./useScenes";
 
-export function ScenesTab({ api }: { api: ScenesApi }) {
+/** Xếp lại theo `order` đang chờ Rust xác nhận; tập instance đã khác thì bỏ qua. */
+function inOrder(list: Instance[], order: string[] | null): Instance[] {
+  if (!order || order.length !== list.length) return list;
+  const next = order.map((id) => list.find((i) => i.id === id));
+  return next.every((i) => i !== undefined) ? next : list;
+}
+
+export function ScenesTab({
+  api,
+  visible = true,
+}: {
+  api: ScenesApi;
+  /** Tab đang được mở: chỉ lúc đó overlay mới vẽ viền instance đang sửa. */
+  visible?: boolean;
+}) {
   const s = useScenes(api);
   const [toAdd, setToAdd] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
+  const [pending, setPending] = useState<string[] | null>(null);
+
+  const pluginOf = (id: string) => s.plugins.find((p) => p.id === id);
+  const instances = inOrder(s.book?.instances ?? [], pending);
+  const editingInst = instances.find((i) => i.id === editing);
+  const editingPlugin = editingInst && pluginOf(editingInst.pluginId);
+  const highlighted = (visible && editingPlugin && editingInst?.id) || null;
+
+  useEffect(() => {
+    if (!highlighted) return;
+    // Viền chỉ để dễ nhìn: không vẽ được thì việc sửa vẫn chạy.
+    api.highlightInstance(highlighted).catch(() => {});
+    return () => void api.highlightInstance(null).catch(() => {});
+  }, [api, highlighted]);
 
   if (!s.book) {
     return (
@@ -20,81 +50,55 @@ export function ScenesTab({ api }: { api: ScenesApi }) {
   }
 
   const lang: Lang = s.book.language === "en" ? "en" : "vi";
-  const pluginOf = (id: string) => s.plugins.find((p) => p.id === id);
-  const editingInst = s.book.instances.find((i) => i.id === editing);
-  const editingPlugin = editingInst && pluginOf(editingInst.pluginId);
 
   return (
     <div className="scenes-tab">
       <h2>{s.book.activeSceneName}</h2>
+      <ScenePicker book={s.book} api={api} lang={lang} run={s.run} />
       {s.error && (
         <p role="alert" onClick={s.clearError}>
           {s.error}
         </p>
       )}
 
-      {s.book.instances.length === 0 && <p>{t("scenes.empty", lang)}</p>}
-      <ul className="instances">
-        {[...s.book.instances].reverse().map((inst) => {
-          const p = pluginOf(inst.pluginId);
-          return (
-            <li key={inst.id} data-instance={inst.id} data-status={inst.status}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={inst.enabled}
-                  onChange={(e) =>
-                    void s.run(() =>
-                      api.setInstanceEnabled(inst.id, e.target.checked),
-                    )
-                  }
-                />
-                <span>{p ? pick(p.name, lang, p.id) : inst.pluginId}</span>
-              </label>
-              {inst.status === "missing" && (
-                <small>{t("scenes.missing", lang)}</small>
-              )}
-              {inst.status === "failed" && (
-                <small>{t("scenes.failed", lang)}</small>
-              )}
-              {p && p.settings.length > 0 && (
-                <button
-                  type="button"
-                  data-edit
-                  onClick={() => setEditing(inst.id)}
-                >
-                  {t("scenes.edit", lang)}
-                </button>
-              )}
-              {p && (
-                <button
-                  type="button"
-                  data-export
-                  onClick={() =>
-                    void s.run(() =>
-                      api.exportInstance(inst.id, `${p.id}-${p.version}.zip`),
-                    )
-                  }
-                >
-                  {t("scenes.export", lang)}
-                </button>
-              )}
-              <button
-                type="button"
-                data-remove
-                onClick={() =>
-                  void s.run(async () => {
-                    if (editing === inst.id) setEditing(null);
-                    await api.removeInstance(inst.id);
-                  })
-                }
-              >
-                {t("scenes.remove", lang)}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      {s.book.tooMany && (
+        <p data-too-many role="status">
+          {t("scenes.tooMany", lang)}
+        </p>
+      )}
+      {instances.length === 0 ? (
+        <p>{t("scenes.empty", lang)}</p>
+      ) : (
+        <small>{t("scenes.startHint", lang)}</small>
+      )}
+      <InstanceList
+        instances={instances}
+        pluginOf={pluginOf}
+        lang={lang}
+        onReorder={(ids) => {
+          setPending(ids);
+          void s
+            .run(() => api.reorderInstances(ids))
+            // Đã kéo tiếp thì thứ tự mới hơn vẫn đang chờ, đừng bỏ.
+            .finally(() => setPending((p) => (p === ids ? null : p)));
+        }}
+        onToggle={(inst, on) =>
+          void s.run(() => api.setInstanceEnabled(inst.id, on))
+        }
+        onEdit={(inst) => setEditing(inst.id)}
+        onExport={(inst, p) =>
+          void s.run(() =>
+            api.exportInstance(inst.id, `${p.id}-${p.version}.zip`),
+          )
+        }
+        onRetry={(inst) => void s.run(() => api.retryInstance(inst.id))}
+        onRemove={(inst) =>
+          void s.run(async () => {
+            if (editing === inst.id) setEditing(null);
+            await api.removeInstance(inst.id);
+          })
+        }
+      />
 
       <div className="add-instance">
         <select
@@ -120,17 +124,27 @@ export function ScenesTab({ api }: { api: ScenesApi }) {
 
       {editingInst && editingPlugin && (
         <InstanceEditor
+          key={editingInst.id}
           instance={editingInst}
           plugin={editingPlugin}
           lang={lang}
           fonts={s.fonts}
           onChange={(key, value) =>
-            void s.run(() =>
+            s.run(() =>
               api.updateInstanceValues(editingInst.id, { [key]: value }),
             )
           }
           onPickImage={(key) =>
             void s.run(() => api.pickAndSetImage(editingInst.id, key))
+          }
+          onLayout={(l) =>
+            s.run(() => api.setInstanceLayout(editingInst.id, l))
+          }
+          onOpacity={(v) =>
+            s.run(() => api.setInstanceOpacity(editingInst.id, v))
+          }
+          onInteractive={(v) =>
+            void s.run(() => api.setInstanceInteractive(editingInst.id, v))
           }
           onClose={() => setEditing(null)}
         />

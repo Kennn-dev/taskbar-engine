@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::application::overlay_state::OverlayState;
 use crate::application::ports::{
-    CaptureTargetPublisher, EventPublisher, OverlayStatePublisher, SignalSink,
+    CaptureTargetPublisher, EventPublisher, HighlightPublisher, OverlayStatePublisher, SignalSink,
 };
 use crate::application::scene_resolver::ResolvedScene;
 use crate::domain::events::DomainEvent;
@@ -77,6 +77,10 @@ impl EventPublisher for TauriEventPublisher {
                     f.catalog_changed();
                 }
             }
+            DomainEvent::PluginReloaded(id) => self.sink.emit(
+                "plugin-reloaded",
+                serde_json::json!({ "pluginId": id.as_str() }),
+            ),
             // Overlay sẽ nhận `scene-changed` ngay sau đó (instance không còn trong cảnh).
             DomainEvent::InstanceFailed(id) => tracing::warn!(instance = %id, "instance lỗi"),
         }
@@ -96,6 +100,15 @@ impl CaptureTargetPublisher for TauriEventPublisher {
     fn capture_target(&self, id: Option<&InstanceId>) {
         self.sink.emit(
             "capture-target",
+            serde_json::json!({ "instanceId": id.map(ToString::to_string) }),
+        );
+    }
+}
+
+impl HighlightPublisher for TauriEventPublisher {
+    fn highlight(&self, id: Option<&InstanceId>) {
+        self.sink.emit(
+            "highlight-instance",
             serde_json::json!({ "instanceId": id.map(ToString::to_string) }),
         );
     }

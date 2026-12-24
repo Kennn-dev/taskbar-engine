@@ -509,3 +509,44 @@ fn max_length_never_promises_more_than_the_host_keeps() {
         max_length.map(|m| m as usize)
     );
 }
+
+#[test]
+fn global_patch_changes_only_given_fields() {
+    use crate::domain::scene::global_settings::{GlobalPatch, OverflowMode};
+    use crate::domain::shared::localized::Lang;
+    let g = GlobalSettings::default();
+    assert!(!g.autostart, "khởi động cùng Windows mặc định tắt");
+    assert_eq!(g.patched(&GlobalPatch::default()), g);
+    let p = GlobalPatch {
+        overflow_mode: Some(OverflowMode::Never),
+        overflow_max_ratio: Some(Ratio::new(9.0)),
+        pause_on_battery: Some(false),
+        autostart: Some(true),
+        language: Some(Lang::En),
+        enabled: Some(false),
+        allow_clicks: Some(false),
+    };
+    assert_eq!(
+        g.patched(&p),
+        GlobalSettings {
+            overflow_mode: OverflowMode::Never,
+            overflow_max_ratio: Ratio::new(3.0),
+            pause_on_battery: false,
+            autostart: true,
+            language: Lang::En,
+            enabled: false,
+            allow_clicks: false,
+        }
+    );
+    let one = GlobalPatch {
+        allow_clicks: Some(false),
+        ..GlobalPatch::default()
+    };
+    assert_eq!(
+        g.patched(&one),
+        GlobalSettings {
+            allow_clicks: false,
+            ..g
+        }
+    );
+}

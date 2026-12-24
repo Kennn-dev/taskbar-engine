@@ -1,6 +1,6 @@
 //! Domain event: "đã xảy ra". Service publish qua port `EventPublisher` sau khi nhả khóa.
 
-use super::shared::ids::InstanceId;
+use super::shared::ids::{InstanceId, PluginId};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DomainEvent {
@@ -12,4 +12,6 @@ pub enum DomainEvent {
     GlobalChanged,
     /// Một instance vừa bị đánh dấu lỗi.
     InstanceFailed(InstanceId),
+    /// File của plugin dev vừa đổi: overlay phải dựng lại iframe dù version như cũ.
+    PluginReloaded(PluginId),
 }

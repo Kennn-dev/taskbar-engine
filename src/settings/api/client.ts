@@ -6,9 +6,13 @@ import {
   commands,
   type AppErrorCode,
   type CapabilityDto,
+  type GlobalDto,
+  type GlobalPatchDto,
   type ImportDoneDto_Serialize,
   type ImportPreviewDto_Serialize,
   type InstanceDto,
+  type LayoutDto,
+  type LogLine,
   type PluginDto_Serialize,
   type SceneBookDto,
   type SettingDefDto_Serialize,
@@ -26,6 +30,10 @@ export type Capability = CapabilityDto;
 export type ImportPreview = ImportPreviewDto_Serialize;
 export type ImportDone = ImportDoneDto_Serialize;
 export type Signal = SignalDescriptorDto_Serialize;
+export type Layout = LayoutDto;
+export type { LogLine };
+export type GlobalSettings = GlobalDto;
+export type GlobalPatch = Partial<GlobalPatchDto>;
 export type Values = Record<string, unknown>;
 
 export class UiError extends Error {
@@ -79,6 +87,10 @@ function serial<T>(op: () => Promise<T>): Promise<T> {
   return run;
 }
 
+async function write(op: () => Promise<unknown>): Promise<void> {
+  await serial(() => call(op()));
+}
+
 const ZIP_FILTER = [{ name: "Zip", extensions: ["zip"] }];
 
 /** Hỏi nơi lưu rồi ghi. Chờ các lệnh ghi trước xong để gói có giá trị vừa sửa. */
@@ -110,6 +122,19 @@ export interface ScenesApi {
   pickAndSetImage(id: string, key: string): Promise<void>;
   /** Hỏi nơi lưu rồi đóng gói plugin kèm cấu hình của instance; hủy thì không làm gì. */
   exportInstance(id: string, fileName: string): Promise<void>;
+  /** Thứ tự lớp mới, phần tử cuối nằm trên cùng. */
+  reorderInstances(ids: string[]): Promise<void>;
+  setInstanceLayout(id: string, layout: Layout): Promise<void>;
+  setInstanceOpacity(id: string, opacity: number): Promise<void>;
+  setInstanceInteractive(id: string, interactive: boolean): Promise<void>;
+  retryInstance(id: string): Promise<void>;
+  /** Overlay vẽ viền quanh instance này; `null` là bỏ viền. */
+  highlightInstance(id: string | null): Promise<void>;
+  /** Trả id cảnh mới; chưa chuyển sang cảnh đó. */
+  createScene(name: string): Promise<string>;
+  renameScene(id: string, name: string): Promise<void>;
+  deleteScene(id: string): Promise<void>;
+  setActiveScene(id: string): Promise<void>;
   /** Gọi `cb` khi cảnh hoặc catalog đổi. Trả hàm hủy. */
   onChanged(cb: () => void): () => void;
 }
@@ -141,6 +166,69 @@ export const tauriScenesApi: ScenesApi = {
   },
   exportInstance: (id, fileName) =>
     saveZip(fileName, (dest) => commands.exportInstance(id, dest)),
+  reorderInstances: (ids) => write(() => commands.reorderInstances(ids)),
+  setInstanceLayout: (id, l) => write(() => commands.setInstanceLayout(id, l)),
+  setInstanceOpacity: (id, o) =>
+    write(() => commands.setInstanceOpacity(id, o)),
+  setInstanceInteractive: (id, v) =>
+    write(() => commands.setInstanceInteractive(id, v)),
+  retryInstance: (id) => write(() => commands.retryInstance(id)),
+  highlightInstance: async (id) => {
+    await call(commands.highlightInstance(id));
+  },
+  createScene: (name) => serial(() => call(commands.createScene(name))),
+  renameScene: (id, name) => write(() => commands.renameScene(id, name)),
+  deleteScene: (id) => write(() => commands.deleteScene(id)),
+  setActiveScene: (id) => write(() => commands.setActiveScene(id)),
+  onChanged,
+};
+
+/** Những gì tab Cài đặt chung cần; test thay bằng bản giả. */
+export interface GlobalApi {
+  getGlobal(): Promise<GlobalSettings>;
+  /** Chỉ đổi các mục có trong `patch`. */
+  updateGlobal(patch: GlobalPatch): Promise<void>;
+  onChanged(cb: () => void): () => void;
+}
+
+export const tauriGlobalApi: GlobalApi = {
+  getGlobal: async () => (await call(commands.getSceneBook())).global,
+  updateGlobal: (patch) => write(() => commands.updateGlobal(patch)),
+  onChanged,
+};
+
+/** Những gì tab Dev cần; test thay bằng bản giả. */
+export interface DevApi {
+  getSceneBook(): Promise<SceneBook>;
+  listPlugins(): Promise<Plugin[]>;
+  /** Mở hộp thoại chọn thư mục; `null` khi người dùng hủy. */
+  pickFolder(): Promise<string | null>;
+  /** Trả id plugin. */
+  loadDevPlugin(path: string): Promise<string>;
+  /** Dòng mới nhất nằm cuối; `null` là log của cả app. */
+  readRecentLogs(instanceId: string | null): Promise<LogLine[]>;
+  openLogFolder(): Promise<void>;
+  openOverlayDevtools(): Promise<void>;
+  copyText(text: string): Promise<void>;
+  onChanged(cb: () => void): () => void;
+}
+
+export const tauriDevApi: DevApi = {
+  getSceneBook: () => call(commands.getSceneBook()),
+  listPlugins: () => call(commands.listPlugins()),
+  pickFolder: async () => {
+    const path = await open({ multiple: false, directory: true });
+    return typeof path === "string" ? path : null;
+  },
+  loadDevPlugin: (path) => serial(() => call(commands.loadDevPlugin(path))),
+  readRecentLogs: (id) => call(commands.readRecentLogs(id)),
+  openLogFolder: async () => {
+    await call(commands.openLogFolder());
+  },
+  openOverlayDevtools: async () => {
+    await call(commands.openOverlayDevtools());
+  },
+  copyText: (text) => call(navigator.clipboard.writeText(text)),
   onChanged,
 };
 

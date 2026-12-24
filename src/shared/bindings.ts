@@ -38,6 +38,20 @@ export const commands = {
 	 * thread.
 	 */
 	pluginHung: (pluginId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_hung", { pluginId }, options),
+	/**
+	 * `decor.log` và lỗi JS của plugin. Overlay đã giới hạn nhịp (`LogLimiter`). Đồng bộ để
+	 * giữ thứ tự dòng; chỉ gửi vào hàng đợi của log nên không chặn main thread.
+	 */
+	pluginLog: (instanceId: string, error: boolean, text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_log", { instanceId, error, text }, options),
+	/** Nạp thư mục plugin đang viết: chạy thẳng từ đó, tự tải lại khi file đổi. Trả id plugin. */
+	loadDevPlugin: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("load_dev_plugin", { path }, options),
+	openOverlayDevtools: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_overlay_devtools", undefined, options),
+	openLogFolder: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_log_folder", undefined, options),
+	/**
+	 * Các dòng log mới nhất (cũ trước). Có `instance_id` thì chỉ lấy dòng của instance đó và
+	 * của plugin nó dùng (vd. lỗi tải lại).
+	 */
+	readRecentLogs: (instanceId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<LogLine[]>("read_recent_logs", { instanceId }, options),
 	getSceneBook: (options?: InvokeOptions) => __TAURI_INVOKE<SceneBookDto>("get_scene_book", undefined, options),
 	/** Thêm plugin lên trên cùng cảnh đang chạy. Trả id instance mới. */
 	addInstance: (pluginId: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("add_instance", { pluginId }, options),
@@ -47,6 +61,23 @@ export const commands = {
 	updateInstanceValues: (id: string, patch: ValuesPatch, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_instance_values", { id, patch }, options),
 	/** Copy ảnh người dùng chọn (đường dẫn từ hộp thoại mở file) vào dữ liệu instance. */
 	setInstanceImage: (id: string, key: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_instance_image", { id, key, path }, options),
+	/** Thứ tự lớp mới của cảnh đang chạy: đủ mọi instance, phần tử cuối nằm trên cùng. */
+	reorderInstances: (ids: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("reorder_instances", { ids }, options),
+	setInstanceLayout: (id: string, layout: LayoutDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_instance_layout", { id, layout }, options),
+	/** Độ mờ 0–1, ngoài khoảng thì kẹp. */
+	setInstanceOpacity: (id: string, opacity: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_instance_opacity", { id, opacity }, options),
+	setInstanceInteractive: (id: string, interactive: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_instance_interactive", { id, interactive }, options),
+	/** Chạy lại instance đã bị đánh dấu lỗi. */
+	retryInstance: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("retry_instance", { id }, options),
+	/** Overlay vẽ viền quanh instance này; `null` là bỏ viền. */
+	highlightInstance: (id: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("highlight_instance", { id }, options),
+	/** Trả id cảnh mới. Cảnh đang chạy không đổi. */
+	createScene: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("create_scene", { name }, options),
+	renameScene: (id: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("rename_scene", { id, name }, options),
+	/** Xóa cảnh cùng dữ liệu các instance trong đó. Không hoàn tác được. */
+	deleteScene: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_scene", { id }, options),
+	setActiveScene: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_active_scene", { id }, options),
+	updateGlobal: (patch: GlobalPatchDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_global", { patch }, options),
 	listPlugins: (options?: InvokeOptions) => __TAURI_INVOKE<PluginDto_Serialize[]>("list_plugins", undefined, options),
 	listSystemFonts: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("list_system_fonts", undefined, options),
 	/** Đuôi file dùng được cho tùy chỉnh `image` (bộ lọc của hộp thoại chọn ảnh). */
@@ -106,7 +137,7 @@ export const tauriEvents = {
 /* Types */
 export type AppError = AppError_Serialize | AppError_Deserialize;
 
-export type AppErrorCode = "ZipUnsafePath" | "ZipTooLarge" | "ZipTooManyFiles" | "ZipInvalid" | "ManifestNotAtRoot" | "ManifestInvalid" | "PluginNeedsNewerApp" | "VersionNotHigher" | "PluginNotFound" | "PluginIdConflict" | "PluginBuiltin" | "PreviewNotFound" | "SceneNotFound" | "InstanceNotFound" | "InvalidValue" | "LastSceneCannotBeDeleted" | "StorageQuotaExceeded" | "OriginPoolExhausted" | "RendererKillFailed" | "Io" | "FileTooLarge";
+export type AppErrorCode = "ZipUnsafePath" | "ZipTooLarge" | "ZipTooManyFiles" | "ZipInvalid" | "ManifestNotAtRoot" | "ManifestInvalid" | "PluginNeedsNewerApp" | "VersionNotHigher" | "PluginNotFound" | "PluginIdConflict" | "PluginBuiltin" | "PreviewNotFound" | "SceneNotFound" | "InstanceNotFound" | "InvalidValue" | "LastSceneCannotBeDeleted" | "StorageQuotaExceeded" | "OriginPoolExhausted" | "RendererKillFailed" | "Io" | "FileTooLarge" | "AutostartFailed";
 
 export type AppError_Deserialize = {
 	code: AppErrorCode,
@@ -120,6 +151,42 @@ export type AppError_Serialize = {
 
 /**  Một quyền plugin xin. Nhãn của tín hiệu lấy từ `list_signal_descriptors`. */
 export type CapabilityDto = { kind: "signal"; name: string } | { kind: "network"; host: string } | { kind: "interactive" };
+
+/**  Cài đặt chung (tab Cài đặt chung). */
+export type GlobalDto = {
+	overflowMode: OverflowModeDto,
+	overflowMaxRatio: number,
+	pauseOnBattery: boolean,
+	autostart: boolean,
+	language: LangDto,
+	enabled: boolean,
+	allowClicks: boolean,
+};
+
+/**  Các mục cần đổi của cài đặt chung; thiếu hoặc `null` là giữ nguyên. */
+export type GlobalPatchDto = GlobalPatchDto_Serialize | GlobalPatchDto_Deserialize;
+
+/**  Các mục cần đổi của cài đặt chung; thiếu hoặc `null` là giữ nguyên. */
+export type GlobalPatchDto_Deserialize = {
+	overflowMode?: OverflowModeDto | null,
+	overflowMaxRatio?: number | null,
+	pauseOnBattery?: boolean | null,
+	autostart?: boolean | null,
+	language?: LangDto | null,
+	enabled?: boolean | null,
+	allowClicks?: boolean | null,
+};
+
+/**  Các mục cần đổi của cài đặt chung; thiếu hoặc `null` là giữ nguyên. */
+export type GlobalPatchDto_Serialize = {
+	overflowMode: OverflowModeDto | null,
+	overflowMaxRatio: number | null,
+	pauseOnBattery: boolean | null,
+	autostart: boolean | null,
+	language: LangDto | null,
+	enabled: boolean | null,
+	allowClicks: boolean | null,
+};
 
 /**  Một vùng, CSS px của overlay. */
 export type HitRectDto = {
@@ -183,6 +250,10 @@ export type InstanceDto = {
 	id: string,
 	pluginId: string,
 	enabled: boolean,
+	/**  Người dùng cho phép plugin nhận click. */
+	interactive: boolean,
+	layout: LayoutDto,
+	opacity: number,
 	/**  `"ok"`, `"missing"` hoặc `"failed"`. */
 	status: string,
 	/**  Giá trị đang lưu. Ảnh là `{ kind: "bundled" | "userFile", path }`. */
@@ -197,6 +268,8 @@ export type InstanceRegionsDto = {
 
 /**  Giá trị JSON tùy ý đi qua lệnh Tauri (`unknown` ở TS). */
 export type JsonValue = unknown;
+
+export type LangDto = "vi" | "en";
 
 export type LayoutDto = { kind: "full"; heightRatio: number } | { kind: "region"; from: number; to: number; heightRatio: number };
 
@@ -214,6 +287,14 @@ export type LocalizedDto_Serialize = {
 	vi: string | null,
 	en: string | null,
 };
+
+export type LogLine = {
+	time: string,
+	level: string,
+	message: string,
+};
+
+export type OverflowModeDto = "auto" | "always" | "never";
 
 export type OverlaySize = {
 	width: number,
@@ -239,6 +320,12 @@ export type PluginDto_Deserialize = {
 	version: string,
 	/**  `"builtin"`, `"installed"` hoặc `"dev"`. */
 	source: string,
+	/**  Plugin nhận click (`manifest.interactive`). */
+	interactive: boolean,
+	/**  Bố cục được phép: `"full"`, `"region"`. */
+	layouts: string[],
+	/**  Đoạn plugin muốn đứng khi chọn `"region"`. */
+	defaultRegion?: RegionDto | null,
 	settings: SettingDefDto_Deserialize[],
 };
 
@@ -248,7 +335,18 @@ export type PluginDto_Serialize = {
 	version: string,
 	/**  `"builtin"`, `"installed"` hoặc `"dev"`. */
 	source: string,
+	/**  Plugin nhận click (`manifest.interactive`). */
+	interactive: boolean,
+	/**  Bố cục được phép: `"full"`, `"region"`. */
+	layouts: string[],
+	/**  Đoạn plugin muốn đứng khi chọn `"region"`. */
+	defaultRegion: RegionDto | null,
 	settings: SettingDefDto_Serialize[],
+};
+
+export type RegionDto = {
+	from: number,
+	to: number,
 };
 
 export type ResolvedInstance = {
@@ -271,14 +369,23 @@ export type ResolvedScene = {
 	instances: ResolvedInstance[],
 };
 
-/**  Cảnh đang chạy, đủ cho tab Cảnh tối giản (Task 9). */
+/**  Mọi cảnh, chi tiết cảnh đang chạy, và cài đặt chung. */
 export type SceneBookDto = {
 	activeSceneId: string,
 	activeSceneName: string,
 	/**  `"vi"` hoặc `"en"`. */
 	language: string,
+	scenes: SceneSummaryDto[],
+	global: GlobalDto,
+	/**  Cảnh đang chạy bật nhiều plugin hơn mức nên dùng (chỉ cảnh báo). */
+	tooMany: boolean,
 	/**  Thứ tự mảng là thứ tự lớp: phần tử cuối nằm trên cùng. */
 	instances: InstanceDto[],
+};
+
+export type SceneSummaryDto = {
+	id: string,
+	name: string,
 };
 
 export type SelectOptionDto = SelectOptionDto_Serialize | SelectOptionDto_Deserialize;
