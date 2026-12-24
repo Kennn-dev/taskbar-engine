@@ -7,12 +7,17 @@
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
 
+### 2026-12-24 · Chặn mở app hai lần · ⏸ chờ kiểm trên Windows (làm trên cloud)
+- Nhat đồng ý thêm crate `tauri-plugin-single-instance` 2 (MIT/Apache-2.0, hợp ADR 0008). Đăng ký đầu tiên trong `lib.rs`; lần mở thứ hai thoát ngay, bản đang chạy mở cửa sổ cài đặt (trên thread riêng, như khay).
+- Kiểm: `cargo test` (Linux), clippy Linux và `--target x86_64-pc-windows-msvc`, check-architecture đều sạch. Không có test tự động cho hành vi này (cần hai process thật): QA 20.8.
+- Lưu ý: bản dev cùng identifier với bản cài, nên đang chạy bản cài thì `npm run tauri dev` sẽ thoát ngay và mở cài đặt của bản cài. Tắt bản cài trước khi chạy dev.
+
 ### 2026-12-24 · Task 20 và đóng mốc M3 · ⏸ chờ QA tay
 - Đã làm: bộ cài NSIS cho người dùng hiện tại (3,3 MB, có Mèo trắng và Tuyết rơi), đòi WebView2 từ 152; workflow phát hành khi đẩy tag `v*` (tạo Release nháp); mỗi cửa sổ chỉ gọi được lệnh của nó; `docs/perf-check.md`.
 - Đo trên bản cài: một plugin chỉ nghe `time` tốn 1,9% một nhân và 105 MB RAM; ba plugin 15% một nhân và 141 MB; tắt trang trí thì gần 0. Cài và gỡ im lặng trên máy Nhat: sạch.
 - Chưa chạy: workflow trên GitHub, cài trên máy sạch, cài bằng tay.
 - Review Task 20: PASS_WITH_NOTES (0 cao, 0 trung bình, 8 thấp). Review cả mốc: PASS_WITH_NOTES (0 cao, 3 trung bình, 9 thấp). Đã sửa, có test đỏ trước: gỡ bản che plugin có sẵn cùng version thì overlay chạy đúng bản có sẵn; cập nhật plugin thì instance lỗi chạy lại; tuyết không bị gạt nhầm sau khi tạm dừng (Tuyết rơi lên 1.1.1). Phần còn lại ở `docs/backlog.md`. Phần sửa chưa có người review lại.
-- Cần Nhat: docs/qa/M3.md, weather-fall.md, white-cat.md; và quyết việc chặn mở hai bản app (backlog).
+- Cần Nhat: docs/qa/M3.md, weather-fall.md, white-cat.md; QA 20.8 (chặn mở hai bản app, đã thêm `tauri-plugin-single-instance`).
 - Session sau bắt đầu từ: góp ý QA của Nhat.
 
 ### 2026-12-24 · Task 19 — Tab Dev và tray · ⏸ chờ QA tay

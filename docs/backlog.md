@@ -51,7 +51,7 @@ AI chỉ ghi vào đây, **không tự làm**. Nhat chọn mục nào để đư
 - (2026-12-23, review Task 18) Overlay tự nạp lại đúng lúc đang sửa một plugin thì mất viền nét đứt tới khi đóng/mở lại form (Rust không nhớ instance đang được viền). Thấp.
 - (2026-12-23, thấy khi làm Task 19) Lỗi JS chưa bắt trong file `.js` riêng của plugin chỉ ghi được `Script error.`, không có nội dung hay số dòng, vì iframe không có origin. Người viết plugin phải tự `try/catch`. Cân nhắc: máy chủ file plugin trả `Access-Control-Allow-Origin` và hướng dẫn dùng `<script crossorigin>`. Cần xem lại với ADR 0010.
 - (2026-12-23, Task 19) Bản phát hành mở lần đầu: taskbar trống và không có cửa sổ nào, người dùng chỉ thấy icon ở khay. Cân nhắc tự mở cài đặt ở lần chạy đầu.
-- (2026-12-23, Task 19) Mở app hai lần thì có hai app và hai icon khay cùng ghi một file dữ liệu. Cân nhắc chỉ cho chạy một bản (`tauri-plugin-single-instance`, cần Nhat đồng ý vì là thư viện mới).
+- (2026-12-23, Task 19) Mở app hai lần thì có hai app và hai icon khay cùng ghi một file dữ liệu. Cân nhắc chỉ cho chạy một bản (`tauri-plugin-single-instance`, cần Nhat đồng ý vì là thư viện mới). → **Đã làm** 2026-12-24 (Nhat đồng ý).
 - (2026-12-24, review Task 19) Lưu file đúng lúc app đang giết renderer của plugin treo (tối đa 3 giây): bản mới có thể bị giết theo và bị đánh dấu lỗi. Lưu lại lần nữa, hoặc bấm "Chạy lại", là được. Thấp.
 - (2026-12-23, Nhat) Về sau engine chạy được nhiều loại plugin, kể cả dạng game (ví dụ nuôi trứng gà). **Nhat chọn: chưa làm, chỉ ghi lại.** Bản tổng hợp 9 loại plugin và API cần thêm: https://claude.ai/artifact/VdjNcFs7wwcPEoT6Mhv3aC. Thứ tự đề xuất khi làm: trứng gà bản nhỏ, đĩa than theo bài đang phát, nến hẹn giờ. Đổi spec thì qua `/spec-change`.
 - (2026-12-23, bàn về API) Game cần lưu bền: hiện gỡ instance là xóa luôn storage, hai cảnh có hai bản lưu. Đề xuất `storage.plugin` dùng chung giữa các instance, hỏi giữ dữ liệu khi gỡ, xuất/nhập bản lưu.
@@ -61,7 +61,7 @@ AI chỉ ghi vào đây, **không tự làm**. Nhat chọn mục nào để đư
 - (2026-12-24, Task 20) Trang nào cũng xin `favicon.ico` nên mỗi lần mở có một dòng `ERROR asset not found: favicon.ico` trong log. Vô hại, nên thêm `<link rel="icon" href="data:,">`.
 
 Từ review cả mốc M3 và Task 20 (2026-12-24, chưa làm):
-- **Cần Nhat quyết trước khi phát hành:** mở app lần hai (bấm shortcut khi app đã chạy ở khay) thì hai bản cùng ghi một file, thay đổi của bản này đè bản kia, và có hai overlay chồng nhau. Đề xuất thêm `tauri-plugin-single-instance` (MIT/Apache-2.0): lần mở thứ hai chỉ mở cửa sổ cài đặt.
+- **Đã làm 2026-12-24 (Nhat đồng ý):** mở app lần hai (bấm shortcut khi app đã chạy ở khay) thì hai bản cùng ghi một file, thay đổi của bản này đè bản kia, và có hai overlay chồng nhau. Đề xuất thêm `tauri-plugin-single-instance` (MIT/Apache-2.0): lần mở thứ hai chỉ mở cửa sổ cài đặt.
 - Thư mục dev có manifest hỏng hoặc nằm trên ổ chưa cắm lúc mở app thì biến mất khỏi tab Dev tới lần mở sau. Nếu nó đang che plugin có sẵn thì app dùng bản có sẵn, và giá trị của các tùy chỉnh chỉ bản dev có sẽ mất. Nên giữ nó ở trạng thái lỗi, kèm nút gỡ.
 - Lưu manifest dev tạm thiếu một tùy chỉnh (đổi tên `key` rồi hoàn tác) thì giá trị đã lưu của tùy chỉnh đó mất ở mọi cảnh.
 - Hai luồng cùng đổi cảnh (khay và tải lại dev) có thể gửi cảnh cũ tới overlay sau cảnh mới. Khe rất hẹp; sửa bằng số thứ tự.
