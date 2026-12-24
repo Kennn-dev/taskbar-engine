@@ -26,6 +26,8 @@ description: Use when touching anything plugins can observe — src/shared/proto
    - (b) cập nhật plugin debug (`plugins-dev/debug/`) để dùng được tính năng mới;
    - (c) chạy `/review`, vì đây là task rủi ro cao.
 
+5. **Nghĩ tới nhiều loại plugin** (ADR 0011, đọc trước khi đề xuất API): khả năng chung chứ không riêng cho một plugin, có plugin thật cần rồi mới thêm, hành động mới theo một khuôn chung. Thư viện tương lai sẽ dựa trên hợp đồng này, nên bản cũ phải chạy được mãi.
+
 ## Checklist khi sửa phía host
 
 - [ ] Tên `kind` và tên trường khớp **từng chữ** với spec (camelCase).
