@@ -7,10 +7,10 @@ use windows::Win32::Foundation::{
 };
 use windows::Win32::System::Threading::AttachThreadInput;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetWindow, GetWindowLongPtrW, GetWindowThreadProcessId, SetWindowLongPtrW, SetWindowPos,
-    ShowWindowAsync, GWLP_HWNDPARENT, GWL_EXSTYLE, GW_OWNER, HWND_TOPMOST, SWP_ASYNCWINDOWPOS,
-    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER,
-    SW_HIDE, SW_SHOWNOACTIVATE, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    GetWindowLongPtrW, GetWindowThreadProcessId, SetWindowLongPtrW, SetWindowPos, ShowWindowAsync,
+    GWLP_HWNDPARENT, GWL_EXSTYLE, HWND_TOPMOST, SWP_ASYNCWINDOWPOS, SWP_FRAMECHANGED,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE,
+    SW_SHOWNOACTIVATE, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
     WS_EX_TRANSPARENT,
 };
 
@@ -119,7 +119,9 @@ impl Win32OverlaySurface {
 /// lớp cửa sổ (band) cao hơn, nơi `HWND_TOPMOST` không với tới; cửa sổ có taskbar là owner
 /// thì được đưa lên và đưa về cùng taskbar (đo trên Windows 11 26H2).
 ///
-/// Explorer thoát thì Windows gỡ owner mà không báo, nên gọi lại ở mỗi lần đặt overlay.
+/// Explorer thoát thì Windows gỡ owner mà không báo; `TaskbarCreated` dẫn tới `place`, và
+/// `place` gắn lại. Không gọi khi foreground đổi: gắn lúc Start đang mở thì overlay kẹt ở
+/// band cao tới khi tắt app.
 fn own_by_taskbar(hwnd: HWND) {
     let Some(taskbar) = taskbar_window() else {
         return;
@@ -127,7 +129,9 @@ fn own_by_taskbar(hwnd: HWND) {
     // SAFETY: `hwnd` là cửa sổ overlay của app (xem `update_ex_style`); `taskbar` chỉ được
     // dùng như giá trị handle, Explorer đã đóng nó thì API trả lỗi.
     unsafe {
-        if GetWindow(hwnd, GW_OWNER).ok() != Some(taskbar) {
+        // Không dùng `GetWindow(GW_OWNER)`: nó trả 0 khi taskbar đang ở band cao, dù owner
+        // vẫn còn (đo trên máy thật).
+        if GetWindowLongPtrW(hwnd, GWLP_HWNDPARENT) != taskbar.0 as isize {
             // Giá trị trả về là owner cũ, 0 khi chưa có: xóa last error trước để phân biệt.
             SetLastError(WIN32_ERROR(0));
             if SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, taskbar.0 as isize) == 0
@@ -141,8 +145,8 @@ fn own_by_taskbar(hwnd: HWND) {
     detach_input(hwnd, taskbar);
 }
 
-/// Đặt owner khác tiến trình thì Windows gộp hàng đợi input của hai thread: main thread của
-/// app bận 3 giây là click vào taskbar kẹt 3 giây (đo trên máy thật). Gỡ ra, giữ owner.
+/// Đặt owner khác tiến trình thì Windows gộp hàng đợi input của hai thread. Gỡ ra và giữ
+/// owner, để app bận không ảnh hưởng tới click trên taskbar.
 fn detach_input(hwnd: HWND, taskbar: HWND) {
     // SAFETY: chỉ đọc thread sở hữu của hai handle; handle đã đóng thì trả 0.
     let (ours, theirs) = unsafe {
@@ -203,7 +207,6 @@ impl OverlaySurface for Win32OverlaySurface {
 
     fn reassert_topmost(&self) {
         let Some(hwnd) = self.hwnd() else { return };
-        own_by_taskbar(hwnd);
         // SAFETY: xem `place`; chỉ đổi thứ tự Z.
         let res = unsafe {
             SetWindowPos(
@@ -236,7 +239,9 @@ impl OverlaySurface for Win32OverlaySurface {
 #[cfg(test)]
 mod tests {
     use windows::core::w;
-    use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, WS_POPUP};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DestroyWindow, GetWindow, GW_OWNER, WS_POPUP,
+    };
 
     use super::*;
     use crate::domain::display::geometry::{Dpi, OverlayLayout, ScreenRect, TaskbarGeometry};
@@ -318,15 +323,18 @@ mod tests {
         // SAFETY: cửa sổ của thread này.
         unsafe { SetWindowLongPtrW(win.0, GWLP_HWNDPARENT, 0) };
         assert_eq!(win.owner(), None);
+        // Foreground đổi có thể là do Start đang mở: không gắn lại lúc đó.
         s.reassert_topmost();
-        assert_eq!(win.owner(), Some(taskbar), "sau reassert_topmost");
+        assert_eq!(win.owner(), None, "reassert_topmost không đụng owner");
+        s.place(&geometry());
+        assert_eq!(win.owner(), Some(taskbar), "gắn lại ở place");
 
         // Owner cũ còn sống nhưng không phải taskbar hiện tại.
         let other = TestWindow::new();
         // SAFETY: hai cửa sổ của thread này.
         unsafe { SetWindowLongPtrW(win.0, GWLP_HWNDPARENT, other.0 .0 as isize) };
         assert_eq!(win.owner(), Some(other.0));
-        s.reassert_topmost();
+        s.place(&geometry());
         assert_eq!(win.owner(), Some(taskbar), "thay owner cũ");
     }
 

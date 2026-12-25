@@ -9,7 +9,7 @@
 
 ### 2026-12-26 · Sửa plugin biến mất khi mở Start (Nhat báo, ngoài plan) · ⏸ chờ QA tay
 - Nguyên nhân (đo trên máy Nhat): mở Start hay Search thì Windows đưa taskbar lên band cao hơn và che overlay; đóng Start thì overlay vẫn nằm dưới tới lần foreground đổi kế tiếp.
-- Đã làm: taskbar làm owner của overlay, tự gắn lại ở mỗi lần đặt overlay (ADR 0012). Chỉ sửa `infrastructure/win32/`.
+- Đã làm: taskbar làm owner của overlay, gắn lại sau khi Explorer khởi động lại (ADR 0012). Chỉ sửa `infrastructure/win32/`.
 - Cần Nhat: docs/qa/overlay-start-menu.md 25.1–25.8.
 
 ### 2026-12-25 · Plugin thú nuôi ảo và chỗ lưu theo plugin (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
