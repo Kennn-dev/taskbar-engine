@@ -3,7 +3,7 @@ import { beforeAll, expect, it } from "vitest";
 
 let P;
 beforeAll(async () => {
-  await import("../builtin/virtual-pet/panel.js");
+  await import("../external/virtual-pet/panel.js");
   P = globalThis.PetPanel;
 });
 const sick = { phase: "alive", sick: true };

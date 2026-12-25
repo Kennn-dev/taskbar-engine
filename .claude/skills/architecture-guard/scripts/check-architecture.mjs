@@ -54,7 +54,10 @@ function walk(dir, out = []) {
   return out;
 }
 
-/** Tên thư mục và id của các plugin có sẵn, đọc từ đĩa: thêm plugin thì luật tự áp dụng. */
+/** Plugin viết trong repo: `builtin` đi kèm app, `external` chỉ cài bằng zip. */
+const PLUGIN_DIRS = ["plugins/builtin", "plugins/external"];
+
+/** Tên thư mục và id của các plugin trong một thư mục, đọc từ đĩa: thêm plugin thì luật tự áp dụng. */
 export function shippedPluginNames(root = join(ROOT, "plugins/builtin")) {
   if (!existsSync(root)) return [];
   return readdirSync(root).filter((n) => statSync(join(root, n)).isDirectory()).flatMap((n) => {
@@ -63,10 +66,10 @@ export function shippedPluginNames(root = join(ROOT, "plugins/builtin")) {
   }).filter(Boolean);
 }
 
-/** Engine không nhắc tên plugin có sẵn nào, cũng không import từ thư mục của chúng (ADR 0009). */
+/** Engine không nhắc tên plugin nào, cũng không import từ thư mục của chúng (ADR 0009). */
 export function engineNamesPlugin(line, names) {
   const word = (n) => new RegExp(`(^|[^\\w-])${n.replace(/[.\\]/g, "\\$&")}(?![\\w-])`);
-  return names.some((n) => word(n).test(line)) || /["'`][^"'`]*plugins\/builtin\/[\w-]/.test(line);
+  return names.some((n) => word(n).test(line)) || /["'`][^"'`]*plugins\/(builtin|external)\/[\w-]/.test(line);
 }
 
 /** Plugin chỉ trỏ tới file trong thư mục của nó. Trả đích đầu tiên trỏ ra ngoài. */
@@ -86,8 +89,8 @@ function checkBoundary(r, line, names) {
     return ["engine-knows-no-plugin", "App không nhắc tên hay import code của plugin có sẵn: nó quét thư mục plugins/builtin và đọc builtin.json (ADR 0009)."];
   }
   const ext = /\.(js|mjs|html|css)$/.exec(r)?.[0];
-  if (r.startsWith("plugins/builtin/") && ext && pluginReachesOut(line, ext)) {
-    return ["plugin-standalone", "Plugin có sẵn chỉ dùng file trong thư mục của nó và giao thức postMessage, không import code của app (ADR 0009)."];
+  if (PLUGIN_DIRS.some((d) => r.startsWith(`${d}/`)) && ext && pluginReachesOut(line, ext)) {
+    return ["plugin-standalone", "Plugin chỉ dùng file trong thư mục của nó và giao thức postMessage, không import code của app (ADR 0009)."];
   }
   return null;
 }
@@ -96,7 +99,7 @@ let names;
 export function checkFile(path) {
   const r = rel(path);
   if (r === "src/shared/bindings.ts" || !existsSync(path)) return [];
-  names ??= shippedPluginNames();
+  names ??= PLUGIN_DIRS.flatMap((d) => shippedPluginNames(join(ROOT, d)));
   const rules = RULES.filter(
     (x) => r.startsWith(x.scope) && x.ext.some((e) => r.endsWith(e)) && !(x.skip ?? []).includes(r),
   );
@@ -116,7 +119,7 @@ export function checkFile(path) {
 
 function main() {
   const i = process.argv.indexOf("--file");
-  const files = i > -1 ? [resolve(process.argv[i + 1])] : [...walk(join(ROOT, "src-tauri/src")), ...walk(join(ROOT, "src")), ...walk(join(ROOT, "plugins/builtin"))];
+  const files = i > -1 ? [resolve(process.argv[i + 1])] : [...walk(join(ROOT, "src-tauri/src")), ...walk(join(ROOT, "src")), ...PLUGIN_DIRS.flatMap((d) => walk(join(ROOT, d)))];
   const all = files.flatMap(checkFile);
   if (all.length) {
     console.error(`Vi phạm kiến trúc (${all.length}):\n${all.join("\n")}\nĐọc skill architecture-guard để biết code nên nằm ở đâu.`);

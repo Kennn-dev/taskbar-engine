@@ -1,10 +1,19 @@
-# Plugin có sẵn
+# Plugin viết trong repo
+
+- `builtin/`: đi kèm app.
+- `external/`: plugin bên thứ ba, **không** vào bộ cài, không ghi vào spec; người dùng cài bằng file zip. Hiện có `virtual-pet`.
 
 Mỗi thư mục trong `builtin/` là một plugin đi kèm app: HTML/JS/CSS thường, cùng một hợp đồng với plugin của người ngoài (`docs/superpowers/specs/2026-12-18-plugin-api-spec.md`). Không có đặc quyền, cũng chạy trong iframe sandbox.
 
 **Ranh giới:** plugin không import code của app; app không biết tên hay id của plugin nào, chỉ quét cả thư mục `builtin/`. `check-architecture` kiểm cả hai chiều. Sửa plugin thì chỉ sửa trong `plugins/`; plugin hỏng thì app bỏ qua nó và vẫn chạy.
 
 **Hình dựng bằng code:** nguồn nằm ở `art/<tên>/`, không đi kèm bộ cài (hiện có `virtual-pet`).
+
+**Plugin trong `external/`:** `id` dạng `tácgiả.tên`, không dùng tiền tố `builtin.`. Khi viết thì nạp thẳng thư mục ở tab Dev. Đóng gói sau khi commit:
+
+```
+git archive --format=zip -o thu-nuoi-ao-1.0.0.zip HEAD:plugins/external/virtual-pet
+```
 
 **Cách viết** (ADR 0011): tách file nói chuyện với host khỏi logic và hình (mẫu: `white-cat`), để sau này thay bằng thư viện. Có tiến trình thì lưu ngay sau mỗi thay đổi. API thiếu gì, đoạn nào lặp lại giữa các plugin thì ghi vào `docs/backlog.md`.
 
