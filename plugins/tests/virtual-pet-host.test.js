@@ -21,7 +21,12 @@ function host(kind, data, source = window, id) {
 const last = (kind) => sent.filter((m) => m.kind === kind).at(-1);
 const wait = (ms) => vi.advanceTimersByTime(ms);
 
+// Plugin giữ Math.random từ lúc nạp, nên phải thay trước khi nạp.
+let dice = null;
+const realRandom = Math.random;
+
 beforeAll(async () => {
+  Math.random = () => dice ?? realRandom();
   vi.useFakeTimers();
   document.body.innerHTML = '<canvas id="c"></canvas>';
   canvas = document.getElementById("c");
@@ -49,7 +54,10 @@ beforeAll(async () => {
   };
   for (const f of ["scenes", "life", "show", "save", "panel", "main"]) await import(`../external/virtual-pet/${f}.js`);
 });
-afterAll(() => vi.useRealTimers());
+afterAll(() => {
+  Math.random = realRandom;
+  vi.useRealTimers();
+});
 
 async function open(pet, { interactive = true, settings = SETTINGS, at = NOON } = {}) {
   host("pause");
@@ -76,7 +84,10 @@ function click(i = -1, dx = 0.5) {
 }
 const settle = () => vi.advanceTimersByTimeAsync(600);
 
-beforeEach(() => vi.setSystemTime(Math.max(Date.now(), NOON)));
+beforeEach(() => {
+  dice = null;
+  vi.setSystemTime(Math.max(Date.now(), NOON));
+});
 
 it("answers init and ping, and ignores other senders and malformed messages", async () => {
   await open(null);
@@ -193,7 +204,7 @@ it("ships nothing that tells the player what is coming", () => {
 });
 
 it("counts the mess that is part of the scene, and drops that scene once all is clean", async () => {
-  vi.spyOn(Math, "random").mockReturnValue(0.1);
+  dice = 0.1;
   await open(grown({ stage: "teen", age: 30 * 24 * H, poops: 2, fun: 4, food: 4 }));
   await vi.advanceTimersByTimeAsync(20_000); // hết các cảnh của test trước
   expect(drawnFrom.at(-1)).toBe("art/cat/teen-dirty.webp");
@@ -207,5 +218,4 @@ it("counts the mess that is part of the scene, and drops that scene once all is 
   await settle();
   expect(drawnFrom.at(-1)).not.toBe("art/cat/teen-dirty.webp");
   expect(last("hitRegions").data).toHaveLength(1);
-  vi.restoreAllMocks();
 });
