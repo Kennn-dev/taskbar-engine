@@ -1,4 +1,5 @@
 // Luật "plugin tách khỏi engine" (ADR 0009) trong check-architecture.mjs: bắt đúng, không báo nhầm.
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   engineNamesPlugin,
@@ -53,4 +54,12 @@ describe("plugin-standalone", () => {
     [`img.src = "data:image/png;base64,xx";`, ".js"],
     [`background: url(img/a.png)`, ".css"],
   ])("allows %s", (line, ext) => expect(pluginReachesOut(line, ext)).toBeNull());
+});
+
+it("keeps third-party plugins out of the app bundle, under an id of their own", () => {
+  const names = shippedPluginNames(resolve("plugins/external"));
+  expect(names).toContain("virtual-pet");
+  expect(names.filter((n) => n.startsWith("builtin."))).toEqual([]);
+  expect(shippedPluginNames().filter((n) => names.includes(n))).toEqual([]);
+  expect(engineNamesPlugin('import "../plugins/external/x/main.js"', [])).toBe(true);
 });

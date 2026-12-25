@@ -2,23 +2,26 @@
 
 ## Trạng thái hiện tại
 - **Mốc:** M3 ⏸ code xong, chờ Nhat kiểm tay rồi merge (M2 đã merge, PR #3) · **Task kế tiếp:** không còn trong plan; xem `docs/backlog.md` · **Nhánh:** `m3` (đi từ `main` @670f624)
-- **Cần Nhat:** QA plugin không mất khi mở Start (docs/qa/overlay-start-menu.md): 25.1–25.8. QA thú nuôi ảo (docs/qa/virtual-pet.md): 24.1–24.15. Đồng ý ghi Thú nuôi ảo vào spec mục 11 (danh sách plugin có sẵn). Tên công cụ đã tạo bảng mẫu hình thú (nguồn và giấy phép, ADR 0008). Báo session plugin: spec đổi — chỗ lưu chung cho cả plugin (`scope: "plugin"`), loại *thêm*, ngày 2026-12-25. Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. Báo session plugin: spec đổi — tên dành riêng `instance.json`/`instance-files/`, file bị bỏ khi xuất (file ẩn, `node_modules`, `.zip`), giới hạn manifest/`instance.json` 1 MB, chuỗi 32 000 ký tự, `default` 32 tầng; loại *làm rõ (siết)*, ngày 2026-12-23. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 (click/kéo) và 15.5–15.7 (âm thanh) mới. QA M3 (docs/qa/M3.md): 17.1–17.6, 18.1–18.7. Báo session plugin: spec đổi — tín hiệu mới `mic` `{ supported, active, level }`, loại *thêm*, ngày 2026-12-23. QA mèo trắng (docs/qa/white-cat.md): 21.1–21.18 (22.2–22.5 đã đạt), 22.1 kỳ vọng mới. QA tuyết rơi (docs/qa/weather-fall.md): 23.1–23.11. Báo session plugin: spec đổi — mục 11, plugin Tuyết rơi viết trong repo app, đọng ở đáy taskbar, mưa làm sau; loại *làm rõ*, ngày 2026-12-24.
+- **Cần Nhat:** QA plugin không mất khi mở Start (docs/qa/overlay-start-menu.md): 25.1–25.9. QA thú nuôi ảo (docs/qa/virtual-pet.md): 24.1–24.15. Tên công cụ đã tạo bảng mẫu hình thú (nguồn và giấy phép, ADR 0008). Báo session plugin: spec đổi — chỗ lưu chung cho cả plugin (`scope: "plugin"`), loại *thêm*, ngày 2026-12-25. Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. Báo session plugin: spec đổi — tên dành riêng `instance.json`/`instance-files/`, file bị bỏ khi xuất (file ẩn, `node_modules`, `.zip`), giới hạn manifest/`instance.json` 1 MB, chuỗi 32 000 ký tự, `default` 32 tầng; loại *làm rõ (siết)*, ngày 2026-12-23. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 (click/kéo) và 15.5–15.7 (âm thanh) mới. QA M3 (docs/qa/M3.md): 17.1–17.6, 18.1–18.7. Báo session plugin: spec đổi — tín hiệu mới `mic` `{ supported, active, level }`, loại *thêm*, ngày 2026-12-23. QA mèo trắng (docs/qa/white-cat.md): 21.1–21.18 (22.2–22.5 đã đạt), 22.1 kỳ vọng mới. QA tuyết rơi (docs/qa/weather-fall.md): 23.1–23.11. Báo session plugin: spec đổi — mục 11, plugin Tuyết rơi viết trong repo app, đọng ở đáy taskbar, mưa làm sau; loại *làm rõ*, ngày 2026-12-24.
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
 
 ### 2026-12-26 · Sửa plugin biến mất khi mở Start (Nhat báo, ngoài plan) · ⏸ chờ QA tay
 - Nguyên nhân (đo trên máy Nhat): mở Start hay Search thì Windows đưa taskbar lên band cao hơn và che overlay; đóng Start thì overlay vẫn nằm dưới tới lần foreground đổi kế tiếp.
-- Đã làm: taskbar làm owner của overlay, gắn lại sau khi Explorer khởi động lại (ADR 0012). Chỉ sửa `infrastructure/win32/`.
-- Cần Nhat: docs/qa/overlay-start-menu.md 25.1–25.8.
+- Đã làm: taskbar làm owner của overlay, gắn lại sau khi Explorer khởi động lại (ADR 0012). Đo trên bản thử: Start 3/3, Search 2/2 lượt plugin vẫn hiện.
+- Sửa thêm sau lần đo, chưa chạy lại trên Windows: gắn chưa được thì thử lại (mở app lúc Start đang mở); overlay hiện lại sau toàn màn hình thì đặt lại topmost (F11).
+- Còn mở: app treo thì click taskbar có thể kẹt tới khi hết treo (1/5 lượt).
+- Cần Nhat: docs/qa/overlay-start-menu.md 25.1–25.9.
 
 ### 2026-12-25 · Plugin thú nuôi ảo và chỗ lưu theo plugin (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
-- Đã làm: spec và app có chỗ lưu chung cho cả plugin (`scope: "plugin"`, gỡ khỏi cảnh không mất). Plugin `plugins/builtin/virtual-pet/`: trứng, chăm sóc (ăn, vuốt, dọn, thuốc), sống theo giờ thật kể cả khi tắt máy, 6 loài. Bộ dựng hình ở `plugins/art/virtual-pet/`. `firstRun` vẫn rỗng.
+- Đã làm: spec và app có chỗ lưu chung cho cả plugin (`scope: "plugin"`, gỡ khỏi cảnh không mất). Plugin `plugins/external/virtual-pet/`: trứng, chăm sóc (ăn, vuốt, dọn, thuốc), sống theo giờ thật kể cả khi tắt máy, 6 loài. Bộ dựng hình ở `plugins/art/virtual-pet/`. `firstRun` vẫn rỗng.
 - Đã chạy: trong Chromium với host giả (iframe sandbox, 48 px, scale 100% và 200%): dọn, thuốc, cho ăn, vuốt đều đổi đúng bản lưu. Chưa chạy trên taskbar thật.
 - Khác bản thiết kế: trứng nở sau khoảng 1 giờ (thiết kế ghi khoảng một ngày; hằng số `HATCH` trong `life.js`); gỡ hẳn plugin cũng không xóa dữ liệu.
 - Review: PASS_WITH_NOTES (0 cao, 3 trung bình, 9 thấp). Đã sửa cả 3 mục trung bình, có test đỏ trước: đồng hồ máy lùi hay nhảy làm thú đứng im hoặc chết oan; dải hẹp làm nút nằm ngoài. Mục thấp đã sửa hoặc ghi ở backlog. Test khóa file hỏng chỉ chạy trên Windows, chưa chạy. Phần sửa chưa có người review lại.
 - Tắt máy liền khoảng một tuần thì thú chết đói (6 ngày còn sống): đúng bản thiết kế.
-- Cần Nhat: docs/qa/virtual-pet.md; đồng ý thêm plugin vào spec mục 11 (chưa sửa).
+- Nhat quyết định sau khi merge: không ghi vào spec, tách khỏi bộ cài. Plugin nằm ở `plugins/external/`, `id` đổi từ `builtin.virtual-pet` sang `nhat.virtual-pet`, cài bằng zip (cách đóng gói: `plugins/README.md`).
+- Cần Nhat: docs/qa/virtual-pet.md.
 - Session sau bắt đầu từ: góp ý QA của Nhat.
 
 ### 2026-12-24 · Chặn mở app hai lần · ⏸ chờ kiểm trên Windows (làm trên cloud)

@@ -122,9 +122,11 @@ impl Win32OverlaySurface {
 /// Explorer thoát thì Windows gỡ owner mà không báo; `TaskbarCreated` dẫn tới `place`, và
 /// `place` gắn lại. Không gọi khi foreground đổi: gắn lúc Start đang mở thì overlay kẹt ở
 /// band cao tới khi tắt app.
-fn own_by_taskbar(hwnd: HWND) {
+///
+/// `false` khi chưa gắn được: taskbar đang ở band cao (Windows trả lỗi 87) hoặc chưa có.
+fn own_by_taskbar(hwnd: HWND) -> bool {
     let Some(taskbar) = taskbar_window() else {
-        return;
+        return false;
     };
     // SAFETY: `hwnd` là cửa sổ overlay của app (xem `update_ex_style`); `taskbar` chỉ được
     // dùng như giá trị handle, Explorer đã đóng nó thì API trả lỗi.
@@ -137,12 +139,14 @@ fn own_by_taskbar(hwnd: HWND) {
             if SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, taskbar.0 as isize) == 0
                 && GetLastError() != WIN32_ERROR(0)
             {
-                tracing::warn!(error = ?GetLastError(), "không gắn được overlay vào taskbar");
-                return;
+                // Được gọi lại tới khi xong: coordinator log một lần.
+                tracing::debug!(error = ?GetLastError(), "chưa gắn được overlay vào taskbar");
+                return false;
             }
         }
     }
     detach_input(hwnd, taskbar);
+    true
 }
 
 /// Đặt owner khác tiến trình thì Windows gộp hàng đợi input của hai thread. Gỡ ra và giữ
@@ -168,11 +172,12 @@ fn detach_input(hwnd: HWND, taskbar: HWND) {
 }
 
 impl OverlaySurface for Win32OverlaySurface {
-    fn place(&self, g: &OverlayGeometry) {
+    fn place(&self, g: &OverlayGeometry) -> bool {
+        // Chưa có cửa sổ: `attach` đặt ngay, coordinator gọi lại để chắc đã gắn.
         let Some(hwnd) = self.hwnd_or(|w| w.place = Some(*g)) else {
-            return;
+            return false;
         };
-        own_by_taskbar(hwnd);
+        let owned = own_by_taskbar(hwnd);
         let r = g.screen;
         // SAFETY: xem `update_ex_style`. Không kích hoạt cửa sổ (SWP_NOACTIVATE).
         // Gọi từ thread coordinator: ASYNC để không chờ main thread của Tauri; yêu cầu
@@ -192,6 +197,7 @@ impl OverlaySurface for Win32OverlaySurface {
         if let Err(e) = res {
             tracing::warn!(error = %e, "SetWindowPos overlay thất bại");
         }
+        owned
     }
 
     fn set_click_through(&self, on: bool) {

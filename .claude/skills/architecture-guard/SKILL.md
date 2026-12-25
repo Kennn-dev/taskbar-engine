@@ -27,7 +27,7 @@ Phía TS:
 | Vòng đời iframe, giao thức, watchdog, hit regions (logic) | `src/overlay/domain/` (class, không import Tauri) |
 | Gọi `invoke`, `listen`, hay `postMessage` thật | `src/overlay/adapters/` |
 | Màn hình cài đặt | `src/settings/features/<feature>/`, gọi Rust qua `src/settings/api/client.ts` |
-| Hình, hành vi, tùy chỉnh của một plugin có sẵn | `plugins/builtin/<tên>/` (ADR 0009). Engine không nhắc tên plugin, plugin không import code engine |
+| Hình, hành vi, tùy chỉnh của một plugin có sẵn | `plugins/builtin/<tên>/` (ADR 0009); plugin bên thứ ba: `plugins/external/<tên>/`, không vào bộ cài. Engine không nhắc tên plugin, plugin không import code engine |
 | Kiểu dữ liệu dùng chung | Sinh ra trong `src/shared/bindings.ts`. Không viết tay |
 
 ## Dấu hiệu đặt sai chỗ

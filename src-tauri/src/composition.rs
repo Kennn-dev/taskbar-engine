@@ -322,8 +322,9 @@ mod tests {
     #[derive(Default)]
     struct Surface(Mutex<Vec<String>>);
     impl crate::application::ports::OverlaySurface for Surface {
-        fn place(&self, _g: &crate::domain::display::geometry::OverlayGeometry) {
+        fn place(&self, _g: &crate::domain::display::geometry::OverlayGeometry) -> bool {
             self.0.lock().unwrap().push("place".into());
+            true
         }
         fn set_click_through(&self, on: bool) {
             self.0.lock().unwrap().push(format!("through {on}"));

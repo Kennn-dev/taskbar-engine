@@ -1,9 +1,9 @@
 {
-  "id": "builtin.virtual-pet",
+  "id": "nhat.virtual-pet",
   "name": { "vi": "Thú nuôi ảo", "en": "Virtual pet" },
   "version": "1.0.0",
   "apiVersion": 1,
-  "author": "Taskbar Decor",
+  "author": "Nhat",
   "description": {
     "vi": "Một quả trứng nở thành thú, sống trên taskbar nhiều tuần liền. Nhớ cho ăn, vuốt ve, dọn dẹp và cho thuốc: nó sống theo giờ thật, kể cả khi tắt máy. Cần bật cho phép click",
     "en": "An egg hatches into a pet that lives on your taskbar for weeks. Feed it, stroke it, clean up and give it medicine: it lives in real time, even while the PC is off. Needs clicks turned on"

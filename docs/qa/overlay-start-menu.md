@@ -12,3 +12,4 @@
 | 25.6 | Task Manager → Windows Explorer → Restart, mở Start ngay khi taskbar vừa hiện lại | Taskbar và plugin hiện lại; mở Start plugin vẫn còn | ___ |
 | 25.7 | Bật tự ẩn taskbar, đưa chuột xuống đáy, mở Start | Plugin hiện và ẩn cùng taskbar | ___ |
 | 25.8 | Mở cài đặt từ khay, bấm icon taskbar liên tục trong lúc nó đang mở | Taskbar không khựng | ___ |
+| 25.9 | Mở app khi menu Start đang mở, rồi mở Start thêm lần nữa | Plugin vẫn hiện | ___ |
