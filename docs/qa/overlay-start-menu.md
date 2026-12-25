@@ -8,6 +8,7 @@
 | 25.2 | Bấm Win+S, rồi Esc | Như 25.1 | ___ |
 | 25.3 | Khi Start đang mở, bấm icon app và khay hệ thống | Bấm được như thường | ___ |
 | 25.4 | Bấm và kéo plugin nhận chuột (bật "cho phép click"), cả trước và sau khi mở Start | Plugin nhận chuột như trước | ___ |
-| 25.5 | Mở video hoặc game toàn màn hình, rồi thoát | Plugin ẩn khi toàn màn hình, hiện lại khi thoát | ___ |
-| 25.6 | Task Manager → Windows Explorer → Restart | Taskbar và plugin hiện lại; mở Start plugin vẫn còn | ___ |
+| 25.5 | Mở video hoặc game toàn màn hình, rồi thoát. Thử cả F11 trong trình duyệt, không đổi cửa sổ | Plugin ẩn khi toàn màn hình, hiện lại khi thoát | ___ |
+| 25.6 | Task Manager → Windows Explorer → Restart, mở Start ngay khi taskbar vừa hiện lại | Taskbar và plugin hiện lại; mở Start plugin vẫn còn | ___ |
 | 25.7 | Bật tự ẩn taskbar, đưa chuột xuống đáy, mở Start | Plugin hiện và ẩn cùng taskbar | ___ |
+| 25.8 | Mở cài đặt từ khay, bấm icon taskbar liên tục trong lúc nó đang mở | Taskbar không khựng | ___ |

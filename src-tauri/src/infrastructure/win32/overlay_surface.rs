@@ -279,6 +279,7 @@ mod tests {
     fn overlay_is_owned_by_the_taskbar_and_owner_is_restored() {
         // Máy không có Explorer (CI tối giản) thì không có gì để gắn.
         let Some(taskbar) = taskbar_window() else {
+            eprintln!("bỏ qua: không có Shell_TrayWnd");
             return;
         };
         let win = TestWindow::new();
@@ -293,5 +294,26 @@ mod tests {
         assert_eq!(win.owner(), None);
         s.reassert_topmost();
         assert_eq!(win.owner(), Some(taskbar), "sau reassert_topmost");
+
+        // Owner cũ còn sống nhưng không phải taskbar hiện tại.
+        let other = TestWindow::new();
+        // SAFETY: hai cửa sổ của thread này.
+        unsafe { SetWindowLongPtrW(win.0, GWLP_HWNDPARENT, other.0 .0 as isize) };
+        assert_eq!(win.owner(), Some(other.0));
+        s.reassert_topmost();
+        assert_eq!(win.owner(), Some(taskbar), "thay owner cũ");
+    }
+
+    #[test]
+    fn place_before_attach_still_sets_owner() {
+        let Some(taskbar) = taskbar_window() else {
+            eprintln!("bỏ qua: không có Shell_TrayWnd");
+            return;
+        };
+        let win = TestWindow::new();
+        let s = Win32OverlaySurface::detached();
+        s.place(&geometry());
+        s.attach(win.0 .0 as isize);
+        assert_eq!(win.owner(), Some(taskbar));
     }
 }
