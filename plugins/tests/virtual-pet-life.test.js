@@ -9,7 +9,7 @@ const cfg = { sleepFrom: 23, sleepTo: 7, hourOf: (ts) => (ts % D) / H };
 
 let L;
 beforeAll(async () => {
-  await import("../builtin/virtual-pet/life.js");
+  await import("../external/virtual-pet/life.js");
   L = globalThis.PetLife;
 });
 

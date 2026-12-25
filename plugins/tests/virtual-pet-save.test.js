@@ -13,8 +13,8 @@ let store;
 let seen;
 let logs;
 beforeAll(async () => {
-  await import("../builtin/virtual-pet/life.js");
-  await import("../builtin/virtual-pet/save.js");
+  await import("../external/virtual-pet/life.js");
+  await import("../external/virtual-pet/save.js");
   Save = globalThis.PetSave;
   Life = globalThis.PetLife;
 });

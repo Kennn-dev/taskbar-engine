@@ -47,7 +47,7 @@ beforeAll(async () => {
     const data = m.kind === "storageGet" ? { ok: true, value: structuredClone(store[key]), scope } : { ok: true, scope };
     setTimeout(() => host("storageResult", data, window, m.id), 1);
   };
-  for (const f of ["scenes", "life", "show", "save", "panel", "main"]) await import(`../builtin/virtual-pet/${f}.js`);
+  for (const f of ["scenes", "life", "show", "save", "panel", "main"]) await import(`../external/virtual-pet/${f}.js`);
 });
 afterAll(() => vi.useRealTimers());
 
@@ -188,7 +188,7 @@ it("never treats an unanswered or failed read as an empty nest", async () => {
 });
 
 it("ships nothing that tells the player what is coming", () => {
-  const m = readFileSync("plugins/builtin/virtual-pet/manifest.json", "utf8");
+  const m = readFileSync("plugins/external/virtual-pet/manifest.json", "utf8");
   expect(m).not.toMatch(/thiếu niên|trưởng thành|già|teen|adult|form|tiến hóa|evol/i);
 });
 

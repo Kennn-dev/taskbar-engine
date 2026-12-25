@@ -6,9 +6,9 @@ let Show;
 let Life;
 let Scenes;
 beforeAll(async () => {
-  await import("../builtin/virtual-pet/scenes.js");
-  await import("../builtin/virtual-pet/life.js");
-  await import("../builtin/virtual-pet/show.js");
+  await import("../external/virtual-pet/scenes.js");
+  await import("../external/virtual-pet/life.js");
+  await import("../external/virtual-pet/show.js");
   Show = globalThis.PetShow;
   Life = globalThis.PetLife;
   Scenes = globalThis.PetScenes;
@@ -39,7 +39,7 @@ it("has a picture file and a complete track for every scene of every species and
   for (const sp of Life.SPECIES) {
     expect(Object.keys(Scenes[sp]).sort()).toEqual([...want].sort());
     for (const n of want) {
-      expect(existsSync(new URL(`../builtin/virtual-pet/art/${sp}/${n}.webp`, import.meta.url)), `${sp}/${n}`).toBe(true);
+      expect(existsSync(new URL(`../external/virtual-pet/art/${sp}/${n}.webp`, import.meta.url)), `${sp}/${n}`).toBe(true);
       expect(Scenes[sp][n].x).toHaveLength(13);
       if (/-(sleep|grow)$/.test(n)) expect(Scenes[sp][n].loop[1]).toBeGreaterThan(Scenes[sp][n].loop[0]);
     }

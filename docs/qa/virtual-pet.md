@@ -1,6 +1,6 @@
 # QA plugin thú nuôi ảo
 
-**Bản build:** nhánh `claude/project-thread-achntq` · **Chuẩn bị:** `npm run tauri dev` (tắt bản app đã cài trước), thêm "Thú nuôi ảo" ở tab Cảnh, bật "cho phép click" cho plugin và bật click chung.
+**Bản build:** `main` từ PR 13 trở đi · **Chuẩn bị:** cài `thu-nuoi-ao-1.0.0.zip` ở tab Plugin (hoặc nạp thư mục `plugins/external/virtual-pet` ở tab Dev), thêm "Thú nuôi ảo" ở tab Cảnh, bật "cho phép click" cho plugin và bật click chung.
 
 Bảng này không nói thú sẽ lớn lên thành gì.
 
