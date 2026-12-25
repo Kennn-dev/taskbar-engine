@@ -2,12 +2,15 @@
 
 use std::sync::{Mutex, PoisonError};
 
-use windows::Win32::Foundation::{GetLastError, SetLastError, HWND, WIN32_ERROR};
+use windows::Win32::Foundation::{
+    GetLastError, SetLastError, ERROR_INVALID_PARAMETER, HWND, WIN32_ERROR,
+};
+use windows::Win32::System::Threading::AttachThreadInput;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetWindow, GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, ShowWindowAsync,
-    GWLP_HWNDPARENT, GWL_EXSTYLE, GW_OWNER, HWND_TOPMOST, SWP_ASYNCWINDOWPOS, SWP_FRAMECHANGED,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE,
-    SW_SHOWNOACTIVATE, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    GetWindow, GetWindowLongPtrW, GetWindowThreadProcessId, SetWindowLongPtrW, SetWindowPos,
+    ShowWindowAsync, GWLP_HWNDPARENT, GWL_EXSTYLE, GW_OWNER, HWND_TOPMOST, SWP_ASYNCWINDOWPOS,
+    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER,
+    SW_HIDE, SW_SHOWNOACTIVATE, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
     WS_EX_TRANSPARENT,
 };
 
@@ -124,15 +127,38 @@ fn own_by_taskbar(hwnd: HWND) {
     // SAFETY: `hwnd` là cửa sổ overlay của app (xem `update_ex_style`); `taskbar` chỉ được
     // dùng như giá trị handle, Explorer đã đóng nó thì API trả lỗi.
     unsafe {
-        if GetWindow(hwnd, GW_OWNER).ok() == Some(taskbar) {
-            return;
+        if GetWindow(hwnd, GW_OWNER).ok() != Some(taskbar) {
+            // Giá trị trả về là owner cũ, 0 khi chưa có: xóa last error trước để phân biệt.
+            SetLastError(WIN32_ERROR(0));
+            if SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, taskbar.0 as isize) == 0
+                && GetLastError() != WIN32_ERROR(0)
+            {
+                tracing::warn!(error = ?GetLastError(), "không gắn được overlay vào taskbar");
+                return;
+            }
         }
-        // Giá trị trả về là owner cũ, 0 khi chưa có: xóa last error trước để phân biệt.
-        SetLastError(WIN32_ERROR(0));
-        if SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, taskbar.0 as isize) == 0
-            && GetLastError() != WIN32_ERROR(0)
-        {
-            tracing::warn!(error = ?GetLastError(), "không gắn được overlay vào taskbar");
+    }
+    detach_input(hwnd, taskbar);
+}
+
+/// Đặt owner khác tiến trình thì Windows gộp hàng đợi input của hai thread: main thread của
+/// app bận 3 giây là click vào taskbar kẹt 3 giây (đo trên máy thật). Gỡ ra, giữ owner.
+fn detach_input(hwnd: HWND, taskbar: HWND) {
+    // SAFETY: chỉ đọc thread sở hữu của hai handle; handle đã đóng thì trả 0.
+    let (ours, theirs) = unsafe {
+        (
+            GetWindowThreadProcessId(hwnd, None),
+            GetWindowThreadProcessId(taskbar, None),
+        )
+    };
+    if ours == 0 || theirs == 0 {
+        return;
+    }
+    // SAFETY: hai id thread vừa đọc; id sai thì API trả lỗi.
+    if let Err(e) = unsafe { AttachThreadInput(ours, theirs, false) }.ok() {
+        // INVALID_PARAMETER: không có gì để gỡ, là trạng thái bình thường.
+        if e.code() != ERROR_INVALID_PARAMETER.to_hresult() {
+            tracing::warn!(error = %e, "không tách được input của overlay khỏi taskbar");
         }
     }
 }
@@ -302,6 +328,29 @@ mod tests {
         assert_eq!(win.owner(), Some(other.0));
         s.reassert_topmost();
         assert_eq!(win.owner(), Some(taskbar), "thay owner cũ");
+    }
+
+    /// Còn gộp hàng đợi input thì app bận là click vào taskbar bị kẹt.
+    #[test]
+    fn taskbar_input_is_not_tied_to_the_overlay_thread() {
+        let Some(taskbar) = taskbar_window() else {
+            eprintln!("bỏ qua: không có Shell_TrayWnd");
+            return;
+        };
+        let win = TestWindow::new();
+        let s = Win32OverlaySurface::detached();
+        s.attach(win.0 .0 as isize);
+        s.place(&geometry());
+        // SAFETY: chỉ đọc thread sở hữu; gỡ một liên kết không có thì API trả lỗi.
+        let still_attached = unsafe {
+            AttachThreadInput(
+                GetWindowThreadProcessId(win.0, None),
+                GetWindowThreadProcessId(taskbar, None),
+                false,
+            )
+        }
+        .as_bool();
+        assert!(!still_attached);
     }
 
     #[test]
