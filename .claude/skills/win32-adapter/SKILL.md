@@ -45,3 +45,4 @@ Code Win32 **khó test và dễ vỡ**, nên giữ nó **mỏng**: đọc dữ l
 | `while GetMessageW(..).as_bool()` (review Task 10) | `GetMessageW` trả -1 khi lỗi, `as_bool()` coi là true và quay vòng 100% CPU: so `0`/`-1` rồi thoát |
 | Bỏ `WS_EX_TRANSPARENT` mà giữ `WS_EX_LAYERED` để bắt chuột (Task 14) | Click vẫn đi xuyên. Bật/tắt cả hai cờ cùng lúc trong `set_click_through` |
 | Thời gian ân hạn đếm theo số vòng lặp, trong khi vòng lặp còn bị tin nhắn đánh thức (review Task 14) | Tính theo thời gian (`Instant`), có test đánh thức sớm |
+| Giữ overlay trên taskbar chỉ bằng `HWND_TOPMOST` | Mở Start/Search thì taskbar lên band cao hơn: taskbar phải là owner của overlay, gắn lại sau khi Explorer khởi động lại (ADR 0012) |

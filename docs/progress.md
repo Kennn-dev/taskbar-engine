@@ -7,6 +7,11 @@
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
 
+### 2026-12-26 · Sửa plugin biến mất khi mở Start (Nhat báo, ngoài plan) · ⏸ chờ QA tay
+- Nguyên nhân (đo trên máy Nhat): mở Start hay Search thì Windows đưa taskbar lên band cao hơn và che overlay; đóng Start thì overlay vẫn nằm dưới tới lần foreground đổi kế tiếp.
+- Đã làm: taskbar làm owner của overlay, tự gắn lại ở mỗi lần đặt overlay (ADR 0012). Chỉ sửa `infrastructure/win32/`.
+- Cần Nhat: docs/qa/overlay-start-menu.md 25.1–25.7.
+
 ### 2026-12-25 · Plugin thú nuôi ảo và chỗ lưu theo plugin (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
 - Đã làm: spec và app có chỗ lưu chung cho cả plugin (`scope: "plugin"`, gỡ khỏi cảnh không mất). Plugin `plugins/builtin/virtual-pet/`: trứng, chăm sóc (ăn, vuốt, dọn, thuốc), sống theo giờ thật kể cả khi tắt máy, 6 loài. Bộ dựng hình ở `plugins/art/virtual-pet/`. `firstRun` vẫn rỗng.
 - Đã chạy: trong Chromium với host giả (iframe sandbox, 48 px, scale 100% và 200%): dọn, thuốc, cho ăn, vuốt đều đổi đúng bản lưu. Chưa chạy trên taskbar thật.

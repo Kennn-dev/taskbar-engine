@@ -4,14 +4,16 @@ use std::sync::{Mutex, PoisonError};
 
 use windows::Win32::Foundation::{GetLastError, SetLastError, HWND, WIN32_ERROR};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, ShowWindowAsync, GWL_EXSTYLE, HWND_TOPMOST,
-    SWP_ASYNCWINDOWPOS, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-    SW_HIDE, SW_SHOWNOACTIVATE, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    GetWindow, GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, ShowWindowAsync,
+    GWLP_HWNDPARENT, GWL_EXSTYLE, GW_OWNER, HWND_TOPMOST, SWP_ASYNCWINDOWPOS, SWP_FRAMECHANGED,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE,
+    SW_SHOWNOACTIVATE, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
     WS_EX_TRANSPARENT,
 };
 
 use crate::application::ports::OverlaySurface;
 use crate::domain::display::geometry::OverlayGeometry;
+use crate::infrastructure::win32::system_probe::taskbar_window;
 
 /// `Coordinator` nhớ thứ nó đã đặt và không đặt lại khi không đổi, nên lệnh tới trước khi
 /// có cửa sổ phải được giữ lại, nếu không overlay sẽ không bao giờ hiện.
@@ -110,15 +112,42 @@ impl Win32OverlaySurface {
     }
 }
 
+/// Đặt taskbar làm owner của overlay. Khi mở Start hay Search, Windows đưa taskbar lên một
+/// lớp cửa sổ (band) cao hơn, nơi `HWND_TOPMOST` không với tới; cửa sổ có taskbar là owner
+/// thì được đưa lên và đưa về cùng taskbar (đo trên Windows 11 26H2).
+///
+/// Explorer thoát thì Windows gỡ owner mà không báo, nên gọi lại ở mỗi lần đặt overlay.
+fn own_by_taskbar(hwnd: HWND) {
+    let Some(taskbar) = taskbar_window() else {
+        return;
+    };
+    // SAFETY: `hwnd` là cửa sổ overlay của app (xem `update_ex_style`); `taskbar` chỉ được
+    // dùng như giá trị handle, Explorer đã đóng nó thì API trả lỗi.
+    unsafe {
+        if GetWindow(hwnd, GW_OWNER).ok() == Some(taskbar) {
+            return;
+        }
+        // Giá trị trả về là owner cũ, 0 khi chưa có: xóa last error trước để phân biệt.
+        SetLastError(WIN32_ERROR(0));
+        if SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, taskbar.0 as isize) == 0
+            && GetLastError() != WIN32_ERROR(0)
+        {
+            tracing::warn!(error = ?GetLastError(), "không gắn được overlay vào taskbar");
+        }
+    }
+}
+
 impl OverlaySurface for Win32OverlaySurface {
     fn place(&self, g: &OverlayGeometry) {
         let Some(hwnd) = self.hwnd_or(|w| w.place = Some(*g)) else {
             return;
         };
+        own_by_taskbar(hwnd);
         let r = g.screen;
         // SAFETY: xem `update_ex_style`. Không kích hoạt cửa sổ (SWP_NOACTIVATE).
         // Gọi từ thread coordinator: ASYNC để không chờ main thread của Tauri; yêu cầu
         // xếp vào hàng message của cửa sổ, nên thứ tự với `show` vẫn giữ.
+        // NOOWNERZORDER: không đổi thứ tự Z của taskbar (owner).
         let res = unsafe {
             SetWindowPos(
                 hwnd,
@@ -127,7 +156,7 @@ impl OverlaySurface for Win32OverlaySurface {
                 r.y,
                 r.w,
                 r.h,
-                SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,
+                SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS,
             )
         };
         if let Err(e) = res {
@@ -148,6 +177,7 @@ impl OverlaySurface for Win32OverlaySurface {
 
     fn reassert_topmost(&self) {
         let Some(hwnd) = self.hwnd() else { return };
+        own_by_taskbar(hwnd);
         // SAFETY: xem `place`; chỉ đổi thứ tự Z.
         let res = unsafe {
             SetWindowPos(
@@ -157,7 +187,7 @@ impl OverlaySurface for Win32OverlaySurface {
                 0,
                 0,
                 0,
-                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_ASYNCWINDOWPOS,
+                SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOMOVE | SWP_NOSIZE | SWP_ASYNCWINDOWPOS,
             )
         };
         if let Err(e) = res {
@@ -180,14 +210,11 @@ impl OverlaySurface for Win32OverlaySurface {
 #[cfg(test)]
 mod tests {
     use windows::core::w;
-    use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DestroyWindow, GetWindow, GWLP_HWNDPARENT, GW_OWNER, WS_POPUP,
-    };
+    use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, WS_POPUP};
 
     use super::*;
     use crate::domain::display::geometry::{Dpi, OverlayLayout, ScreenRect, TaskbarGeometry};
     use crate::domain::scene::global_settings::GlobalSettings;
-    use crate::infrastructure::win32::system_probe::taskbar_window;
 
     #[test]
     fn show_before_attach_is_kept_for_later() {

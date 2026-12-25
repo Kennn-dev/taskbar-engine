@@ -81,7 +81,7 @@ Học từ Rainmeter: plugin **đăng ký nghe** những tín hiệu nó cần, 
 - **Vị trí taskbar**: lấy qua `SHAppBarMessage(ABM_GETTASKBARPOS)`, tính lại khi đổi độ phân giải, DPI hoặc màn hình chính.
 - **Taskbar tự ẩn** (`ABM_GETSTATE`): decor ẩn theo taskbar.
 - **App toàn màn hình** (`SHQueryUserNotificationState`, kết hợp kiểm tra cửa sổ đang focus): ẩn decor và gửi `pause` cho mọi plugin.
-- **Giữ ở trên cùng**: đặt lại `HWND_TOPMOST` mỗi khi foreground đổi, dùng `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)`.
+- **Giữ ở trên cùng**: đặt lại `HWND_TOPMOST` mỗi khi foreground đổi, dùng `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)`. Taskbar là owner của overlay để overlay không bị che khi mở Start hay Search (ADR 0012).
 - **Chạy pin**: tùy chọn "tạm dừng khi dùng pin", mặc định bật.
 - **Tràn lên trên mép taskbar** (cài đặt chung):
   - *Tự động* (mặc định): khi có cửa sổ chạm sát mép taskbar thì cắt decor gọn trong taskbar, khi phía trên trống thì cho tràn. Chuyển giữa hai trạng thái bằng hiệu ứng mờ dần khoảng 200 ms.
