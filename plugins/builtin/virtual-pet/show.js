@@ -114,6 +114,7 @@
     function stale(v) {
       if (cur.event && !cur.hold) return false;
       if (cur.species !== v.species) return true;
+      if (cur.scene.endsWith("-dirty") && !v.poops) return true;
       if (cur.loop) return !v.asleep || cur.scene !== `${v.stage}-${v.growing ? "grow" : "sleep"}`;
       if (cur.hold) return v.phase !== "dead";
       return v.phase === "dead" || (v.phase === "egg") !== cur.scene.startsWith("egg");

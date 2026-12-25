@@ -26,17 +26,23 @@
 
   /**
    * Bảng cho thú ở ô `x`, trong dải rộng `width`: bên phải thú, hết chỗ thì bên trái.
-   * `clear`: nửa bề ngang của thú.
+   * `clear`: nửa bề ngang của thú. Dải hẹp thì bỏ phần tim (`info`), rồi bỏ bớt nút,
+   * giữ nút cần nhất.
    */
   function layout({ x, width, view, clear = 20 }) {
-    const buttons = view.phase === "dead" ? ["begin"] : ["feed", "stroke", ...(view.sick ? ["cure"] : [])];
-    const w = (view.phase === "dead" ? 52 : HEARTS_W) + buttons.length * (BUTTON + 2) + 3;
+    let buttons = view.phase === "dead" ? ["begin"] : ["feed", "stroke", ...(view.sick ? ["cure"] : [])];
+    const row = () => buttons.length * (BUTTON + 2) + 3;
+    const infoW = view.phase === "dead" ? 52 : HEARTS_W;
+    const info = infoW + row() <= width;
+    while (row() > width && buttons.length > 1) buttons = buttons.filter((b) => b !== (buttons.includes("stroke") ? "stroke" : "feed"));
+    const w = (info ? infoW : 0) + row();
     let left = x + clear;
     if (left + w > width) left = x - clear - w;
     left = Math.round(Math.max(0, Math.min(left, width - w)));
     return {
       left,
       w,
+      info,
       h: H,
       up: 4, // bảng nằm cách mặt đất chừng này
       buttons: buttons.map((act, i) => ({ act, x: left + w - (buttons.length - i) * (BUTTON + 2) - 1, up: 6, w: BUTTON, h: BUTTON })),
@@ -45,7 +51,10 @@
 
   /** Chỗ của từng bãi, nép về hai mép dải. */
   function poopSpots(n, width) {
-    return [width - 12, 4, width - 22, 14].slice(0, n).filter((x) => x >= 0 && x + 8 <= width).map((x) => ({ x, w: 8, h: 7 }));
+    const fit = [width - 12, 4, width - 22, 14].slice(0, n).filter((x) => x >= 0 && x + 8 <= width);
+    // Dải quá hẹp vẫn phải có chỗ để dọn.
+    if (n > 0 && !fit.length) fit.push(0);
+    return fit.map((x) => ({ x, w: 8, h: 7 }));
   }
 
   globalThis.PetPanel = { ART, COLORS, H, BUTTON, layout, poopSpots };

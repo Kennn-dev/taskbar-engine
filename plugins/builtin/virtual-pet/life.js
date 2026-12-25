@@ -134,15 +134,26 @@
 
   /** Tính thú tới giờ `now`. Không sửa `pet`; trả bản mới và những chuyện đã xảy ra. */
   function advance(pet, now, cfg) {
+    // Chết vì đồng hồ nhảy tới rồi được chỉnh lại: quay về con trước cú nhảy.
+    if (pet.dead && pet.before && now < pet.at) pet = pet.before;
     if (pet.dead) return { pet, events: [] };
     const p = { ...pet };
     const events = [];
-    // Đồng hồ máy bị chỉnh lùi: coi như chưa có gì trôi qua.
-    if (now < p.at) p.at = now;
+    if (now < p.at) {
+      // Đồng hồ máy bị chỉnh lùi: sống tiếp từ giờ mới, nhớ mốc xa nhất đã sống qua.
+      p.seen = Math.max(p.at, p.seen ?? 0);
+      p.at = now;
+    } else if (p.seen <= now) {
+      // Đồng hồ được trả về giờ đúng: khoảng lệch không phải là thời gian đã sống.
+      if (now - p.at > H) p.at = p.seen;
+      delete p.seen;
+    }
+    const from = p.at;
     while (p.at < now && !p.dead) {
       // Bước theo mốc cố định của đồng hồ, nên tính một lần hay nhiều lần đều như nhau.
       step(p, Math.min(STEP - (p.at % STEP), now - p.at), cfg, events);
     }
+    if (p.dead && now - from > DAY) p.before = pet;
     return { pet: p, events };
   }
 
@@ -202,7 +213,16 @@
       num(raw.days) && num(raw.goodDays) && num(raw.form) &&
       [raw.badDay, raw.short, raw.asleep].every((b) => typeof b === "boolean") &&
       (raw.dead === null || (typeof raw.dead === "object" && num(raw.dead.at)));
-    return ok ? { pet: { ...raw } } : { pet: null, broken: true };
+    if (!ok) return { pet: null, broken: true };
+    // Phần thêm, có thể thiếu; sai thì bỏ chứ không bỏ cả con.
+    const { seen, name, before, ...pet } = raw;
+    if (num(seen)) pet.seen = seen;
+    if (typeof name === "string") pet.name = name;
+    if (pet.dead && before && !before.dead) {
+      const old = parse(before).pet;
+      if (old) pet.before = old;
+    }
+    return { pet };
   }
 
   globalThis.PetLife = { SPECIES, STAGES, FULL, newPet, advance, feed, stroke, clean, cure, view, parse };

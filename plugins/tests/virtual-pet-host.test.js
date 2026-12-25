@@ -96,6 +96,8 @@ it("shows an egg of the chosen species, saves nothing until it is touched", asyn
   click();
   await settle();
   expect(store.pet).toMatchObject({ species: "dog", stage: "egg" });
+  // Trứng đang ấp: bấm không được gì, nên không chặn click của taskbar.
+  expect(last("hitRegions").data).toEqual([]);
   // Đổi loài khi đang nuôi: con hiện tại không đổi.
   host("settingsChanged", { settings: { ...SETTINGS, species: "sea" } });
   await settle();
@@ -188,4 +190,22 @@ it("never treats an unanswered or failed read as an empty nest", async () => {
 it("ships nothing that tells the player what is coming", () => {
   const m = readFileSync("plugins/builtin/virtual-pet/manifest.json", "utf8");
   expect(m).not.toMatch(/thiếu niên|trưởng thành|già|teen|adult|form|tiến hóa|evol/i);
+});
+
+it("counts the mess that is part of the scene, and drops that scene once all is clean", async () => {
+  vi.spyOn(Math, "random").mockReturnValue(0.1);
+  await open(grown({ stage: "teen", age: 30 * 24 * H, poops: 2, fun: 4, food: 4 }));
+  await vi.advanceTimersByTimeAsync(20_000); // hết các cảnh của test trước
+  expect(drawnFrom.at(-1)).toBe("art/cat/teen-dirty.webp");
+  const [a, b, pet] = last("hitRegions").data;
+  expect([a, b].some((r) => r.x > pet.x + pet.w && r.x < pet.x + pet.w + 20)).toBe(true); // bãi ngay cạnh thú
+  click(0);
+  await settle();
+  click(0);
+  await settle();
+  expect(store.pet.poops).toBe(0);
+  await settle();
+  expect(drawnFrom.at(-1)).not.toBe("art/cat/teen-dirty.webp");
+  expect(last("hitRegions").data).toHaveLength(1);
+  vi.restoreAllMocks();
 });

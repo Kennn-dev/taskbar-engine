@@ -72,7 +72,8 @@
     return d.getHours() + d.getMinutes() / 60;
   }
   const hourSetting = (v, fallback) => (Number.isInteger(v) && v >= 0 && v <= 23 ? v : fallback);
-  const cfg = () => ({ sleepFrom: hourSetting(settings.sleepFrom, 23), sleepTo: hourSetting(settings.sleepTo, 7), hourOf });
+  const ownName = () => (typeof settings.name === "string" ? settings.name.trim() : "");
+  const cfg = () => ({ sleepFrom: hourSetting(settings.sleepFrom, 23), sleepTo: hourSetting(settings.sleepTo, 7), hourOf, name: ownName() });
 
   const save = createSave({ send, now: () => Date.now(), cfg, log: problem, onChange });
 
@@ -210,14 +211,16 @@
     return `${d(pet.born)} – ${d(pet.dead.at)}`;
   };
 
-  const petName = () => (typeof settings.name === "string" && settings.name.trim()) || t("nameless");
+  const petName = () => ownName() || state.pet?.name || t("nameless");
   const panelFor = (v) => (panelLeft > 0 && state.pet && v.phase !== "egg" ? layout({ x: frame.x, width: W, view: v }) : null);
 
   function drawPanel(p, v) {
     const y = (up, h) => ground() - (up + h) * scale;
     box(p.left, y(p.up, p.h), p.w, p.h, "rgba(25, 22, 35, 0.88)");
     label(petName(), p.left + 4, y(p.up + p.h - 11, 9), 8, p.w - 8);
-    if (v.phase === "dead") label(dates(state.pet), p.left + 4, y(p.up + 5, 9), 7, 46);
+    if (!p.info) {
+      // Dải hẹp: chỉ còn nút.
+    } else if (v.phase === "dead") label(dates(state.pet), p.left + 4, y(p.up + 5, 9), 7, 46);
     else {
       [[v.food, 11], [v.fun, 3]].forEach(([n, up]) => {
         for (let i = 0; i < Life.FULL; i++) sprite(i < n ? "heart" : "empty", p.left + 11 + i * 6, y(p.up + up, 5));
@@ -232,6 +235,13 @@
       const art = ART[icon[b.act]];
       sprite(icon[b.act], b.x + Math.floor((b.w - art[0].length) / 2), y(b.up, b.h) + Math.floor((b.h - art.length) / 2) * scale);
     }
+  }
+
+  /** Các bãi đang thấy. Cảnh "bẩn" có sẵn một bãi trong hình (`drawn`), trừ của chó. */
+  function piles(v) {
+    if (!v.poops || frame.scene !== "teen-dirty" || frame.species === "dog") return poopSpots(v.poops, W);
+    const inScene = { x: frame.left + (frame.flip ? FRAME_W - 78 : 66), w: 12, h: 8, drawn: true };
+    return [...poopSpots(v.poops - 1, W), inScene];
   }
 
   let hover = null;
@@ -249,9 +259,8 @@
     drawn = key;
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    // Cảnh "bẩn" đã có một bãi trong hình.
-    const spots = poopSpots(v.poops - (frame.scene === "teen-dirty" ? 1 : 0), W);
-    for (const s of spots) {
+    for (const s of piles(v)) {
+      if (s.drawn) continue;
       sprite("poop", s.x, ground() - s.h * scale);
       ctx.fillStyle = "#96be6e";
       for (let i = 0; i < 3; i++) ctx.fillRect((s.x + 2 + i * 2) * scale, ground() - (s.h + 3 + ((i + wiggle) % 2)) * scale, scale, 2 * scale);
@@ -299,8 +308,9 @@
     const v = view();
     if (!frame || !state.ready || state.newer) return [];
     const [half, h] = body(v);
-    const list = [{ act: "pet", x: frame.x - half, up: 0, w: half * 2, h }];
-    if (v.phase === "alive") for (const s of poopSpots(v.poops, W)) list.unshift({ act: "clean", x: s.x, up: 0, w: s.w, h: s.h + 2 });
+    // Trứng đang ấp thì bấm không được gì: không chặn click của taskbar.
+    const list = state.pet && v.phase === "egg" ? [] : [{ act: "pet", x: frame.x - half, up: 0, w: half * 2, h }];
+    if (v.phase === "alive") for (const s of piles(v)) list.unshift({ act: "clean", x: s.x, up: 0, w: s.w, h: s.h + 2 });
     const p = panelFor(v);
     if (p) list.unshift(...p.buttons, { act: "panel", x: p.left, up: p.up, w: p.w, h: p.h });
     return list;
@@ -343,7 +353,7 @@
     if (!act) return;
     if (act === "pet") {
       if (!state.pet) begin();
-      else if (view().phase !== "egg") openPanel(panelLeft > 0 ? 0 : PANEL_MS);
+      else openPanel(panelLeft > 0 ? 0 : PANEL_MS);
     } else if (act === "panel") openPanel(PANEL_MS);
     else {
       if (act === "begin") begin();

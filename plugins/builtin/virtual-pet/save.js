@@ -1,7 +1,8 @@
 // Bản lưu của thú trong chỗ lưu chung của plugin (spec mục 8, `scope: "plugin"`): gỡ plugin
 // khỏi cảnh không mất thú, mọi cảnh thấy cùng một con.
-// Dữ liệu trên đĩa luôn là bản thật: mỗi lần làm gì đều đọc → tính tới giờ này → sửa → ghi,
-// nên hai chỗ đặt cùng plugin không đè mất việc của nhau.
+// Dữ liệu trên đĩa luôn là bản thật: mỗi lần làm gì đều đọc → tính tới giờ này → sửa → ghi.
+// Đọc rồi ghi không phải một bước liền: hai chỗ đặt cùng plugin làm đúng cùng một lúc
+// (vài mili giây) thì có thể mất một lần chăm, nhưng không mất thú.
 (function () {
   "use strict";
 
@@ -18,6 +19,7 @@
     let nextId = 1;
     let job = null; // việc đang chờ host: { id, at, done }
     const waiting = [];
+    let setAside = false; // bản hỏng đã cất rồi
 
     function ask(kind, data, done) {
       job = { id: `pet${nextId++}`, at: now(), done };
@@ -36,7 +38,8 @@
         if (!r.ok) return log(`không đọc được bản lưu: ${r.error}`);
         const read = Life.parse(r.value);
         if (read.newer) return onChange({ ready: true, pet: null, newer: true }, [], null);
-        if (read.broken) {
+        if (read.broken && !setAside) {
+          setAside = true;
           log("bản lưu hỏng, đã cất sang chỗ khác");
           waiting.unshift({ put: [BROKEN, r.value] });
         }
@@ -53,8 +56,12 @@
           pet = acted.pet;
           done = { act, ok: acted.ok };
         }
-        const stale = pet && !pet.dead && now() - read.pet?.at >= SAVE_EVERY;
-        if (pet && (events.length || done?.ok || stale)) waiting.unshift({ put: [KEY, pet] });
+        // Lệch cả hai chiều: đồng hồ bị chỉnh lùi cũng phải ghi, không thì thú đứng mãi.
+        const revived = read.pet?.dead && !pet.dead;
+        const stale = pet && !pet.dead && Math.abs(now() - read.pet?.at) >= SAVE_EVERY;
+        const { name } = cfg();
+        if (pet && name) pet = { ...pet, name };
+        if (pet && (revived || events.length || done?.ok || stale)) waiting.unshift({ put: [KEY, pet] });
         onChange({ ready: true, pet }, events, done);
       });
     }

@@ -61,7 +61,7 @@ fn parse(bytes: &[u8]) -> Result<Map<String, Value>, String> {
 }
 
 /// Đổi file sang tên dự phòng chưa có (`.bak`, `.bak.1`, …).
-fn back_up(path: &Path, why: &str) {
+fn back_up(path: &Path, why: &str) -> io::Result<()> {
     let base = path.with_extension("json.bak");
     let mut target = base.clone();
     let mut n = 1;
@@ -69,10 +69,11 @@ fn back_up(path: &Path, why: &str) {
         target = PathBuf::from(format!("{}.{n}", base.display()));
         n += 1;
     }
-    match fs::rename(path, &target) {
-        Ok(()) => tracing::warn!(file = %target.display(), %why, "storage plugin hỏng, đã giữ lại"),
-        Err(e) => tracing::error!(error = %e, %why, "không giữ lại được storage plugin hỏng"),
-    }
+    fs::rename(path, &target).inspect_err(
+        |e| tracing::error!(error = %e, %why, "không giữ lại được storage plugin hỏng"),
+    )?;
+    tracing::warn!(file = %target.display(), %why, "storage plugin hỏng, đã giữ lại");
+    Ok(())
 }
 
 fn storage(e: io::Error) -> StorageError {
@@ -91,7 +92,8 @@ impl KvStore for JsonKvStore {
         match parse(&bytes) {
             Ok(m) => Ok(m),
             Err(why) => {
-                back_up(&path, &why);
+                // Chưa cất được (Windows đang khóa file) mà coi là rỗng thì lần ghi sau đè mất.
+                back_up(&path, &why).map_err(storage)?;
                 Ok(Map::new())
             }
         }
@@ -224,6 +226,26 @@ mod tests {
             fs::read_to_string(dir.join("kv.json.bak")).unwrap(),
             "{ hỏng"
         );
+    }
+
+    /// File đang bị khóa: đọc được nhưng không đổi tên được.
+    #[cfg(windows)]
+    #[test]
+    fn kv_corrupt_file_that_cannot_be_moved_is_an_error() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let tmp = TempDir::new("kv-locked");
+        let kv = store(&tmp);
+        let f = kv.file(&own(1));
+        fs::create_dir_all(f.parent().unwrap()).unwrap();
+        fs::write(&f, "{ hỏng").unwrap();
+        // Chỉ cho người khác đọc (FILE_SHARE_READ): đổi tên bị từ chối.
+        let _held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&f)
+            .unwrap();
+        assert!(kv.load(&own(1)).is_err());
+        assert_eq!(fs::read_to_string(&f).unwrap(), "{ hỏng");
     }
 
     #[test]

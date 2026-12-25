@@ -64,7 +64,9 @@ Từ plugin thú nuôi ảo (2026-12-25, chưa làm):
 - Dữ liệu chung của plugin không bao giờ tự xóa, kể cả khi gỡ hẳn plugin. Cần nút "Xóa dữ liệu của plugin" ở tab Plugin, và xuất/nhập bản lưu.
 - Hai chỗ đặt cùng một plugin không được báo khi chỗ kia vừa ghi dữ liệu chung; thú đọc lại mỗi 30 giây. Cân nhắc một tin nhắn báo "dữ liệu chung đã đổi".
 - Đoạn code lặp giữa `virtual-pet` và `white-cat`, nên vào thư viện (ADR 0011): đổi hình học sang pixel vuông nét, báo vùng nhận click, nhận ra cú vuốt bằng chuột, chữ có viền, vòng đời `pause`/`resume`.
-- Mỗi loài hiện có một dáng lớn; còn 24 dáng nữa và luật ra dáng hiếm. Vẽ xong thì chỉ thêm ảnh và sửa cách chọn `form` trong `life.js`.
+- Đọc rồi ghi `storage.plugin` không phải một bước liền: hai instance làm cùng lúc có thể mất một lần ghi. Cân nhắc "ghi nếu chưa ai đổi" (kèm số phiên bản).
+- Giờ ngủ là tùy chỉnh của từng chỗ đặt trong khi thú dùng chung: hai cảnh đặt giờ khác nhau thì lấy giờ của cảnh đang chạy.
+- Thêm hình cho các loài: chỉ thêm ảnh và sửa cách chọn `form` trong `life.js`.
 - Hỏi Nhat công cụ đã tạo bảng mẫu hình thú, ghi vào `plugins/art/virtual-pet/README.md` trước khi mở mã nguồn (ADR 0008).
 
 Từ review cả mốc M3 và Task 20 (2026-12-24, chưa làm):

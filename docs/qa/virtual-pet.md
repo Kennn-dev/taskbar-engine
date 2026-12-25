@@ -14,7 +14,7 @@ Bảng này không nói thú sẽ lớn lên thành gì.
 | 24.6 | Rê chuột qua lại trên thú, không bấm | Thú thích thú, tăng tim vui | ___ |
 | 24.7 | Để vài giờ | Có bãi phân; bấm vào thì sạch. Để tới 4 bãi thì thú ốm, bảng có thêm nút thuốc | ___ |
 | 24.8 | Tắt app 1–2 giờ rồi mở lại | Tim giảm theo đúng thời gian đã trôi qua, thú vẫn là con cũ | ___ |
-| 24.9 | Gỡ thú khỏi cảnh rồi thêm lại; thử cả ở một cảnh khác | Vẫn là con đang nuôi, không mất | ___ |
+| 24.9 | Gỡ thú khỏi cảnh rồi thêm lại; thử cả ở một cảnh khác | Vẫn là con đang nuôi, còn tên cũ (sau khi đã chăm ít nhất một lần) | ___ |
 | 24.10 | Đổi loài khi đang nuôi | Con hiện tại giữ nguyên | ___ |
 | 24.11 | Nhìn trong giờ ngủ (hoặc đổi giờ ngủ thành giờ hiện tại) | Thú ngủ; đổi lại thì dậy | ___ |
 | 24.12 | Đổi chỗ ở trái / giữa / phải; tên dài 20 chữ | Đổi ngay; bảng không tràn ra ngoài | ___ |

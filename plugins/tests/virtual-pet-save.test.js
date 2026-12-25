@@ -50,7 +50,7 @@ function answer(save, { fail } = {}) {
 const born = () => Life.newPet({ species: "dog", seed: 4, now });
 const kid = () => ({ ...Life.advance(born(), now + 1.5 * H, cfg).pet, at: now, food: 1, fun: 4, poops: 0 });
 
-it("writes a change right away and re-reads first, so two instances do not undo each other", () => {
+it("writes a change right away and re-reads first, so another instance's earlier work is kept", () => {
   store.set("pet", kid());
   const a = make();
   const b = make();
@@ -160,4 +160,76 @@ it("gives up on a lost reply instead of waiting forever, and ignores strangers",
   answer(a);
   expect(store.get("pet").food).toBe(1);
   expect(seen).toHaveLength(1);
+});
+
+/** Đọc, làm, ghi trọn một lượt, như lúc app chạy. */
+function turn(save, act) {
+  if (act) save.change(act);
+  else save.sync();
+  answer(save);
+}
+
+it("survives a clock that goes back for a while and is then put right", () => {
+  store.set("pet", kid());
+  const a = make();
+  turn(a);
+  now -= 20 * 24 * H;
+  turn(a);
+  turn(a, "feed");
+  now += 2 * H;
+  turn(a);
+  now = NOON + 3 * H;
+  turn(a);
+  expect(store.get("pet")).toMatchObject({ dead: null });
+  expect(store.get("pet").age).toBeLessThan(8 * H);
+});
+
+it("keeps living after a clock that ran ahead is corrected", () => {
+  now += 3 * 24 * H;
+  store.set("pet", born());
+  now = NOON;
+  const a = make();
+  for (let i = 0; i < 24; i++) {
+    turn(a);
+    now += H / 4;
+  }
+  expect(store.get("pet").stage).toBe("baby");
+});
+
+it("brings back a pet that only died because the clock jumped ahead", () => {
+  store.set("pet", kid());
+  const a = make();
+  now += 30 * 24 * H;
+  turn(a);
+  expect(store.get("pet").dead).not.toBeNull();
+  now = NOON + H;
+  turn(a);
+  expect(store.get("pet")).toMatchObject({ dead: null, stage: "baby" });
+  // Còn chết thật vì bỏ đói thì ở lại là chết.
+  now = NOON + 30 * 24 * H;
+  turn(a);
+  now += H;
+  turn(a);
+  expect(store.get("pet").dead).not.toBeNull();
+});
+
+it("sets broken data aside only once", () => {
+  store.set("pet", "hỏng");
+  const a = make();
+  a.sync();
+  answer(a);
+  store.delete("pet-broken");
+  a.sync();
+  answer(a);
+  expect(store.has("pet-broken")).toBe(false);
+  expect(logs).toHaveLength(1);
+});
+
+it("remembers the name, so adding the plugin again does not lose it", () => {
+  store.set("pet", kid());
+  const a = Save.createSave({ send: (kind, data, id) => sent.push({ kind, data, id }), now: () => now, cfg: () => ({ ...cfg, name: "Mun" }), onChange: () => {}, log: () => {} });
+  turn(a, "feed");
+  const b = make();
+  turn(b, "feed");
+  expect(store.get("pet").name).toBe("Mun");
 });
