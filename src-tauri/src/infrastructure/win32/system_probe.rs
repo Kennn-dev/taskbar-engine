@@ -50,16 +50,15 @@ fn to_rect(r: RECT) -> ScreenRect {
     ScreenRect::new(r.left, r.top, r.right - r.left, r.bottom - r.top)
 }
 
-impl Win32SystemProbe {
-    fn tray_window() -> Option<HWND> {
-        // SAFETY: chuỗi hằng kết thúc bằng NUL (macro `w!`); FindWindowW không giữ con trỏ.
-        match unsafe { FindWindowW(w!("Shell_TrayWnd"), None) } {
-            Ok(h) if !h.is_invalid() => Some(h),
-            _ => {
-                // Nằm trên đường poll 500 ms: coordinator log một lần khi mất taskbar.
-                tracing::debug!("không tìm thấy Shell_TrayWnd");
-                None
-            }
+/// Cửa sổ taskbar chính của Explorer.
+pub(super) fn taskbar_window() -> Option<HWND> {
+    // SAFETY: chuỗi hằng kết thúc bằng NUL (macro `w!`); FindWindowW không giữ con trỏ.
+    match unsafe { FindWindowW(w!("Shell_TrayWnd"), None) } {
+        Ok(h) if !h.is_invalid() => Some(h),
+        _ => {
+            // Nằm trên đường poll 500 ms: coordinator log một lần khi mất taskbar.
+            tracing::debug!("không tìm thấy Shell_TrayWnd");
+            None
         }
     }
 }
@@ -234,7 +233,7 @@ impl SystemProbe for Win32SystemProbe {
     fn snapshot(&self, global: &GlobalSettings) -> Option<SystemSnapshot> {
         let taskbar = self.taskbar()?;
         let taskbar_hidden = taskbar.autohide
-            && Self::tray_window()
+            && taskbar_window()
                 .and_then(visible_frame)
                 .is_some_and(|r| autohide_taskbar_hidden(&r, &taskbar.monitor));
         let overlay = OverlayLayout::compute(&taskbar, global).screen;
@@ -252,7 +251,7 @@ impl SystemProbe for Win32SystemProbe {
     }
 
     fn taskbar(&self) -> Option<TaskbarGeometry> {
-        let tray = Self::tray_window()?;
+        let tray = taskbar_window()?;
         let mut data = APPBARDATA {
             cbSize: std::mem::size_of::<APPBARDATA>() as u32,
             hWnd: tray,

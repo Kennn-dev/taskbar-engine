@@ -179,7 +179,15 @@ impl OverlaySurface for Win32OverlaySurface {
 
 #[cfg(test)]
 mod tests {
+    use windows::core::w;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DestroyWindow, GetWindow, GWLP_HWNDPARENT, GW_OWNER, WS_POPUP,
+    };
+
     use super::*;
+    use crate::domain::display::geometry::{Dpi, OverlayLayout, ScreenRect, TaskbarGeometry};
+    use crate::domain::scene::global_settings::GlobalSettings;
+    use crate::infrastructure::win32::system_probe::taskbar_window;
 
     #[test]
     fn show_before_attach_is_kept_for_later() {
@@ -189,5 +197,74 @@ mod tests {
         s.set_click_through(true);
         s.reassert_topmost();
         assert_eq!(s.window.lock().unwrap().show, Some(false));
+    }
+
+    /// Cửa sổ thử, không hiện, tự hủy khi test xong.
+    struct TestWindow(HWND);
+
+    impl TestWindow {
+        fn new() -> Self {
+            // SAFETY: lớp STATIC có sẵn của hệ thống; không có cha, menu hay dữ liệu tạo.
+            let h = unsafe {
+                CreateWindowExW(
+                    WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                    w!("STATIC"),
+                    w!("overlay-owner-test"),
+                    WS_POPUP,
+                    0,
+                    0,
+                    1,
+                    1,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+            };
+            Self(h.expect("tạo cửa sổ thử"))
+        }
+
+        fn owner(&self) -> Option<HWND> {
+            // SAFETY: chỉ đọc quan hệ của cửa sổ thử.
+            unsafe { GetWindow(self.0, GW_OWNER) }.ok()
+        }
+    }
+
+    impl Drop for TestWindow {
+        fn drop(&mut self) {
+            // SAFETY: cửa sổ do chính thread này tạo.
+            let _ = unsafe { DestroyWindow(self.0) };
+        }
+    }
+
+    fn geometry() -> OverlayGeometry {
+        let taskbar = TaskbarGeometry {
+            rect: ScreenRect::new(0, 1032, 1920, 48),
+            monitor: ScreenRect::new(0, 0, 1920, 1080),
+            dpi: Dpi::new(96),
+            autohide: false,
+        };
+        OverlayLayout::compute(&taskbar, &GlobalSettings::default())
+    }
+
+    /// Menu Start đưa taskbar lên band cao hơn; chỉ cửa sổ có taskbar là owner mới lên theo.
+    #[test]
+    fn overlay_is_owned_by_the_taskbar_and_owner_is_restored() {
+        // Máy không có Explorer (CI tối giản) thì không có gì để gắn.
+        let Some(taskbar) = taskbar_window() else {
+            return;
+        };
+        let win = TestWindow::new();
+        let s = Win32OverlaySurface::detached();
+        s.attach(win.0 .0 as isize);
+        s.place(&geometry());
+        assert_eq!(win.owner(), Some(taskbar), "sau place");
+
+        // Explorer sập thì Windows tự gỡ owner về 0 (đo trên máy thật).
+        // SAFETY: cửa sổ của thread này.
+        unsafe { SetWindowLongPtrW(win.0, GWLP_HWNDPARENT, 0) };
+        assert_eq!(win.owner(), None);
+        s.reassert_topmost();
+        assert_eq!(win.owner(), Some(taskbar), "sau reassert_topmost");
     }
 }
