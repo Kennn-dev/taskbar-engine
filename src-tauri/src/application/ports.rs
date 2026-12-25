@@ -234,20 +234,29 @@ pub trait GlobalSettingsSource: Send + Sync {
     fn global(&self) -> GlobalSettings;
 }
 
-/// Storage của plugin (`decor.storage`): mỗi instance một bộ `key → giá trị JSON`.
+/// Chủ của một bộ storage: một instance, hay một plugin (mọi instance dùng chung).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum KvOwner {
+    Instance(InstanceId),
+    Plugin(PluginId),
+}
+
+/// Storage của plugin (`decor.storage`): mỗi chủ một bộ `key → giá trị JSON`.
 pub trait KvStore: Send + Sync {
-    /// Đọc cả bộ của instance. Chưa có file thì trả bộ rỗng. File hỏng được giữ lại
+    /// Đọc cả bộ của chủ. Chưa có file thì trả bộ rỗng. File hỏng được giữ lại
     /// thành `.bak` và coi như rỗng.
-    fn load(&self, instance: &InstanceId) -> Result<Map<String, Value>, StorageError>;
-    /// Ghi nguyên tử cả bộ (`.tmp` rồi đổi tên).
-    fn save(&self, instance: &InstanceId, data: &Map<String, Value>) -> Result<(), StorageError>;
+    fn load(&self, owner: &KvOwner) -> Result<Map<String, Value>, StorageError>;
+    /// Ghi nguyên tử cả bộ (`.tmp` rồi đổi tên). Bộ ghi ra mà không đọc lại được thì báo
+    /// lỗi và giữ dữ liệu cũ.
+    fn save(&self, owner: &KvOwner, data: &Map<String, Value>) -> Result<(), StorageError>;
     /// Xóa cả bộ của instance (đã bị gỡ). Không có thì bỏ qua.
     fn discard(&self, instance: &InstanceId);
 }
 
-/// Hỏi instance có còn trong dữ liệu cảnh không (`SceneService` cài đặt).
+/// Tra instance trong dữ liệu cảnh (`SceneService` cài đặt).
 pub trait InstanceLookup: Send + Sync {
-    fn exists(&self, id: &InstanceId) -> bool;
+    /// Plugin của instance. `None` khi instance không còn trong cảnh nào.
+    fn plugin_of(&self, id: &InstanceId) -> Option<PluginId>;
 }
 
 /// Nơi phát tín hiệu xuống overlay (event `signal` với `{ name, payload }`).

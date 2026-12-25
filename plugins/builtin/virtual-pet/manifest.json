@@ -1,0 +1,46 @@
+{
+  "id": "builtin.virtual-pet",
+  "name": { "vi": "Thú nuôi ảo", "en": "Virtual pet" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Taskbar Decor",
+  "description": {
+    "vi": "Một quả trứng nở thành thú, sống trên taskbar nhiều tuần liền. Nhớ cho ăn, vuốt ve, dọn dẹp và cho thuốc: nó sống theo giờ thật, kể cả khi tắt máy. Cần bật cho phép click",
+    "en": "An egg hatches into a pet that lives on your taskbar for weeks. Feed it, stroke it, clean up and give it medicine: it lives in real time, even while the PC is off. Needs clicks turned on"
+  },
+  "entry": "index.html",
+  "icon": "icon.png",
+  "layout": {
+    "default": "full",
+    "allowed": ["full", "region"],
+    "defaultRegion": { "from": 0.05, "to": 0.3 },
+    "wantsOverflow": true
+  },
+  "interactive": true,
+  "signals": [],
+  "permissions": { "network": [] },
+  "settings": [
+    { "key": "species", "type": "select", "label": { "vi": "Loài", "en": "Species" }, "default": "random",
+      "description": { "vi": "Áp dụng cho quả trứng tiếp theo, con đang nuôi không đổi", "en": "Applies to the next egg; your current pet stays as it is" },
+      "options": [
+        { "value": "random", "label": { "vi": "Ngẫu nhiên", "en": "Surprise me" } },
+        { "value": "monster", "label": { "vi": "Quái vật", "en": "Monster" } },
+        { "value": "food", "label": { "vi": "Đồ ăn", "en": "Food" } },
+        { "value": "sea", "label": { "vi": "Biển sâu", "en": "Deep sea" } },
+        { "value": "dog", "label": { "vi": "Chó", "en": "Dog" } },
+        { "value": "cat", "label": { "vi": "Mèo", "en": "Cat" } },
+        { "value": "chicken", "label": { "vi": "Gà", "en": "Chicken" } }
+      ] },
+    { "key": "name", "type": "text", "label": { "vi": "Tên thú", "en": "Pet's name" }, "default": "", "maxLength": 20,
+      "description": { "vi": "Hiện khi bạn bấm vào thú", "en": "Shown when you click the pet" } },
+    { "key": "place", "type": "select", "label": { "vi": "Chỗ ở", "en": "Where it lives" }, "default": "left",
+      "options": [
+        { "value": "left", "label": { "vi": "Bên trái", "en": "Left" } },
+        { "value": "center", "label": { "vi": "Ở giữa", "en": "Middle" } },
+        { "value": "right", "label": { "vi": "Bên phải (cạnh khay hệ thống)", "en": "Right (next to the tray)" } }
+      ] },
+    { "key": "sleepFrom", "type": "range", "label": { "vi": "Ngủ từ (giờ)", "en": "Sleep from (hour)" }, "default": 23, "min": 0, "max": 23, "step": 1,
+      "description": { "vi": "Lúc ngủ thú không đói và không buồn. Đặt trùng với giờ dậy thì thú không ngủ", "en": "A sleeping pet gets neither hungry nor bored. Same as the wake-up hour turns sleep off" } },
+    { "key": "sleepTo", "type": "range", "label": { "vi": "Dậy lúc (giờ)", "en": "Wake up at (hour)" }, "default": 7, "min": 0, "max": 23, "step": 1 }
+  ]
+}

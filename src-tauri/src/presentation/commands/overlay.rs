@@ -5,7 +5,7 @@ use serde_json::Value;
 use tauri::State;
 
 use crate::application::errors::AppError;
-use crate::application::instance_storage::{JsonValue, StorageGetResult};
+use crate::application::instance_storage::{JsonValue, StorageGetResult, StorageScope};
 use crate::application::interaction_tracker::InstanceRegionsDto;
 use crate::application::overlay_state::OverlayState;
 use crate::application::scene_resolver::ResolvedScene;
@@ -28,10 +28,13 @@ pub fn get_overlay_state(state: State<'_, AppState>) -> OverlayState {
 #[tauri::command(async)]
 pub fn storage_get(
     state: State<'_, AppState>,
+    scope: StorageScope,
     instance_id: String,
     key: String,
 ) -> Result<StorageGetResult, AppError> {
-    let value = state.storage.get(&InstanceId::parse(&instance_id)?, &key)?;
+    let value = state
+        .storage
+        .get(scope, &InstanceId::parse(&instance_id)?, &key)?;
     Ok(StorageGetResult {
         found: value.is_some(),
         value: value.unwrap_or(Value::Null),
@@ -42,24 +45,26 @@ pub fn storage_get(
 #[tauri::command(async)]
 pub fn storage_set(
     state: State<'_, AppState>,
+    scope: StorageScope,
     instance_id: String,
     key: String,
     value: JsonValue,
 ) -> Result<(), AppError> {
     state
         .storage
-        .set(&InstanceId::parse(&instance_id)?, &key, value.0)
+        .set(scope, &InstanceId::parse(&instance_id)?, &key, value.0)
 }
 
 #[tauri::command(async)]
 pub fn storage_remove(
     state: State<'_, AppState>,
+    scope: StorageScope,
     instance_id: String,
     key: String,
 ) -> Result<(), AppError> {
     state
         .storage
-        .remove(&InstanceId::parse(&instance_id)?, &key)
+        .remove(scope, &InstanceId::parse(&instance_id)?, &key)
 }
 
 /// Overlay báo tập tín hiệu mà các instance đang chạy cần. Registry chỉ chạy provider

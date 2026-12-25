@@ -15,6 +15,7 @@
     interactive: false,
     fetched: "…",
     storage: "…",
+    shared: "…",
     msgs: 0,
   };
   let nextId = 1;
@@ -37,7 +38,7 @@
     if (st.init) {
       lines.push(`id ${st.init.instanceId} · ${st.init.locale} · interactive ${st.interactive} · msgs ${st.msgs}`);
       lines.push(`geometry ${short(st.geometry)}`);
-      lines.push(`init.signals ${short(st.init.signals)} · fetch ${st.fetched} · storage ${st.storage}`);
+      lines.push(`init.signals ${short(st.init.signals)} · fetch ${st.fetched} · storage ${st.storage} · plugin ${st.shared}`);
       const vals = Object.keys(s).map((k) => `${k}=${short(s[k])}`);
       lines.push(`settings ${vals.join(" ")}`);
       if (s.showSignals !== false) {
@@ -105,6 +106,9 @@
           });
         st.getId = `s${nextId++}`;
         send("storageGet", { key: "runs" }, st.getId);
+        // Chỗ lưu chung của plugin: số này còn khi gỡ rồi thêm lại plugin.
+        st.sharedId = `s${nextId++}`;
+        send("storageGet", { key: "runs", scope: "plugin" }, st.sharedId);
         reportBox();
         send("log", ["debug: init", d.instanceId]);
         break;
@@ -135,6 +139,17 @@
         reportBox();
         break;
       case "storageResult":
+        if (m.id === st.sharedId || m.id === st.sharedSetId) {
+          const known = d.ok && d.scope === "plugin";
+          st.shared = known ? `ok ${st.sharedRuns ?? ""}` : d.ok ? "host cũ" : `lỗi (${d.error})`;
+          if (known && m.id === st.sharedId) {
+            const runs = (Number(d.value) || 0) + 1;
+            st.sharedRuns = runs;
+            st.sharedSetId = `s${nextId++}`;
+            send("storageSet", { key: "runs", value: runs, scope: "plugin" }, st.sharedSetId);
+          }
+          break;
+        }
         st.storage = d.ok ? `ok ${short(d.value)}` : `lỗi (${d.error})`;
         if (d.ok && m.id === st.getId) {
           send("storageSet", { key: "runs", value: (Number(d.value) || 0) + 1 }, `s${nextId++}`);

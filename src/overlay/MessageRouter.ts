@@ -1,11 +1,14 @@
 // Nhận `message` từ iframe plugin và chuyển đúng chỗ (plugin-api-spec mục 9).
 // Chỉ nhận tin từ đúng `contentWindow` của một instance đang có, và đúng định dạng.
 import { isTdMessage, type TdMessage } from "../shared/protocol";
+import type { StorageScope } from "../shared/bindings";
 import type { InstanceRuntime } from "./domain/InstanceRuntime";
 import type { HostBridge } from "./domain/ports";
 import type { RuntimeManager } from "./domain/RuntimeManager";
 
-type StorageData = { key?: unknown; value?: unknown };
+type StorageData = { key?: unknown; value?: unknown; scope?: unknown };
+
+const isScope = (v: unknown): v is StorageScope => v === "instance" || v === "plugin";
 
 export class MessageRouter {
   constructor(
@@ -58,17 +61,21 @@ export class MessageRouter {
     const id = m.id;
     if (id === undefined || typeof d.key !== "string") return;
     const key = d.key;
-    let work: Promise<unknown>;
-    if (m.kind === "storageGet") work = this.bridge.storageGet(rt.id, key);
-    else if (m.kind === "storageSet") work = this.bridge.storageSet(rt.id, key, d.value);
-    else work = this.bridge.storageRemove(rt.id, key);
-    const answer = (data: unknown) => {
+    const scope = d.scope === undefined ? "instance" : d.scope;
+    const answer = (data: object) => {
       try {
-        rt.reply("storageResult", data, id);
+        // Kèm lại `scope` để plugin biết host có hiểu nó (host cũ bỏ qua trường này).
+        const echo = d.scope !== undefined && isScope(scope) ? { scope } : {};
+        rt.reply("storageResult", { ...data, ...echo }, id);
       } catch (e) {
         this.bridge.log(rt.id, "error", [`host: ${String(e)}`]);
       }
     };
+    let work: Promise<unknown>;
+    if (!isScope(scope)) work = Promise.reject(new Error("InvalidValue: scope"));
+    else if (m.kind === "storageGet") work = this.bridge.storageGet(scope, rt.id, key);
+    else if (m.kind === "storageSet") work = this.bridge.storageSet(scope, rt.id, key, d.value);
+    else work = this.bridge.storageRemove(scope, rt.id, key);
     work.then(
       (value) => answer(m.kind === "storageGet" ? { ok: true, value } : { ok: true }),
       (err) => answer({ ok: false, error: String(err) }),

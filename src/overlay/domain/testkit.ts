@@ -1,5 +1,5 @@
 // Dữ liệu và bản giả dùng chung cho test overlay (không dùng ở code chạy thật).
-import type { InstanceRegionsDto, OverlayState, ResolvedInstance } from "../../shared/bindings";
+import type { InstanceRegionsDto, OverlayState, ResolvedInstance, StorageScope } from "../../shared/bindings";
 import type { TdMessage } from "../../shared/protocol";
 import type { HostBridge, PluginChannel } from "./ports";
 
@@ -53,14 +53,14 @@ export class FakeBridge implements HostBridge {
   hung: string[] = [];
   subs: string[][] = [];
   regions: InstanceRegionsDto[][] = [];
-  async storageGet(id: string, key: string) {
-    return this.store.get(`${id}/${key}`);
+  async storageGet(scope: StorageScope, id: string, key: string) {
+    return this.store.get(`${scope}:${id}/${key}`);
   }
-  async storageSet(id: string, key: string, value: unknown) {
-    this.store.set(`${id}/${key}`, value);
+  async storageSet(scope: StorageScope, id: string, key: string, value: unknown) {
+    this.store.set(`${scope}:${id}/${key}`, value);
   }
-  async storageRemove(id: string, key: string) {
-    this.store.delete(`${id}/${key}`);
+  async storageRemove(scope: StorageScope, id: string, key: string) {
+    this.store.delete(`${scope}:${id}/${key}`);
   }
   log(id: string, level: "info" | "error", args: unknown[]) {
     this.logs.push([id, level, args]);

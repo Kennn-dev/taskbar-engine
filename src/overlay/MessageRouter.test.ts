@@ -90,12 +90,46 @@ describe("MessageRouter", () => {
       { td: 1, kind: "storageResult", id: "k1", data: { ok: true } },
       { td: 1, kind: "storageResult", id: "k2", data: { ok: true, value: 7 } },
     ]);
-    expect(bridge.store.get("a/n")).toBe(7);
+    expect(bridge.store.get("instance:a/n")).toBe(7);
     // Yêu cầu thiếu id hoặc key thì bỏ qua.
     router.handle(event(w, { td: 1, kind: "storageGet", data: { key: "n" } }));
     router.handle(event(w, { td: 1, kind: "storageGet", id: "k3", data: {} }));
     await flush();
     expect(channels.get("a")!.sent.filter((m) => m.kind === "storageResult")).toHaveLength(2);
+  });
+
+  it("storage_scope_forwarded_and_echoed", async () => {
+    const w = channels.get("a")!.win;
+    const ask = (kind: string, id: string, data: object) => router.handle(event(w, { td: 1, kind, id, data }));
+    ask("storageSet", "p1", { key: "pet", value: 5, scope: "plugin" });
+    ask("storageGet", "p2", { key: "pet", scope: "plugin" });
+    ask("storageGet", "p3", { key: "pet", scope: "instance" });
+    ask("storageRemove", "p4", { key: "pet", scope: "plugin" });
+    ask("storageGet", "p5", { key: "pet", scope: "plugin" });
+    await flush();
+    const results = channels.get("a")!.sent.filter((m) => m.kind === "storageResult");
+    expect(results.map((m) => [m.id, m.data])).toEqual([
+      ["p1", { ok: true, scope: "plugin" }],
+      ["p2", { ok: true, value: 5, scope: "plugin" }],
+      ["p3", { ok: true, value: undefined, scope: "instance" }],
+      ["p4", { ok: true, scope: "plugin" }],
+      ["p5", { ok: true, value: undefined, scope: "plugin" }],
+    ]);
+  });
+
+  it("storage_unknown_scope_rejected_without_touching_data", async () => {
+    const w = channels.get("a")!.win;
+    for (const scope of ["global", 1, null, { a: 1 }]) {
+      router.handle(event(w, { td: 1, kind: "storageSet", id: "x", data: { key: "n", value: 1, scope } }));
+    }
+    await flush();
+    const results = channels.get("a")!.sent.filter((m) => m.kind === "storageResult");
+    expect(results).toHaveLength(4);
+    for (const r of results) {
+      expect(r.data).toMatchObject({ ok: false, error: expect.stringContaining("InvalidValue") });
+      expect(r.data).not.toHaveProperty("scope");
+    }
+    expect(bridge.store.size).toBe(0);
   });
 
   it("log_error_forwarded", () => {
