@@ -1,6 +1,12 @@
 // HostBridge thật, nói chuyện với Rust qua Tauri.
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { commands, type InstanceRegionsDto, type OverlayState, type ResolvedScene } from "../../shared/bindings";
+import {
+  commands,
+  type InstanceRegionsDto,
+  type OverlayState,
+  type ResolvedScene,
+  type StorageScope,
+} from "../../shared/bindings";
 import { LogLimiter } from "../domain/LogLimiter";
 import type { HostBridge } from "../domain/ports";
 
@@ -47,20 +53,20 @@ export class TauriHostBridge implements HostBridge {
     });
   }
 
-  storageGet(instanceId: string, key: string): Promise<unknown> {
+  storageGet(scope: StorageScope, instanceId: string, key: string): Promise<unknown> {
     return this.queue(instanceId, async () => {
-      const r = await commands.storageGet(instanceId, key);
+      const r = await commands.storageGet(scope, instanceId, key);
       return r.found ? r.value : undefined;
     });
   }
-  storageSet(instanceId: string, key: string, value: unknown): Promise<void> {
+  storageSet(scope: StorageScope, instanceId: string, key: string, value: unknown): Promise<void> {
     return this.queue(instanceId, async () => {
-      await commands.storageSet(instanceId, key, value);
+      await commands.storageSet(scope, instanceId, key, value);
     });
   }
-  storageRemove(instanceId: string, key: string): Promise<void> {
+  storageRemove(scope: StorageScope, instanceId: string, key: string): Promise<void> {
     return this.queue(instanceId, async () => {
-      await commands.storageRemove(instanceId, key);
+      await commands.storageRemove(scope, instanceId, key);
     });
   }
   log(instanceId: string, level: "info" | "error", args: unknown[]): void {

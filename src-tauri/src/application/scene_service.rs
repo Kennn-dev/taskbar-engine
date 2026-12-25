@@ -499,8 +499,8 @@ fn scene_with<'a>(b: &'a mut SceneBook, id: &InstanceId) -> Result<&'a mut Scene
 }
 
 impl super::ports::InstanceLookup for SceneService {
-    fn exists(&self, id: &InstanceId) -> bool {
-        self.instance_owner(id).is_some()
+    fn plugin_of(&self, id: &InstanceId) -> Option<PluginId> {
+        self.instance_owner(id)
     }
 }
 

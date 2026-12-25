@@ -68,30 +68,40 @@ describe("TauriHostBridge storage", () => {
     get.mockResolvedValueOnce({ found: false, value: null });
     get.mockResolvedValueOnce({ found: true, value: null });
     const b = new TauriHostBridge();
-    expect(await b.storageGet("a", "k")).toBeUndefined();
+    expect(await b.storageGet("instance", "a", "k")).toBeUndefined();
     // Giá trị `null` đã lưu vẫn là `null`, không lẫn với "chưa có".
-    expect(await b.storageGet("a", "k")).toBeNull();
-    expect(get).toHaveBeenCalledWith("a", "k");
+    expect(await b.storageGet("instance", "a", "k")).toBeNull();
+    expect(get).toHaveBeenCalledWith("instance", "a", "k");
   });
 
   it("storage_set_and_remove_call_rust", async () => {
     set.mockResolvedValue(null);
     remove.mockResolvedValue(null);
     const b = new TauriHostBridge();
-    await b.storageSet("a", "k", { x: [1] });
-    await b.storageRemove("a", "k");
-    expect(set).toHaveBeenCalledWith("a", "k", { x: [1] });
-    expect(remove).toHaveBeenCalledWith("a", "k");
+    await b.storageSet("instance", "a", "k", { x: [1] });
+    await b.storageRemove("instance", "a", "k");
+    expect(set).toHaveBeenCalledWith("instance", "a", "k", { x: [1] });
+    expect(remove).toHaveBeenCalledWith("instance", "a", "k");
+  });
+
+  it("storage_scope_passed_to_rust", async () => {
+    set.mockResolvedValue(null);
+    get.mockResolvedValue({ found: true, value: 1 });
+    const b = new TauriHostBridge();
+    await b.storageSet("plugin", "a", "k", 1);
+    await b.storageGet("plugin", "a", "k");
+    expect(set).toHaveBeenCalledWith("plugin", "a", "k", 1);
+    expect(get).toHaveBeenCalledWith("plugin", "a", "k");
   });
 
   it("storage_error_keeps_app_error_code", async () => {
     set.mockRejectedValueOnce({ code: "StorageQuotaExceeded", detail: "2000000 > 1048576 byte" });
     remove.mockRejectedValueOnce({ code: "InstanceNotFound", detail: null });
     const b = new TauriHostBridge();
-    await expect(b.storageSet("a", "k", 1)).rejects.toThrow(
+    await expect(b.storageSet("instance", "a", "k", 1)).rejects.toThrow(
       "StorageQuotaExceeded: 2000000 > 1048576 byte",
     );
-    await expect(b.storageRemove("a", "k")).rejects.toThrow(/^InstanceNotFound$/);
+    await expect(b.storageRemove("instance", "a", "k")).rejects.toThrow(/^InstanceNotFound$/);
   });
 
   it("storage_calls_run_in_order_per_instance", async () => {
@@ -112,9 +122,9 @@ describe("TauriHostBridge storage", () => {
       return { found: true, value: 1 };
     });
     const b = new TauriHostBridge();
-    const s = b.storageSet("a", "k", 1);
-    const g = b.storageGet("a", "k");
-    const other = b.storageGet("b", "k"); // instance khác không phải chờ
+    const s = b.storageSet("instance", "a", "k", 1);
+    const g = b.storageGet("instance", "a", "k");
+    const other = b.storageGet("instance", "b", "k"); // instance khác không phải chờ
     await other;
     expect(order).toEqual(["get"]);
     release();
@@ -126,8 +136,8 @@ describe("TauriHostBridge storage", () => {
     set.mockRejectedValueOnce({ code: "Io", detail: "x" });
     get.mockResolvedValueOnce({ found: true, value: 2 });
     const b = new TauriHostBridge();
-    await expect(b.storageSet("a", "k", 1)).rejects.toThrow("Io: x");
-    expect(await b.storageGet("a", "k")).toBe(2);
+    await expect(b.storageSet("instance", "a", "k", 1)).rejects.toThrow("Io: x");
+    expect(await b.storageGet("instance", "a", "k")).toBe(2);
   });
 });
 

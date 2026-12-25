@@ -156,7 +156,7 @@ Lưu ý về `mic` (thêm 2026-12-23):
 
 ## 7. Cách ly và quyền (người viết plugin cần biết)
 
-- Plugin chạy trong `iframe sandbox="allow-scripts"`, có origin riêng và **không có** `allow-same-origin`. Vì vậy **không dùng được `localStorage`, `IndexedDB` hay cookie**. Muốn lưu dữ liệu thì dùng `decor.storage` (mục 8).
+- Plugin chạy trong `iframe sandbox="allow-scripts"`, có origin riêng và **không có** `allow-same-origin`. Vì vậy **không dùng được `localStorage`, `IndexedDB` hay cookie**. Muốn lưu dữ liệu thì dùng `decor.storage` hoặc `decor.storage.plugin` (mục 8).
 - Không có quyền truy cập file, không có Tauri IPC, không mở được cửa sổ hay popup.
 - **Mạng bị chặn**, trừ những domain khai báo trong `permissions.network`. Riêng file trong gói của chính plugin thì luôn đọc được bằng `fetch()` với đường dẫn tương đối (ví dụ `fetch("data.json")`, `WebAssembly.instantiateStreaming(fetch("x.wasm"))`). File của plugin khác thì không.
 - **Không nhận phím.** Click và kéo chỉ nhận được khi plugin có `interactive: true`, và chỉ trong vùng nhận click (mục 7a). Plugin không khai báo `interactive` thì không bao giờ nhận sự kiện chuột từ DOM; muốn phản ứng theo chuột thì dùng tín hiệu `cursor`.
@@ -190,6 +190,10 @@ await decor.storage.get(key);          // → giá trị JSON hoặc undefined
 await decor.storage.set(key, value);   // giá trị JSON, tổng tối đa 1 MB mỗi instance
 await decor.storage.remove(key);
 
+await decor.storage.plugin.get(key);        // như trên, nhưng cả plugin dùng chung một bộ
+await decor.storage.plugin.set(key, value); // tổng tối đa 1 MB mỗi plugin
+await decor.storage.plugin.remove(key);
+
 decor.log(...args);                    // hiện trong tab Dev của host
 
 decor.setHitRegions([{ x, y, w, h }]); // chỉ có tác dụng khi interactive: true
@@ -197,6 +201,20 @@ decor.on("interactionChanged", ({ enabled }) => {});
 ```
 - SDK tự gửi `ready` sau khi handler `init` chạy xong (kể cả khi handler là async), và tự trả lời ping.
 - Lỗi chưa bắt được SDK tự báo về host.
+
+**Hai chỗ lưu** _(chỗ thứ hai bổ sung 2026-12-25)_:
+
+| | `decor.storage` | `decor.storage.plugin` |
+|---|---|---|
+| Của ai | Riêng từng instance | Mọi instance của cùng plugin (cùng `id`), ở mọi cảnh |
+| Dung lượng | 1 MB mỗi instance | 1 MB mỗi plugin, tính riêng với chỗ kia |
+| Mất khi nào | Gỡ instance khỏi cảnh, hoặc xóa cảnh chứa nó | App không tự xóa: gỡ instance, xóa cảnh, cập nhật hay gỡ plugin rồi cài lại đều còn. Chỉ mất khi plugin tự `remove` hoặc người dùng xóa dữ liệu của app |
+| Hợp với | Vị trí, trạng thái của riêng một chỗ trên taskbar | Tiến trình không được mất, ví dụ bản lưu của game |
+
+- Bản cài từ zip, bản thư mục dev và bản có sẵn cùng `id` dùng chung `decor.storage.plugin`. Plugin khác `id` không đọc được của nhau.
+- Hai instance cùng ghi một key thì lần ghi sau thắng, và host không báo cho instance kia. Trước khi sửa nên đọc lại.
+- Lưu ngay sau mỗi thay đổi. Lưu trong handler `destroy` không kịp: kênh tin nhắn bị cắt ngay.
+- Giá trị JSON lồng quá sâu (khoảng trên 120 tầng) bị từ chối, dữ liệu cũ còn nguyên.
 
 ## 9. Giao thức tin nhắn (dành cho người làm host và SDK)
 
@@ -207,6 +225,7 @@ Mọi tin nhắn đều là object có dạng:
 - **Host → plugin**: `init`, `settingsChanged`, `resize`, `pause`, `resume`, `destroy`, `signal` (`data: { name, payload }`), `ping`, `storageResult` (`id` khớp với yêu cầu).
 - **Plugin → host**: `ready`, `pong`, `storageGet` / `storageSet` / `storageRemove` (có `id`), `log`, `error`, `hitRegions` (`data: rect[]`).
 - **Host → plugin** có thêm `interactionChanged` (`data: { enabled }`). `init` cũng có thêm trường `interactive: boolean` (tương tác có đang bật không).
+- `storageGet` / `storageSet` / `storageRemove` có `data: { key, value?, scope? }`. `scope` là `"instance"` (mặc định khi không gửi) hoặc `"plugin"`; giá trị khác thì host trả lỗi, không đọc hay ghi gì. Yêu cầu có gửi `scope` thì `storageResult` kèm lại đúng `scope` đó trong `data`. Trả lời `ok` mà **không có** `scope` nghĩa là host cũ hơn 2026-12-25: nó không hiểu `scope` và đã dùng chỗ lưu của instance.
 - Host chỉ nhận tin từ đúng `contentWindow` của iframe instance, và bỏ qua mọi tin sai định dạng.
 
 ## 10. Host giả (thuộc session plugin)
@@ -261,3 +280,4 @@ Nếu viết plugin mà thấy bộ khung thiếu, thì **ghi lại và đề xu
 | 2026-12-23 | Tín hiệu mới `mic` `{ supported, active, level }`: có app nào đang thu micro không và độ to, không có âm thanh. Plugin có sẵn (Tuyết / mưa) không bị ảnh hưởng; host giả nên thêm công tắc `supported`/`active` và thanh trượt `level` | thêm |
 | 2026-12-23 | Mục 11: thêm plugin có sẵn Mèo trắng (`builtin.white-cat`); tiền tố id `builtin.` dành cho plugin đi kèm app | làm rõ |
 | 2026-12-24 | Mục 11: plugin Tuyết / mưa thành Tuyết rơi (cùng `id` `builtin.weather-fall`), viết trong repo app: đọng ở đáy taskbar thay vì mép trên, không vẽ phần tràn, tùy chỉnh mới; mưa làm sau. Giao thức, host và plugin debug không đổi | làm rõ |
+| 2026-12-25 | Chỗ lưu theo plugin `decor.storage.plugin`: trường `scope` (`"instance"` \| `"plugin"`) trong `storageGet` / `storageSet` / `storageRemove`, `storageResult` kèm lại `scope`. Ghi rõ dữ liệu bị xóa khi nào. Không gửi `scope` thì như cũ, nên Mèo trắng và Tuyết rơi không bị ảnh hưởng; plugin debug thử cả hai chỗ lưu; host giả cần thêm | thêm |

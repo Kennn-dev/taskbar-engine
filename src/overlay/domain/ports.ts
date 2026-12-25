@@ -1,5 +1,5 @@
 // Cổng ra ngoài của overlay/domain. Cài đặt thật nằm ở overlay/adapters/.
-import type { InstanceRegionsDto } from "../../shared/bindings";
+import type { InstanceRegionsDto, StorageScope } from "../../shared/bindings";
 import type { TdMessage } from "../../shared/protocol";
 
 /** Kênh tới một iframe plugin. */
@@ -11,9 +11,10 @@ export interface PluginChannel {
 
 /** Những gì overlay cần từ host Rust. */
 export interface HostBridge {
-  storageGet(instanceId: string, key: string): Promise<unknown>;
-  storageSet(instanceId: string, key: string, value: unknown): Promise<void>;
-  storageRemove(instanceId: string, key: string): Promise<void>;
+  /** `scope` chọn chỗ lưu: riêng instance, hay chung cho mọi instance của plugin (spec mục 8). */
+  storageGet(scope: StorageScope, instanceId: string, key: string): Promise<unknown>;
+  storageSet(scope: StorageScope, instanceId: string, key: string, value: unknown): Promise<void>;
+  storageRemove(scope: StorageScope, instanceId: string, key: string): Promise<void>;
   log(instanceId: string, level: "info" | "error", args: unknown[]): void;
   instanceFailed(instanceId: string, reason: string): void;
   /**

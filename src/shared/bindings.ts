@@ -14,10 +14,10 @@ export const commands = {
 	 * `decor.storage.get`. Chạy trên thread pool; overlay gửi lệnh storage nối tiếp
 	 * theo từng instance nên thứ tự get/set của plugin được giữ.
 	 */
-	storageGet: (instanceId: string, key: string, options?: InvokeOptions) => __TAURI_INVOKE<StorageGetResult>("storage_get", { instanceId, key }, options),
+	storageGet: (scope: StorageScope, instanceId: string, key: string, options?: InvokeOptions) => __TAURI_INVOKE<StorageGetResult>("storage_get", { scope, instanceId, key }, options),
 	/** `decor.storage.set`. Vượt 1 MB thì trả `StorageQuotaExceeded`, dữ liệu cũ giữ nguyên. */
-	storageSet: (instanceId: string, key: string, value: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<null>("storage_set", { instanceId, key, value }, options),
-	storageRemove: (instanceId: string, key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("storage_remove", { instanceId, key }, options),
+	storageSet: (scope: StorageScope, instanceId: string, key: string, value: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<null>("storage_set", { scope, instanceId, key, value }, options),
+	storageRemove: (scope: StorageScope, instanceId: string, key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("storage_remove", { scope, instanceId, key }, options),
 	/**
 	 * Overlay báo tập tín hiệu mà các instance đang chạy cần. Registry chỉ chạy provider
 	 * có người nghe. Lệnh đồng bộ (không `async`) để hai lần báo liên tiếp giữ đúng thứ tự.
@@ -451,6 +451,13 @@ export type StorageGetResult = {
 	found: boolean,
 	value: unknown,
 };
+
+/**  Chỗ lưu plugin muốn dùng. */
+export type StorageScope = 
+/**  Riêng instance, mất khi gỡ instance. */
+"instance" | 
+/**  Chung cho mọi instance của plugin, còn lại khi gỡ instance. */
+"plugin";
 
 /**  Các giá trị cần đổi của một instance (`key → giá trị JSON`). */
 export type ValuesPatch = { [key in string]: unknown };

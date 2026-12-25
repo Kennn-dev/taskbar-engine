@@ -60,7 +60,8 @@ pub struct Adapters {
 
 impl Adapters {
     /// Adapter file trong thư mục dữ liệu của app:
-    /// `plugins/`, `staging/`, `instances/<id>/{files,storage}`, `app-data.json` ở gốc.
+    /// `plugins/`, `staging/`, `instances/<id>/{files,storage}`, `plugin-data/`,
+    /// `app-data.json` ở gốc.
     /// `builtin`: thư mục plugin đi kèm app (ngoài thư mục dữ liệu, chỉ đọc).
     pub fn on_disk(
         data: &Path,
@@ -84,7 +85,10 @@ impl Adapters {
             reader: Arc::new(reader),
             scenes: Arc::new(JsonSceneRepository::new(data)),
             assets: Arc::new(FsAssetStore::new(data.join("instances"))),
-            kv: Arc::new(JsonKvStore::new(data.join("instances"))),
+            kv: Arc::new(JsonKvStore::new(
+                data.join("instances"),
+                data.join("plugin-data"),
+            )),
             sink,
             clock,
             platform,
@@ -282,6 +286,7 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
+    use crate::application::instance_storage::StorageScope;
     use crate::application::ports::{Clock, SystemProbe};
     use crate::domain::display::geometry::{Dpi, ScreenRect, TaskbarGeometry};
     use crate::infrastructure::tauri_event_publisher::EventSink;
@@ -926,21 +931,49 @@ mod tests {
             let state = build_in(&tmp, Arc::new(Sink::default()));
             dev_bootstrap(&state, &debug_dir()).unwrap();
             let id = InstanceId::parse(&state.resolved_scene().instances[0].id).unwrap();
-            state.storage.set(&id, "n", serde_json::json!(7)).unwrap();
+            state
+                .storage
+                .set(StorageScope::Instance, &id, "n", serde_json::json!(7))
+                .unwrap();
+            state
+                .storage
+                .set(StorageScope::Plugin, &id, "pet", serde_json::json!(8))
+                .unwrap();
             id
         };
         let state = build_in(&tmp, Arc::new(Sink::default()));
         assert_eq!(
-            state.storage.get(&id, "n").unwrap(),
+            state.storage.get(StorageScope::Instance, &id, "n").unwrap(),
             Some(serde_json::json!(7))
         );
         state.scenes.remove_instance(&id).unwrap();
         assert!(!tmp.path().join("instances").join(id.to_string()).exists());
         assert_eq!(
-            state.storage.get(&id, "n").unwrap_err().code,
+            state
+                .storage
+                .get(StorageScope::Instance, &id, "n")
+                .unwrap_err()
+                .code,
             crate::application::errors::AppErrorCode::InstanceNotFound
         );
         assert!(!tmp.path().join("instances").join(id.to_string()).exists());
+        // Thêm lại plugin vào cảnh: chỗ lưu theo plugin còn nguyên, chỗ lưu của instance thì mới.
+        let plugin = PluginId::parse("dev.debug").unwrap();
+        let again = state.scenes.add_instance(&plugin).unwrap();
+        assert_eq!(
+            state
+                .storage
+                .get(StorageScope::Plugin, &again, "pet")
+                .unwrap(),
+            Some(serde_json::json!(8))
+        );
+        assert_eq!(
+            state
+                .storage
+                .get(StorageScope::Instance, &again, "n")
+                .unwrap(),
+            None
+        );
     }
 
     fn shipped_dir() -> PathBuf {
