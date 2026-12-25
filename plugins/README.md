@@ -4,6 +4,8 @@ Mỗi thư mục trong `builtin/` là một plugin đi kèm app: HTML/JS/CSS th�
 
 **Ranh giới:** plugin không import code của app; app không biết tên hay id của plugin nào, chỉ quét cả thư mục `builtin/`. `check-architecture` kiểm cả hai chiều. Sửa plugin thì chỉ sửa trong `plugins/`; plugin hỏng thì app bỏ qua nó và vẫn chạy.
 
+**Hình dựng bằng code:** nguồn nằm ở `art/<tên>/`, không đi kèm bộ cài (hiện có `virtual-pet`).
+
 **Cách viết** (ADR 0011): tách file nói chuyện với host khỏi logic và hình (mẫu: `white-cat`), để sau này thay bằng thư viện. Có tiến trình thì lưu ngay sau mỗi thay đổi. API thiếu gì, đoạn nào lặp lại giữa các plugin thì ghi vào `docs/backlog.md`.
 
 - **Sửa plugin:** sửa file trong `builtin/<tên>/`, tăng `version` trong `manifest.json`, thêm test ở `tests/`, chạy `npx vitest run plugins/`. Khi chạy `npm run tauri dev`, app đọc thẳng thư mục này: mở lại app là thấy bản mới.

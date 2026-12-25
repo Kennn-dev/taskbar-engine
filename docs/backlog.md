@@ -54,11 +54,18 @@ AI chỉ ghi vào đây, **không tự làm**. Nhat chọn mục nào để đư
 - (2026-12-23, Task 19) Mở app hai lần thì có hai app và hai icon khay cùng ghi một file dữ liệu. Cân nhắc chỉ cho chạy một bản (`tauri-plugin-single-instance`, cần Nhat đồng ý vì là thư viện mới). → **Đã làm** 2026-12-24 (Nhat đồng ý).
 - (2026-12-24, review Task 19) Lưu file đúng lúc app đang giết renderer của plugin treo (tối đa 3 giây): bản mới có thể bị giết theo và bị đánh dấu lỗi. Lưu lại lần nữa, hoặc bấm "Chạy lại", là được. Thấp.
 - (2026-12-23, Nhat) Về sau engine chạy được nhiều loại plugin, kể cả dạng game (ví dụ nuôi trứng gà). **Nhat chọn: chưa làm, chỉ ghi lại.** Bản tổng hợp 9 loại plugin và API cần thêm: https://claude.ai/artifact/VdjNcFs7wwcPEoT6Mhv3aC. Thứ tự đề xuất khi làm: trứng gà bản nhỏ, đĩa than theo bài đang phát, nến hẹn giờ. Đổi spec thì qua `/spec-change`.
-- (2026-12-23, bàn về API) Game cần lưu bền: hiện gỡ instance là xóa luôn storage, hai cảnh có hai bản lưu. Đề xuất `storage.plugin` dùng chung giữa các instance, hỏi giữ dữ liệu khi gỡ, xuất/nhập bản lưu.
+- (2026-12-23, bàn về API) Game cần lưu bền: hiện gỡ instance là xóa luôn storage, hai cảnh có hai bản lưu. Đề xuất `storage.plugin` dùng chung giữa các instance, hỏi giữ dữ liệu khi gỡ, xuất/nhập bản lưu. → **Đã làm phần lưu chung** 2026-12-25 (Nhat đồng ý, `scope: "plugin"`); phần còn lại xem mục thú nuôi ảo bên dưới.
 - (2026-12-23, bàn về API) **Cân nhắc trước khi phát hành cho người khác**, vì app đã phát hành không học lại được: (1) manifest có `capabilities`/`optionalCapabilities`, thiếu khả năng bắt buộc thì chặn cài và báo cần cập nhật app; (2) `MessageRouter` trả lỗi `unsupported` cho yêu cầu lạ có `id` (nay bỏ qua im lặng); (3) spec ghi rõ khi nào dữ liệu bị xóa, và lưu trong handler `destroy` không kịp vì kênh bị cắt ngay; (4) kiểu `layout` lạ thì báo cần cập nhật app thay vì báo gói hỏng.
 - (2026-12-24, Task 20) Bộ cài mới có tiếng Anh (Tauri không kèm sẵn bản dịch tiếng Việt); riêng thông báo WebView2 quá cũ có cả hai thứ tiếng. Muốn tiếng Việt thì thêm file dịch của Tauri.
 - (2026-12-24, Task 20) Bộ cài chưa ký số nên Windows SmartScreen cảnh báo khi tải từ mạng. Chứng chỉ ký tốn tiền; quyết định trước khi phát hành rộng.
 - (2026-12-24, Task 20) Trang nào cũng xin `favicon.ico` nên mỗi lần mở có một dòng `ERROR asset not found: favicon.ico` trong log. Vô hại, nên thêm `<link rel="icon" href="data:,">`.
+
+Từ plugin thú nuôi ảo (2026-12-25, chưa làm):
+- Dữ liệu chung của plugin không bao giờ tự xóa, kể cả khi gỡ hẳn plugin. Cần nút "Xóa dữ liệu của plugin" ở tab Plugin, và xuất/nhập bản lưu.
+- Hai chỗ đặt cùng một plugin không được báo khi chỗ kia vừa ghi dữ liệu chung; thú đọc lại mỗi 30 giây. Cân nhắc một tin nhắn báo "dữ liệu chung đã đổi".
+- Đoạn code lặp giữa `virtual-pet` và `white-cat`, nên vào thư viện (ADR 0011): đổi hình học sang pixel vuông nét, báo vùng nhận click, nhận ra cú vuốt bằng chuột, chữ có viền, vòng đời `pause`/`resume`.
+- Mỗi loài hiện có một dáng lớn; còn 24 dáng nữa và luật ra dáng hiếm. Vẽ xong thì chỉ thêm ảnh và sửa cách chọn `form` trong `life.js`.
+- Hỏi Nhat công cụ đã tạo bảng mẫu hình thú, ghi vào `plugins/art/virtual-pet/README.md` trước khi mở mã nguồn (ADR 0008).
 
 Từ review cả mốc M3 và Task 20 (2026-12-24, chưa làm):
 - **Đã làm 2026-12-24 (Nhat đồng ý):** mở app lần hai (bấm shortcut khi app đã chạy ở khay) thì hai bản cùng ghi một file, thay đổi của bản này đè bản kia, và có hai overlay chồng nhau. Đề xuất thêm `tauri-plugin-single-instance` (MIT/Apache-2.0): lần mở thứ hai chỉ mở cửa sổ cài đặt.
