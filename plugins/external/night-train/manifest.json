@@ -1,0 +1,40 @@
+{
+  "id": "nhat.night-train",
+  "name": { "vi": "Tàu đêm", "en": "Night train" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Nhat",
+  "description": {
+    "vi": "Một ga nhỏ giữa núi, vẽ như áp phích du lịch xưa. Tàu đến và đi đúng giờ thật theo bảng giờ của ga; trời, núi và đèn đổi theo từng giờ trong ngày",
+    "en": "A small mountain station drawn like a vintage travel poster. Trains come and go in real time by the station's timetable; sky, mountains and lamps follow the hour of the day"
+  },
+  "entry": "index.html",
+  "icon": "icon.png",
+  "layout": {
+    "default": "region",
+    "allowed": ["region", "full"],
+    "defaultRegion": { "from": 0, "to": 0.28 }
+  },
+  "signals": ["time"],
+  "permissions": { "network": [] },
+  "settings": [
+    { "key": "station", "type": "text", "label": { "vi": "Tên ga", "en": "Station name" }, "default": "Ga Bình Dân", "maxLength": 16 },
+    { "key": "every", "type": "select", "label": { "vi": "Bao lâu có một chuyến", "en": "A train every" }, "default": "5",
+      "options": [
+        { "value": "2", "label": { "vi": "2 phút", "en": "2 minutes" } },
+        { "value": "5", "label": { "vi": "5 phút", "en": "5 minutes" } },
+        { "value": "10", "label": { "vi": "10 phút", "en": "10 minutes" } },
+        { "value": "20", "label": { "vi": "20 phút", "en": "20 minutes" } }
+      ] },
+    { "key": "light", "type": "select", "label": { "vi": "Ánh sáng", "en": "Light" }, "default": "auto",
+      "options": [
+        { "value": "auto", "label": { "vi": "Theo giờ thật", "en": "Follow the real hour" } },
+        { "value": "day", "label": { "vi": "Luôn là ban ngày", "en": "Always daytime" } },
+        { "value": "sunset", "label": { "vi": "Luôn là hoàng hôn", "en": "Always sunset" } },
+        { "value": "night", "label": { "vi": "Luôn là đêm", "en": "Always night" } }
+      ] },
+    { "key": "board", "type": "boolean", "label": { "vi": "Bảng giờ tàu", "en": "Departure board" }, "default": true,
+      "description": { "vi": "Cho biết chuyến kế tiếp mấy giờ và còn bao lâu", "en": "Shows when the next train is due" } },
+    { "key": "frame", "type": "boolean", "label": { "vi": "Viền giấy áp phích", "en": "Paper border" }, "default": true }
+  ]
+}

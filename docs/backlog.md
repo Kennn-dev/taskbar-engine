@@ -94,3 +94,8 @@ Từ giao diện mới (2026-12-26, chưa làm):
 - Chưa hiện CPU và RAM của từng plugin (Nhat không chọn ở đợt này).
 - Cùng một plugin dùng nhiều lần thì đánh số theo thứ tự lớp, nên đổi thứ tự hai bản giống nhau thì số cũng đổi. Muốn số cố định thì phải lưu thêm tên cho từng bản.
 - Logo (`src/settings/logo.png`, hình cái ví pixel) do một người bạn của Nhat vẽ (Nhat cho biết 2026-12-26). Trước khi công khai repo cần người vẽ đồng ý cho phát hành theo giấy phép của dự án, và hỏi họ muốn ghi tên thế nào (ADR 0008).
+
+Từ plugin phố neon và tàu đêm (2026-12-27, chưa làm):
+- Đoạn code lặp giữa `neon-street`, `night-train`, `weather-fall`, nên vào thư viện (ADR 0011): khung nhận tin từ host, canvas phủ đúng taskbar theo `dpr`, vòng lặp vẽ có hai tốc độ, dãy số ngẫu nhiên cố định theo hạt giống.
+- Dò nhịp trống từ `audio.bands` (`neon-street/pulse.js`) và đồng hồ chạy mượt từ tín hiệu `time` (`night-train/main.js`) là thứ plugin khác cũng cần.
+- Phố neon: nhạc có bass dày thì đôi khi nhịp bắt sớm khoảng 0,1 giây.
