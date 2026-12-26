@@ -7,6 +7,11 @@
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
 
+### 2026-12-27 · Plugin Đĩa than và Đàn kiến (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
+- Đã làm: `plugins/external/vinyl-player`, `plugins/external/ant-colony`, cài bằng zip, không vào bộ cài. Cần `media.nowPlaying`, `media.control`, `sys.load` từ nhánh engine cùng ngày; thiếu thì vẫn chạy.
+- Đã chạy: host giả ở taskbar 32 và 48 px. Chưa chạy trên Windows thật. Chưa có review độc lập.
+- Cần Nhat: docs/qa/vinyl-player.md, docs/qa/ant-colony.md.
+
 ### 2026-12-26 · Thú nuôi ảo 1.1.1: bấm trứng đang ấp có phản hồi · ⏸ chờ QA tay
 - Nhat bấm vào trứng mà không thấy gì: trứng đang ấp (1 giờ) bỏ qua mọi cú bấm. Nay trứng lắc và hiện "Đang ấp…", cả ở cú chạm đầu tiên. Bản lưu không đổi. Test đỏ trước.
 - Làm trên nhánh của PR 16 (bảng to hơn), vì cùng sửa một file.

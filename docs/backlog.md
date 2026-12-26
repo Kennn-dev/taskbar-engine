@@ -94,3 +94,4 @@ Từ giao diện mới (2026-12-26, chưa làm):
 - Chưa hiện CPU và RAM của từng plugin (Nhat không chọn ở đợt này).
 - Cùng một plugin dùng nhiều lần thì đánh số theo thứ tự lớp, nên đổi thứ tự hai bản giống nhau thì số cũng đổi. Muốn số cố định thì phải lưu thêm tên cho từng bản.
 - Logo (`src/settings/logo.png`, hình cái ví pixel) do một người bạn của Nhat vẽ (Nhat cho biết 2026-12-26). Trước khi công khai repo cần người vẽ đồng ý cho phát hành theo giấy phép của dự án, và hỏi họ muốn ghi tên thế nào (ADR 0008).
+- (2026-12-27, đĩa than và đàn kiến) Ứng viên cho thư viện plugin, vì viết lại giống nhau ở nhiều plugin: nhận và lọc tin nhắn, vòng vẽ biết ngủ khi không có gì chuyển động, canvas khớp `dpr` chỉ gán khi đổi cỡ, gửi vùng click khi khác lần trước, gửi `request` có `id`.

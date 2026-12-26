@@ -13,7 +13,7 @@
   "layout": {
     "default": "region",
     "allowed": ["region", "full"],
-    "defaultRegion": { "from": 0.01, "to": 0.29 },
+    "defaultRegion": { "from": 0.58, "to": 0.84 },
     "wantsOverflow": true
   },
   "interactive": true,
