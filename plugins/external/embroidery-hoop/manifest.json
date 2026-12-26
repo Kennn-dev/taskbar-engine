@@ -1,0 +1,33 @@
+{
+  "id": "nhat.embroidery-hoop",
+  "name": { "vi": "Khung thêu", "en": "Embroidery hoop" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Nhat",
+  "description": {
+    "vi": "Mỗi ngày một mẫu thêu, kim chỉ tự thêu từng mũi theo giờ thật và xong vào buổi tối. Bấm khung để thêu sớm một mũi, bấm ống chỉ để đổi màu, bấm giỏ để xem khăn đã thêu. Có 14 mẫu. Cần bật cho phép click",
+    "en": "One motif a day, sewn stitch by stitch with the real clock and finished by evening. Click the hoop to sew a stitch early, a spool to change its thread, the basket to see finished pieces. 14 motifs. Needs clicks turned on"
+  },
+  "entry": "index.html",
+  "icon": "icon.png",
+  "layout": {
+    "default": "full",
+    "allowed": ["full", "region"],
+    "defaultRegion": { "from": 0.02, "to": 0.17 }
+  },
+  "interactive": true,
+  "signals": [],
+  "permissions": { "network": [] },
+  "settings": [
+    { "key": "from", "type": "range", "label": { "vi": "Bắt đầu thêu lúc (giờ)", "en": "Start sewing at (hour)" }, "default": 8, "min": 0, "max": 20, "step": 1 },
+    { "key": "to", "type": "range", "label": { "vi": "Thêu xong lúc (giờ)", "en": "Finish at (hour)" }, "default": 21, "min": 1, "max": 24, "step": 1 },
+    { "key": "sketch", "type": "boolean", "label": { "vi": "Hiện nét vẽ sẵn trên vải", "en": "Show the drawn pattern" }, "default": true,
+      "description": { "vi": "Tắt đi thì tới tối mới biết hôm nay thêu gì", "en": "Turn off to be surprised by what today's motif becomes" } },
+    { "key": "place", "type": "select", "label": { "vi": "Chỗ đặt", "en": "Position" }, "default": "left",
+      "options": [
+        { "value": "left", "label": { "vi": "Bên trái", "en": "Left" } },
+        { "value": "center", "label": { "vi": "Ở giữa", "en": "Middle" } },
+        { "value": "right", "label": { "vi": "Bên phải (cạnh khay hệ thống)", "en": "Right (next to the tray)" } }
+      ] }
+  ]
+}
