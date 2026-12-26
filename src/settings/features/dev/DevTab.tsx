@@ -1,4 +1,4 @@
-// Tab Dev: nạp thư mục plugin đang viết, xem log theo từng plugin đang chạy.
+// Mục "Viết plugin": nạp thư mục plugin đang viết, xem log theo từng plugin đang chạy.
 import { useCallback, useEffect, useState } from "react";
 import {
   toUiError,
@@ -89,83 +89,95 @@ export function DevTab({ api, visible }: { api: DevApi; visible: boolean }) {
   const dev = plugins.filter((p) => p.source === "dev");
 
   return (
-    <div className="dev-tab">
-      <h2>{t("tab.dev", lang)}</h2>
+    <div className="dev-page">
+      <p className="muted lead">{t("dev.lead", lang)}</p>
       {(error ?? readError) && (
-        <p role="alert" onClick={() => setError(null)}>
+        <p role="alert" className="panel error" onClick={() => setError(null)}>
           {error ?? readError}
         </p>
       )}
-      <button
-        type="button"
-        data-load-folder
-        onClick={() =>
-          void run(async () => {
-            const path = await api.pickFolder();
-            if (path) await api.loadDevPlugin(path);
-          })
-        }
-      >
-        {t("dev.load", lang)}
-      </button>
-      <small>{t("dev.loadHint", lang)}</small>
-      <ul data-dev-plugins>
-        {dev.map((p) => (
-          <li key={p.id}>
-            {pick(p.name, lang, p.id)}{" "}
-            <small>
-              {p.id} {p.version}
-            </small>
-          </li>
-        ))}
-      </ul>
+      <section className="card option">
+        <ul data-dev-plugins>
+          {dev.length === 0 && (
+            <li className="muted">{t("dev.none", lang)}</li>
+          )}
+          {dev.map((p) => (
+            <li key={p.id}>
+              <strong>{pick(p.name, lang, p.id)}</strong>
+              <small>
+                {p.id} {p.version}
+              </small>
+            </li>
+          ))}
+        </ul>
+        <button
+          type="button"
+          className="btn primary"
+          data-load-folder
+          onClick={() =>
+            void run(async () => {
+              const path = await api.pickFolder();
+              if (path) await api.loadDevPlugin(path);
+            })
+          }
+        >
+          {t("dev.load", lang)}
+        </button>
+      </section>
 
-      <h3>{t("dev.logs", lang)}</h3>
-      <select
-        data-log-of
-        aria-label={t("dev.logs", lang)}
-        value={of ?? ""}
-        onChange={(e) => {
-          setLogs([]);
-          setOf(e.target.value || null);
-        }}
-      >
-        <option value="">{t("dev.allLogs", lang)}</option>
-        {book?.instances.map((i) => (
-          <option key={i.id} value={i.id}>
-            {nameOf(i.pluginId)} ({i.id.slice(0, 8)})
-          </option>
-        ))}
-      </select>
-      <button
-        type="button"
-        data-copy-logs
-        disabled={logs.length === 0}
-        onClick={() =>
-          void run(() => api.copyText(logs.map(text).join("\n"))).then(setCopied)
-        }
-      >
-        {t("dev.copy", lang)}
-      </button>
-      {copied && <span role="status">{t("dev.copied", lang)}</span>}
-      <button
-        type="button"
-        data-open-logs
-        onClick={() => void run(() => api.openLogFolder())}
-      >
-        {t("dev.openLogs", lang)}
-      </button>
-      <button
-        type="button"
-        data-devtools
-        onClick={() => void run(() => api.openOverlayDevtools())}
-      >
-        {t("dev.devtools", lang)}
-      </button>
-      <pre
-        data-logs
-        style={{ maxHeight: 320, overflow: "auto", whiteSpace: "pre-wrap" }}
-      >
+      <div className="log-bar">
+        <h3>{t("dev.logs", lang)}</h3>
+        <select
+          className="input"
+          data-log-of
+          aria-label={t("dev.logsOf", lang)}
+          value={of ?? ""}
+          onChange={(e) => {
+            setLogs([]);
+            setOf(e.target.value || null);
+          }}
+        >
+          <option value="">{t("dev.allLogs", lang)}</option>
+          {book?.instances.map((i) => (
+            <option key={i.id} value={i.id}>
+              {nameOf(i.pluginId)} ({i.id.slice(0, 8)})
+            </option>
+          ))}
+        </select>
+        <span className="grow" role="status">
+          {copied && t("dev.copied", lang)}
+        </span>
+        <button
+          type="button"
+          className="btn"
+          data-copy-logs
+          disabled={logs.length === 0}
+          onClick={() =>
+            void run(() => api.copyText(logs.map(text).join("\n"))).then(
+              setCopied,
+            )
+          }
+        >
+          {t("dev.copy", lang)}
+        </button>
+        <button
+          type="button"
+          className="btn"
+          data-open-logs
+          onClick={() => void run(() => api.openLogFolder())}
+        >
+          {t("dev.openLogs", lang)}
+        </button>
+        <button
+          type="button"
+          className="btn"
+          data-devtools
+          onClick={() => void run(() => api.openOverlayDevtools())}
+        >
+          {t("dev.devtools", lang)}
+        </button>
+      </div>
+      <pre data-logs tabIndex={0} aria-label={t("dev.logs", lang)}>
         {logs.map(text).join("\n")}
       </pre>
     </div>

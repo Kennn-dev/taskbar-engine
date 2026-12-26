@@ -1,6 +1,7 @@
 //! Context Scene Composition: cảnh, instance, bố cục, cài đặt chung.
 
 pub mod asset_ref;
+pub mod avatar;
 pub mod global_settings;
 pub mod instance;
 pub mod layout;

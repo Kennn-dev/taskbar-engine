@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { SettingsForm } from "./SettingsForm";
+import { isChanged, SettingsForm } from "./SettingsForm";
 import { controlRegistry } from "./controlRegistry";
 import type { SettingDef } from "../api/client";
 
@@ -266,5 +266,31 @@ describe("SettingsForm", () => {
     fireEvent.click(field("pic", "button"));
     expect(onPickImage).toHaveBeenCalledWith("pic");
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("range_number_box_snaps_to_a_step_inside_the_limits", () => {
+    const { onChange } = setup();
+    const box = field("speed", 'input[type="number"]');
+    expect(box.value).toBe("4");
+    fireEvent.change(box, { target: { value: "11" } });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.change(box, { target: { value: "2.7" } });
+    expect(onChange).toHaveBeenLastCalledWith("speed", 2.5);
+  });
+
+  it("changed_only_when_a_value_differs_from_its_default", () => {
+    expect(isChanged(defs, {})).toBe(false);
+    const same = {
+      label: "x",
+      speed: 4,
+      on: true,
+      pic: { kind: "bundled", path: "dot.png" },
+    };
+    expect(isChanged(defs, same)).toBe(false);
+    expect(isChanged(defs, { ...same, speed: 4.5 })).toBe(true);
+    const own = { kind: "userFile", path: "dot.png" };
+    expect(isChanged(defs, { ...same, pic: own })).toBe(true);
+    // Giá trị cũ của một tùy chỉnh plugin không còn: đặt lại cũng không đổi gì.
+    expect(isChanged(defs, { gone: 1 })).toBe(false);
   });
 });

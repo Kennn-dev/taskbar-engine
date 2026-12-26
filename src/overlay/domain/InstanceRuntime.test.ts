@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
-import { InstanceRuntime } from "./InstanceRuntime";
+import css from "../index.html?raw";
+import { DESTROY_GRACE_MS, InstanceRuntime } from "./InstanceRuntime";
 import { FakeBridge, FakeChannel, instance, state } from "./testkit";
 
 let container: HTMLElement;
@@ -147,10 +148,38 @@ describe("InstanceRuntime", () => {
     expect(channel.kinds().at(-1)).toBe("destroy");
     expect(rt.state).toBe("destroyed");
     expect(rt.source()).toBeNull();
-    // Iframe vẫn còn (ẩn) để plugin kịp nhận `destroy`, rồi mới gỡ.
-    expect(iframe().style.visibility).toBe("hidden");
+    // Iframe vẫn còn (mờ dần) để plugin kịp nhận `destroy`, rồi mới gỡ.
+    expect(iframe().style.opacity).toBe("0");
+    expect(iframe().style.pointerEvents).toBe("none");
+    expect(iframe().dataset.leaving).toBeDefined();
     timers.forEach((t) => t());
     expect(iframe()).toBeNull();
+  });
+
+  it("fades_in_to_its_own_opacity_once_the_page_has_loaded", () => {
+    const rt = runtime({ opacity: 0.6 });
+    expect(iframe().style.opacity).toBe("0");
+    // Đổi cỡ lúc đang nạp không làm nó hiện sớm.
+    rt.resize(state({ taskbarHeight: 48 }));
+    expect(iframe().style.opacity).toBe("0");
+    iframe().dispatchEvent(new Event("load"));
+    expect(iframe().style.opacity).toBe("0.6");
+  });
+
+  it("leaving_while_paused_stays_hidden", () => {
+    const rt = new InstanceRuntime(instance("a"), state(), bridge, () => channel, () => {});
+    rt.mount(container);
+    load(rt);
+    rt.pause();
+    rt.destroy();
+    expect(iframe().style.visibility).toBe("hidden");
+  });
+
+  it("fade_ends_before_the_frame_is_removed_and_respects_reduced_motion", () => {
+    const leave = /iframe\[data-leaving\] \{ transition: opacity (\d+)ms/.exec(css)![1];
+    expect(Number(leave)).toBeLessThan(DESTROY_GRACE_MS);
+    expect(css).toMatch(/#stage iframe \{ transition: opacity \d+ms/);
+    expect(css).toMatch(/prefers-reduced-motion: reduce\) \{\s*#stage iframe, #stage iframe\[data-leaving\] \{ transition: none/);
   });
 
   it("resize_only_posted_when_plugin_geometry_changes", () => {

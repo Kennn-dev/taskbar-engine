@@ -127,6 +127,28 @@ impl KvStore for JsonKvStore {
         // Chỉ xóa được khi rỗng: không đụng file khác của instance.
         let _ = fs::remove_dir(dir);
     }
+
+    fn erase(&self, owner: &KvOwner) -> Result<(), StorageError> {
+        let path = self.file(owner);
+        let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+            return Ok(());
+        };
+        let name = name.to_string_lossy().into_owned();
+        let entries = match fs::read_dir(dir) {
+            Ok(rd) => rd,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => return Err(storage(e)),
+        };
+        for e in entries {
+            let e = e.map_err(storage)?;
+            let f = e.file_name().to_string_lossy().into_owned();
+            // `kv.json`, `kv.json.tmp`, `kv.json.bak`, `kv.json.bak.1`…
+            if f == name || f.strip_prefix(&name).is_some_and(|r| r.starts_with('.')) {
+                fs::remove_file(e.path()).map_err(storage)?;
+            }
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -310,5 +332,24 @@ mod tests {
             .save(&plugin("nhat.pet"), &map(json!({ "a": deep })))
             .is_err());
         assert_eq!(kv.load(&plugin("nhat.pet")).unwrap()["a"], json!(1));
+    }
+
+    #[test]
+    fn erase_removes_backups_too_and_nothing_else() {
+        let tmp = TempDir::new("kv-erase");
+        let (inst, plugins) = (tmp.path().join("instances"), tmp.path().join("plugin-data"));
+        let kv = JsonKvStore::new(inst, plugins.clone());
+        let owner = |s: &str| KvOwner::Plugin(PluginId::parse(s).unwrap());
+        let data: Map<String, Value> = [("a".to_owned(), json!(1))].into_iter().collect();
+        for id in ["nhat.pet", "nhat.pet2"] {
+            kv.save(&owner(id), &data).unwrap();
+        }
+        fs::write(plugins.join("p_nhat.pet.json.bak.1"), "x").unwrap();
+        kv.erase(&owner("nhat.pet")).unwrap();
+        kv.erase(&owner("nhat.none")).unwrap();
+        assert_eq!(
+            crate::infrastructure::test_support::tree(&plugins),
+            ["p_nhat.pet2.json"]
+        );
     }
 }

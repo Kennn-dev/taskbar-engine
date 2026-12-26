@@ -3,12 +3,14 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use super::catalog_service::ImportPreview;
+use super::backup_service::{BackupPreview, BackupStatus};
+use super::catalog_service::{ImportPreview, PluginCard, PluginIcon};
 use super::plugin_transfer::ImportDone;
+use super::ports::RestoreOutcome;
 use super::scene_resolver::LayoutDto;
 use crate::domain::catalog::capabilities::Capability;
 use crate::domain::catalog::manifest::LayoutKind;
-use crate::domain::catalog::plugin::{Plugin, PluginSource};
+use crate::domain::catalog::plugin::PluginSource;
 use crate::domain::catalog::setting_schema::{SettingDef, SettingKind};
 use crate::domain::scene::global_settings::{GlobalPatch, GlobalSettings, OverflowMode};
 use crate::domain::scene::instance::{Instance, InstanceStatus};
@@ -193,6 +195,13 @@ impl From<&SettingDef> for SettingDefDto {
 pub struct PluginDto {
     pub id: String,
     pub name: LocalizedDto,
+    pub author: Option<String>,
+    pub description: Option<LocalizedDto>,
+    /// Biểu tượng dạng URL `data:`, dùng thẳng cho `<img>`.
+    pub icon: Option<String>,
+    pub capabilities: Vec<CapabilityDto>,
+    /// Bản này đang che plugin có sẵn cùng id: gỡ nó thì bản có sẵn chạy lại.
+    pub hides_builtin: bool,
     pub version: String,
     /// `"builtin"`, `"installed"` hoặc `"dev"`.
     pub source: String,
@@ -213,12 +222,18 @@ pub struct RegionDto {
     pub to: f64,
 }
 
-impl From<&Plugin> for PluginDto {
-    fn from(p: &Plugin) -> Self {
+impl From<&PluginCard> for PluginDto {
+    fn from(c: &PluginCard) -> Self {
+        let p = &c.plugin;
         let m = p.manifest();
         Self {
             id: p.id().as_str().to_owned(),
             name: m.name().into(),
+            author: m.author().map(str::to_owned),
+            description: m.description().map(LocalizedDto::from),
+            icon: c.icon.as_ref().map(data_url),
+            capabilities: p.capabilities().iter().map(CapabilityDto::from).collect(),
+            hides_builtin: c.hides_builtin,
             version: m.version().to_string(),
             source: match p.source() {
                 PluginSource::Builtin => "builtin",
@@ -248,6 +263,27 @@ impl From<&Plugin> for PluginDto {
                 .collect(),
         }
     }
+}
+
+fn data_url(icon: &PluginIcon) -> String {
+    format!("data:{};base64,{}", icon.mime, base64(&icon.bytes))
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for c in bytes.chunks(3) {
+        let n = c.iter().fold(0u32, |n, b| n << 8 | u32::from(*b)) << (8 * (3 - c.len()));
+        for i in 0..4 {
+            // `k` byte cho ra `k + 1` ký tự, còn lại là `=`.
+            out.push(if i <= c.len() {
+                char::from(ABC[(n >> (18 - 6 * i) & 63) as usize])
+            } else {
+                '='
+            });
+        }
+    }
+    out
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
@@ -322,8 +358,13 @@ pub struct ImportPreviewDto {
     pub version: String,
     /// Bản đang cài, nếu đây là bản cập nhật.
     pub current_version: Option<String>,
+    pub description: Option<LocalizedDto>,
+    /// Biểu tượng dạng URL `data:`.
+    pub icon: Option<String>,
     pub capabilities: Vec<CapabilityDto>,
-    /// Gói kèm cấu hình: cài xong thì cảnh đang chạy có thêm một instance.
+    /// Bản cập nhật: những quyền bản đang cài chưa có.
+    pub new_capabilities: Vec<CapabilityDto>,
+    /// Gói kèm cấu hình: thêm vào cảnh thì dùng cấu hình đó.
     pub has_preset: bool,
 }
 
@@ -337,7 +378,10 @@ impl From<&ImportPreview> for ImportPreviewDto {
             author: m.author.clone(),
             version: m.version.clone(),
             current_version: p.current_version.clone(),
+            description: m.description.as_ref().map(LocalizedDto::from),
+            icon: p.icon.as_ref().map(data_url),
             capabilities: p.capabilities.iter().map(CapabilityDto::from).collect(),
+            new_capabilities: p.new_capabilities.iter().map(CapabilityDto::from).collect(),
             has_preset: p.has_preset,
         }
     }
@@ -349,8 +393,8 @@ impl From<&ImportPreview> for ImportPreviewDto {
 pub struct ImportDoneDto {
     pub plugin_id: String,
     pub instance_id: Option<String>,
-    /// Đã cài plugin nhưng không thêm được cấu hình kèm gói vào cảnh.
-    pub preset_failed: bool,
+    /// Đã cài plugin nhưng không thêm được vào cảnh.
+    pub add_failed: bool,
 }
 
 impl From<ImportDone> for ImportDoneDto {
@@ -358,7 +402,7 @@ impl From<ImportDone> for ImportDoneDto {
         Self {
             plugin_id: d.plugin_id,
             instance_id: d.instance_id.map(|i| i.to_string()),
-            preset_failed: d.preset_failed,
+            add_failed: d.add_failed,
         }
     }
 }
@@ -391,9 +435,78 @@ pub struct ValuesPatch(
 );
 
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
 pub struct SceneSummaryDto {
     pub id: String,
     pub name: String,
+    /// Plugin của từng instance trong cảnh (lặp lại nếu dùng nhiều lần).
+    /// Ảnh đại diện dạng `data:` URL.
+    pub avatar: Option<String>,
+    pub plugin_ids: Vec<String>,
+}
+
+/// File sao lưu trước khi khôi phục (lệnh `preview_backup`).
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupPreviewDto {
+    pub preview_id: String,
+    /// Mili giây Unix.
+    #[specta(type = specta_typescript::Number)]
+    pub created_ms: u64,
+    pub scenes: u32,
+    pub plugins: u32,
+}
+
+impl From<&BackupPreview> for BackupPreviewDto {
+    fn from(p: &BackupPreview) -> Self {
+        let n = |v: usize| u32::try_from(v).unwrap_or(u32::MAX);
+        Self {
+            preview_id: p.preview_id.clone(),
+            created_ms: p.created_ms,
+            scenes: n(p.scenes),
+            plugins: n(p.plugins),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupStatusDto {
+    /// Lần sao lưu gần nhất, mili giây Unix.
+    #[specta(type = Option<specta_typescript::Number>)]
+    pub last_backup_ms: Option<u64>,
+    /// Quay về được dữ liệu trước lần khôi phục gần nhất.
+    pub can_go_back: bool,
+}
+
+impl From<BackupStatus> for BackupStatusDto {
+    fn from(s: BackupStatus) -> Self {
+        Self {
+            last_backup_ms: s.last_backup_ms,
+            can_go_back: s.can_go_back,
+        }
+    }
+}
+
+/// App vừa khởi động lại để thay dữ liệu, và kết quả.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum RestoreOutcomeDto {
+    Restored,
+    WentBack,
+    Failed,
+    Stuck,
+}
+
+impl From<RestoreOutcome> for RestoreOutcomeDto {
+    fn from(o: RestoreOutcome) -> Self {
+        match o {
+            RestoreOutcome::Restored => Self::Restored,
+            RestoreOutcome::WentBack => Self::WentBack,
+            RestoreOutcome::Failed => Self::Failed,
+            RestoreOutcome::Stuck => Self::Stuck,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -493,12 +606,14 @@ pub struct SceneBookDto {
     pub global: GlobalDto,
     /// Cảnh đang chạy bật nhiều plugin hơn mức nên dùng (chỉ cảnh báo).
     pub too_many: bool,
+    /// Lần này là lần đầu mở app trên máy.
+    pub first_run: bool,
     /// Thứ tự mảng là thứ tự lớp: phần tử cuối nằm trên cùng.
     pub instances: Vec<InstanceDto>,
 }
 
-impl From<&SceneBook> for SceneBookDto {
-    fn from(b: &SceneBook) -> Self {
+impl SceneBookDto {
+    pub fn new(b: &SceneBook, first_run: bool) -> Self {
         let s = b.active_scene();
         Self {
             active_scene_id: s.id().to_string(),
@@ -514,10 +629,17 @@ impl From<&SceneBook> for SceneBookDto {
                 .map(|s| SceneSummaryDto {
                     id: s.id().to_string(),
                     name: s.name().as_str().to_owned(),
+                    avatar: s.avatar().map(|a| a.as_str().to_owned()),
+                    plugin_ids: s
+                        .instances()
+                        .iter()
+                        .map(|i| i.plugin_id().as_str().to_owned())
+                        .collect(),
                 })
                 .collect(),
             global: b.global().into(),
             too_many: s.exceeds_soft_limit(),
+            first_run,
             instances: s.instances().iter().map(InstanceDto::from).collect(),
         }
     }
@@ -542,6 +664,25 @@ mod tests {
             default: Value::from(1),
         };
         assert_eq!(serde_json::to_value(&u).unwrap()["typeName"], "slider3d");
+    }
+
+    #[test]
+    fn icon_becomes_a_data_url() {
+        for (raw, coded) in [
+            ("", ""),
+            ("f", "Zg=="),
+            ("fo", "Zm8="),
+            ("foo", "Zm9v"),
+            ("foob", "Zm9vYg=="),
+        ] {
+            assert_eq!(base64(raw.as_bytes()), coded);
+        }
+        assert_eq!(base64(&[0xfb, 0xff, 0xfe]), "+//+");
+        let icon = PluginIcon {
+            mime: "image/png",
+            bytes: b"foo".to_vec(),
+        };
+        assert_eq!(data_url(&icon), "data:image/png;base64,Zm9v");
     }
 
     #[test]

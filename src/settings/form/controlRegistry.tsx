@@ -1,8 +1,10 @@
 // Mỗi loại tùy chỉnh (spec mục 4) có một control. Thêm loại mới = thêm một dòng ở đây.
-import { useEffect, useRef, useState, type ReactElement } from "react";
+import type { ReactElement } from "react";
 import type { SettingDef, SettingKind } from "../api/client";
 import { pick, t, type Lang } from "../i18n";
-import { Slider } from "./Slider";
+import { Switch } from "../ui/Switch";
+import { NumberBox } from "./NumberBox";
+import { useDraft } from "./useDraft";
 import { useLatest } from "./useLatest";
 
 export interface ControlProps<
@@ -23,47 +25,13 @@ const str = (v: unknown, d: string) => (typeof v === "string" ? v : d);
 const num = (v: unknown, d: number) =>
   typeof v === "number" && Number.isFinite(v) ? v : d;
 
-/**
- * Bản nháp cho ô gõ chữ. Giá trị từ Rust về chậm (IPC + lưu file), nên ô giữ chữ
- * đang gõ; chỉ nhận lại giá trị từ props khi ô không có focus. Trong lúc bộ gõ
- * (Telex/Unikey, IME) đang ghép chữ thì chưa gửi, gửi một lần khi ghép xong.
- */
-function useDraft(external: string, send: (v: string) => void) {
-  const [draft, setDraft] = useState(external);
-  const focused = useRef(false);
-  const composing = useRef(false);
-  useEffect(() => {
-    if (!focused.current) setDraft(external);
-  }, [external]);
-  return {
-    value: draft,
-    onFocus: () => {
-      focused.current = true;
-    },
-    onBlur: () => {
-      focused.current = false;
-      setDraft(external);
-    },
-    onCompositionStart: () => {
-      composing.current = true;
-    },
-    onCompositionEnd: (e: { currentTarget: { value: string } }) => {
-      composing.current = false;
-      send(e.currentTarget.value);
-    },
-    onChange: (e: { target: { value: string } }) => {
-      setDraft(e.target.value);
-      if (!composing.current) send(e.target.value);
-    },
-  };
-}
-
 function TextControl({ def, value, lang, onChange }: ControlProps<"text">) {
   const k = def.kind;
   const d = useDraft(str(value, k.default), onChange);
   return (
     <input
       type="text"
+      className="input"
       {...d}
       maxLength={k.maxLength ?? undefined}
       placeholder={k.placeholder ? pick(k.placeholder, lang, "") : undefined}
@@ -74,7 +42,12 @@ function TextControl({ def, value, lang, onChange }: ControlProps<"text">) {
 function TextareaControl({ def, value, onChange }: ControlProps<"textarea">) {
   const d = useDraft(str(value, def.kind.default), onChange);
   return (
-    <textarea {...d} maxLength={def.kind.maxLength ?? undefined} rows={3} />
+    <textarea
+      className="input"
+      {...d}
+      maxLength={def.kind.maxLength ?? undefined}
+      rows={3}
+    />
   );
 }
 
@@ -88,6 +61,7 @@ function NumberControl({ def, value, onChange }: ControlProps<"number">) {
   return (
     <input
       type="number"
+      className="input"
       {...d}
       min={k.min ?? undefined}
       max={k.max ?? undefined}
@@ -96,34 +70,41 @@ function NumberControl({ def, value, onChange }: ControlProps<"number">) {
   );
 }
 
-function RangeControl({ def, value, onChange }: ControlProps<"range">) {
-  const k = def.kind;
-  const v = num(value, k.default);
+function RangeControl({ def, value, lang, onChange }: ControlProps<"range">) {
+  const { min, max, step, default: initial } = def.kind;
+  const [shown, change] = useLatest(num(value, initial), onChange);
+  const set = (v: number) => change(() => v);
   return (
-    <Slider
-      value={v}
-      min={k.min}
-      max={k.max}
-      step={k.step}
-      onChange={onChange}
-    />
+    <span className="range">
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={shown}
+        onChange={(e) => set(Number(e.target.value))}
+      />
+      <NumberBox
+        aria-label={pick(def.label, lang, def.key)}
+        min={min}
+        max={max}
+        step={step}
+        value={shown}
+        onChange={set}
+      />
+    </span>
   );
 }
 
 function BooleanControl({ def, value, onChange }: ControlProps<"boolean">) {
   const v = typeof value === "boolean" ? value : def.kind.default;
-  return (
-    <input
-      type="checkbox"
-      checked={v}
-      onChange={(e) => onChange(e.target.checked)}
-    />
-  );
+  return <Switch checked={v} onChange={onChange} />;
 }
 
 function SelectControl({ def, value, lang, onChange }: ControlProps<"select">) {
   return (
     <select
+      className="input"
       value={str(value, def.kind.default)}
       onChange={(e) => onChange(e.target.value)}
     >
@@ -141,6 +122,7 @@ function ColorControl({ def, value, onChange }: ControlProps<"color">) {
   return (
     <input
       type="color"
+      className="input color"
       value={shown}
       onChange={(e) => {
         const v = e.target.value;
@@ -168,14 +150,14 @@ function ImageControl({
   onPickImage,
 }: ControlProps<"image">) {
   return (
-    <>
-      <span>
+    <span className="image">
+      <span className="image-name">
         {imageName(value, def.kind.default) ?? t("form.noImage", lang)}
       </span>
-      <button type="button" onClick={onPickImage}>
+      <button type="button" className="btn" onClick={onPickImage}>
         {t("form.pickImage", lang)}
       </button>
-    </>
+    </span>
   );
 }
 
@@ -185,6 +167,7 @@ function FontControl({ def, value, fonts, onChange }: ControlProps<"font">) {
   const list = fonts.includes(v) ? fonts : [v, ...fonts];
   return (
     <select
+      className="input"
       value={v}
       onChange={(e) => onChange(e.target.value)}
       style={{ fontFamily: v }}

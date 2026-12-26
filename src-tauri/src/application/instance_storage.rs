@@ -1,14 +1,15 @@
 //! Use case `decor.storage` (spec mục 8): mỗi instance một bộ `key → giá trị JSON`, và mỗi
 //! plugin một bộ dùng chung giữa các instance. Mỗi bộ tối đa 1 MB. Overlay gọi qua lệnh `storage_get` / `storage_set` / `storage_remove`.
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::errors::{AppError, AppErrorCode};
 use super::ports::{InstanceLookup, KvOwner, KvStore};
-use crate::domain::shared::ids::InstanceId;
+use crate::domain::shared::ids::{InstanceId, PluginId};
 
 /// Trần dung lượng của một bộ storage: độ dài JSON gọn của cả bộ, tính bằng byte.
 pub const STORAGE_QUOTA_BYTES: usize = 1_048_576;
@@ -40,7 +41,9 @@ pub struct InstanceStorage {
     store: Arc<dyn KvStore>,
     instances: Arc<dyn InstanceLookup>,
     /// Đọc → sửa → ghi phải liền một mạch, kể cả khi lệnh chạy song song trên thread pool.
-    lock: Mutex<()>,
+    /// Bên trong là các plugin vừa bị xóa dữ liệu: bản cũ còn chạy thêm giây lát, và lần
+    /// lưu cuối của nó không được dựng lại dữ liệu đã xóa.
+    lock: Mutex<HashSet<PluginId>>,
 }
 
 impl InstanceStorage {
@@ -48,8 +51,39 @@ impl InstanceStorage {
         Self {
             store,
             instances,
-            lock: Mutex::new(()),
+            lock: Mutex::new(HashSet::new()),
         }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, HashSet<PluginId>> {
+        self.lock.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Xóa mọi thứ plugin đã lưu: chỗ dùng chung và chỗ riêng của từng instance. Từ đây
+    /// plugin không ghi được gì, tới khi `allow` (nó được cài lại). Một chỗ xóa lỗi thì vẫn
+    /// xóa các chỗ còn lại, rồi báo `EraseFailed`.
+    pub fn erase_plugin(&self, plugin: &PluginId) -> Result<(), AppError> {
+        let owners = self
+            .instances
+            .instances_of(plugin)
+            .into_iter()
+            .map(KvOwner::Instance)
+            .chain([KvOwner::Plugin(plugin.clone())]);
+        let mut erased = self.lock();
+        erased.insert(plugin.clone());
+        let failed: Vec<String> = owners
+            .filter_map(|o| self.store.erase(&o).err())
+            .map(|e| e.to_string())
+            .collect();
+        if failed.is_empty() {
+            return Ok(());
+        }
+        Err(AppError::with(AppErrorCode::EraseFailed, failed.join("; ")))
+    }
+
+    /// Plugin được cài lại: cho ghi như thường.
+    pub fn allow(&self, plugin: &PluginId) {
+        self.lock().remove(plugin);
     }
 
     pub fn get(
@@ -58,8 +92,8 @@ impl InstanceStorage {
         id: &InstanceId,
         key: &str,
     ) -> Result<Option<Value>, AppError> {
-        let owner = self.owner(scope, id)?;
-        let _g = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
+        let (_, owner) = self.owner(scope, id)?;
+        let _g = self.lock();
         Ok(self.store.load(&owner)?.get(key).cloned())
     }
 
@@ -71,14 +105,21 @@ impl InstanceStorage {
         key: &str,
         value: Value,
     ) -> Result<(), AppError> {
-        let owner = self.owner(scope, id)?;
-        let saved = self.set_locked(&owner, key, value);
+        let (plugin, owner) = self.owner(scope, id)?;
+        let saved = self.set_locked(&plugin, &owner, key, value);
         self.discard_if_gone(&owner)?;
         saved
     }
 
-    fn set_locked(&self, owner: &KvOwner, key: &str, value: Value) -> Result<(), AppError> {
-        let _g = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
+    fn set_locked(
+        &self,
+        plugin: &PluginId,
+        owner: &KvOwner,
+        key: &str,
+        value: Value,
+    ) -> Result<(), AppError> {
+        let erased = self.lock();
+        not_erased(&erased, plugin)?;
         let mut data = self.store.load(owner)?;
         data.insert(key.to_owned(), value);
         let size = serde_json::to_vec(&data)
@@ -95,14 +136,15 @@ impl InstanceStorage {
 
     /// Không có key thì không làm gì.
     pub fn remove(&self, scope: StorageScope, id: &InstanceId, key: &str) -> Result<(), AppError> {
-        let owner = self.owner(scope, id)?;
-        let saved = self.remove_locked(&owner, key);
+        let (plugin, owner) = self.owner(scope, id)?;
+        let saved = self.remove_locked(&plugin, &owner, key);
         self.discard_if_gone(&owner)?;
         saved
     }
 
-    fn remove_locked(&self, owner: &KvOwner, key: &str) -> Result<(), AppError> {
-        let _g = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
+    fn remove_locked(&self, plugin: &PluginId, owner: &KvOwner, key: &str) -> Result<(), AppError> {
+        let erased = self.lock();
+        not_erased(&erased, plugin)?;
         let mut data = self.store.load(owner)?;
         if data.remove(key).is_none() {
             return Ok(());
@@ -120,8 +162,9 @@ impl InstanceStorage {
             return Ok(());
         };
         let alive = self.owner(StorageScope::Instance, id);
-        if alive.is_err() {
-            let _g = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
+        // Còn hoàn tác được thì giữ dữ liệu, kể cả lần ghi vừa rồi.
+        if alive.is_err() && !self.instances.can_come_back(id) {
+            let _g = self.lock();
             self.store.discard(id);
         }
         alive.map(|_| ())
@@ -129,16 +172,27 @@ impl InstanceStorage {
 
     /// Instance đã gỡ (hoặc id lạ) không được đọc hay ghi gì. Plugin lấy từ dữ liệu cảnh,
     /// không lấy từ bên gọi: plugin không chỉ được chỗ lưu của plugin khác.
-    fn owner(&self, scope: StorageScope, id: &InstanceId) -> Result<KvOwner, AppError> {
+    fn owner(&self, scope: StorageScope, id: &InstanceId) -> Result<(PluginId, KvOwner), AppError> {
         let plugin = self
             .instances
             .plugin_of(id)
             .ok_or_else(|| AppError::with(AppErrorCode::InstanceNotFound, id.to_string()))?;
-        Ok(match scope {
+        let owner = match scope {
             StorageScope::Instance => KvOwner::Instance(*id),
-            StorageScope::Plugin => KvOwner::Plugin(plugin),
-        })
+            StorageScope::Plugin => KvOwner::Plugin(plugin.clone()),
+        };
+        Ok((plugin, owner))
     }
+}
+
+fn not_erased(erased: &HashSet<PluginId>, plugin: &PluginId) -> Result<(), AppError> {
+    if erased.contains(plugin) {
+        return Err(AppError::with(
+            AppErrorCode::PluginNotFound,
+            plugin.as_str(),
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -156,6 +210,7 @@ mod tests {
         saves: Mutex<u32>,
         /// Giả lập instance bị gỡ đúng lúc đang ghi.
         remove_on_save: Option<Arc<Known>>,
+        fail_erase: Option<KvOwner>,
         /// Ghi dở rồi lỗi (đĩa đầy, đổi tên thất bại).
         fail_save: bool,
     }
@@ -184,14 +239,35 @@ mod tests {
         fn discard(&self, i: &InstanceId) {
             self.data.lock().unwrap().remove(&KvOwner::Instance(*i));
         }
+        fn erase(&self, o: &KvOwner) -> Result<(), StorageError> {
+            if self.fail_erase.as_ref() == Some(o) {
+                return Err(StorageError("đang bị khóa".into()));
+            }
+            self.data.lock().unwrap().remove(o);
+            Ok(())
+        }
     }
 
+    /// Instance đang có, và instance vừa gỡ mà còn hoàn tác được.
     #[derive(Default)]
-    struct Known(Mutex<HashMap<InstanceId, PluginId>>);
+    struct Known(
+        Mutex<HashMap<InstanceId, PluginId>>,
+        Mutex<Option<InstanceId>>,
+    );
 
     impl InstanceLookup for Known {
         fn plugin_of(&self, id: &InstanceId) -> Option<PluginId> {
             self.0.lock().unwrap().get(id).cloned()
+        }
+        fn can_come_back(&self, id: &InstanceId) -> bool {
+            self.1.lock().unwrap().as_ref() == Some(id)
+        }
+        fn instances_of(&self, plugin: &PluginId) -> Vec<InstanceId> {
+            let all = self.0.lock().unwrap();
+            all.iter()
+                .filter(|(_, p)| *p == plugin)
+                .map(|(i, _)| *i)
+                .collect()
         }
     }
 
@@ -206,14 +282,17 @@ mod tests {
     /// Instance 1, 2, 3; 1 và 3 cùng một plugin.
     fn fixture() -> (InstanceStorage, Arc<MemKv>) {
         let kv = Arc::new(MemKv::default());
-        let known = Known(Mutex::new(
-            [
-                (iid(1), pid("nhat.pet")),
-                (iid(2), pid("nhat.other")),
-                (iid(3), pid("nhat.pet")),
-            ]
-            .into(),
-        ));
+        let known = Known(
+            Mutex::new(
+                [
+                    (iid(1), pid("nhat.pet")),
+                    (iid(2), pid("nhat.other")),
+                    (iid(3), pid("nhat.pet")),
+                ]
+                .into(),
+            ),
+            Mutex::default(),
+        );
         (InstanceStorage::new(kv.clone(), Arc::new(known)), kv)
     }
 
@@ -285,7 +364,10 @@ mod tests {
     fn storage_write_racing_with_removal_leaves_nothing() {
         for (remove_key, fail_save) in [(false, false), (true, false), (false, true), (true, true)]
         {
-            let known = Arc::new(Known(Mutex::new([(iid(1), pid("nhat.pet"))].into())));
+            let known = Arc::new(Known(
+                Mutex::new([(iid(1), pid("nhat.pet"))].into()),
+                Mutex::default(),
+            ));
             let kv = Arc::new(MemKv {
                 remove_on_save: Some(known.clone()),
                 fail_save,
@@ -353,7 +435,10 @@ mod tests {
 
     #[test]
     fn plugin_scope_survives_removal_racing_with_write() {
-        let known = Arc::new(Known(Mutex::new([(iid(1), pid("nhat.pet"))].into())));
+        let known = Arc::new(Known(
+            Mutex::new([(iid(1), pid("nhat.pet"))].into()),
+            Mutex::default(),
+        ));
         let kv = Arc::new(MemKv {
             remove_on_save: Some(known.clone()),
             ..MemKv::default()
@@ -362,5 +447,65 @@ mod tests {
         s.set(Plugin, &iid(1), "pet", json!(5)).unwrap();
         let data = kv.data.lock().unwrap();
         assert_eq!(data[&KvOwner::Plugin(pid("nhat.pet"))]["pet"], json!(5));
+    }
+
+    /// Gỡ instance đúng lúc nó đang ghi, nhưng người dùng còn hoàn tác được.
+    #[test]
+    fn write_during_an_undoable_removal_keeps_the_data() {
+        let known = Arc::new(Known(
+            Mutex::new([(iid(1), pid("nhat.pet"))].into()),
+            Mutex::new(Some(iid(1))),
+        ));
+        let kv = Arc::new(MemKv {
+            remove_on_save: Some(known.clone()),
+            ..MemKv::default()
+        });
+        let s = InstanceStorage::new(kv.clone(), known);
+        assert!(s.set(Instance, &iid(1), "n", json!(1)).is_err());
+        let data = kv.data.lock().unwrap();
+        assert!(data.contains_key(&KvOwner::Instance(iid(1))));
+    }
+
+    #[test]
+    fn one_failed_erase_does_not_stop_the_others() {
+        let known = Arc::new(Known(
+            Mutex::new([(iid(1), pid("nhat.pet"))].into()),
+            Mutex::default(),
+        ));
+        let kv = Arc::new(MemKv {
+            fail_erase: Some(KvOwner::Instance(iid(1))),
+            ..MemKv::default()
+        });
+        let s = InstanceStorage::new(kv.clone(), known);
+        s.set(Instance, &iid(1), "n", json!(1)).unwrap();
+        s.set(Plugin, &iid(1), "pet", json!(1)).unwrap();
+        let e = s.erase_plugin(&pid("nhat.pet")).unwrap_err();
+        assert_eq!(e.code, AppErrorCode::EraseFailed);
+        let data = kv.data.lock().unwrap();
+        assert!(!data.contains_key(&KvOwner::Plugin(pid("nhat.pet"))));
+    }
+
+    #[test]
+    fn erase_plugin_removes_all_its_data_and_refuses_late_writes() {
+        let (s, kv) = fixture();
+        for i in [1, 2, 3] {
+            s.set(Instance, &iid(i), "n", json!(i)).unwrap();
+            s.set(Plugin, &iid(i), "pet", json!(i)).unwrap();
+        }
+        s.erase_plugin(&pid("nhat.pet")).unwrap();
+        let left: std::collections::HashSet<_> = kv.data.lock().unwrap().keys().cloned().collect();
+        let other = [
+            KvOwner::Instance(iid(2)),
+            KvOwner::Plugin(pid("nhat.other")),
+        ];
+        assert_eq!(left, other.into());
+
+        // Bản cũ còn chạy thêm giây lát và tự lưu lần cuối.
+        assert!(s.set(Plugin, &iid(1), "pet", json!(9)).is_err());
+        assert!(s.set(Instance, &iid(1), "n", json!(9)).is_err());
+        assert_eq!(s.get(Plugin, &iid(1), "pet").unwrap(), None);
+        s.set(Plugin, &iid(2), "pet", json!(9)).unwrap();
+        s.allow(&pid("nhat.pet"));
+        s.set(Plugin, &iid(1), "pet", json!(1)).unwrap();
     }
 }
