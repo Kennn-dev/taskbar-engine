@@ -2,6 +2,7 @@
 
 pub mod backup_service;
 pub mod catalog_service;
+pub mod data_url;
 pub mod dev_log;
 pub mod dev_reload;
 pub mod errors;

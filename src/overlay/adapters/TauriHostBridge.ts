@@ -3,6 +3,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import {
   commands,
   type InstanceRegionsDto,
+  type MediaAction,
   type OverlayState,
   type ResolvedScene,
   type StorageScope,
@@ -23,7 +24,7 @@ function show(v: unknown): string {
 }
 
 /** Lỗi Rust (`AppError { code, detail }`) thành `Error` có mã ở đầu, để plugin đọc được. */
-function storageError(e: unknown): Error {
+function hostError(e: unknown): Error {
   if (typeof e === "object" && e !== null && typeof (e as { code?: unknown }).code === "string") {
     const { code, detail } = e as { code: string; detail?: string | null };
     return new Error(detail ? `${code}: ${detail}` : code);
@@ -49,7 +50,7 @@ export class TauriHostBridge implements HostBridge {
       if (this.tails.get(instanceId) === settled) this.tails.delete(instanceId);
     });
     return run.catch((e: unknown) => {
-      throw storageError(e);
+      throw hostError(e);
     });
   }
 
@@ -94,6 +95,20 @@ export class TauriHostBridge implements HostBridge {
       await commands.pluginHung(pluginId);
     } catch (e) {
       console.error("[overlay] plugin_hung lỗi", e);
+    }
+  }
+  async mediaControl(action: MediaAction): Promise<boolean> {
+    try {
+      return await commands.mediaControl(action);
+    } catch (e) {
+      throw hostError(e);
+    }
+  }
+  async setAudible(on: boolean): Promise<void> {
+    try {
+      await commands.setOverlayAudible(on);
+    } catch (e) {
+      throw hostError(e);
     }
   }
   reportSubscriptions(names: string[]): void {

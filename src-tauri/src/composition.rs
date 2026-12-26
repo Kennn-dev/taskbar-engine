@@ -15,8 +15,9 @@ use crate::application::interaction_tracker::InteractionTracker;
 use crate::application::overlay_coordinator::{OverlayCoordinator, RefreshQueue};
 use crate::application::plugin_transfer::PluginTransfer;
 use crate::application::ports::{
-    AutostartControl, Clock, DevFolderWatch, EventPublisher, FontCatalog, LogFiles, OverlaySurface,
-    PluginProcessControl, PointerProbe, RestoreOutcome, SystemProbe,
+    AutostartControl, Clock, DevFolderWatch, EventPublisher, FontCatalog, LogFiles,
+    MediaController, OverlayAudio, OverlaySurface, PluginProcessControl, PointerProbe,
+    RestoreOutcome, SystemProbe,
 };
 use crate::application::scene_resolver::ResolvedScene;
 use crate::application::scene_service::{SceneDeps, SceneService};
@@ -47,6 +48,8 @@ pub struct Platform {
     pub autostart: Arc<dyn AutostartControl>,
     pub dev_folders: Arc<dyn DevFolderWatch>,
     pub logs: Arc<dyn LogFiles>,
+    pub media: Arc<dyn MediaController>,
+    pub overlay_audio: Arc<dyn OverlayAudio>,
 }
 
 /// Mọi adapter app cần. Bản thật: `on_disk` + `TauriSink` + đồng hồ/`Platform` thật.
@@ -180,6 +183,8 @@ pub fn build(a: Adapters) -> AppState {
     AppState {
         dev,
         logs: os.logs,
+        media: os.media,
+        overlay_audio: os.overlay_audio,
         transfer: PluginTransfer::new(catalog.clone(), scenes.clone(), storage.clone()),
         global: GlobalControl::new(scenes.clone(), os.autostart),
         highlight: publisher,
@@ -375,6 +380,18 @@ mod tests {
         }
     }
 
+    struct NoAudio;
+    impl crate::application::ports::MediaController for NoAudio {
+        fn control(&self, _a: crate::application::ports::MediaAction) -> Result<bool, AppError> {
+            Ok(false)
+        }
+    }
+    impl crate::application::ports::OverlayAudio for NoAudio {
+        fn set_muted(&self, _muted: bool) -> Result<(), AppError> {
+            Ok(())
+        }
+    }
+
     struct NoFonts;
     impl crate::application::ports::FontCatalog for NoFonts {
         fn families(&self) -> Vec<String> {
@@ -456,6 +473,8 @@ mod tests {
                     autostart: Arc::new(NoAutostart),
                     dev_folders: watch,
                     logs: Arc::new(NoLogs),
+                    media: Arc::new(NoAudio),
+                    overlay_audio: Arc::new(NoAudio),
                 },
             )
             .unwrap(),
@@ -655,7 +674,7 @@ mod tests {
         let inst = &scene.instances[0];
         assert_eq!(inst.plugin_id, "dev.debug");
         assert_eq!(inst.entry_url, "http://tdp0.localhost/p/index.html?v=0.1.0");
-        assert_eq!(inst.signals.len(), 6);
+        assert_eq!(inst.signals.len(), 8);
         // Ảnh mặc định trong gói thành URL cùng origin.
         assert_eq!(
             inst.settings["picture"],
@@ -1175,7 +1194,16 @@ mod tests {
         let state = build_in(&tmp, Arc::new(Sink::default()));
         let known = state.signals.known().signals;
         assert_eq!(known, builtin_known().signals);
-        for n in ["cursor", "time", "audio", "brightness", "system", "mic"] {
+        for n in [
+            "cursor",
+            "time",
+            "audio",
+            "brightness",
+            "system",
+            "mic",
+            "media.nowPlaying",
+            "sys.load",
+        ] {
             assert!(known.iter().any(|s| s.to_string() == n), "{n}");
         }
         assert_eq!(state.catalog.known_capabilities().signals, known);
