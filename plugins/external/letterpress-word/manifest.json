@@ -1,0 +1,43 @@
+{
+  "id": "nhat.letterpress-word",
+  "name": { "vi": "Đố chữ xưởng in", "en": "Letterpress word" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Nhat",
+  "description": {
+    "vi": "Mỗi ngày một chữ bị xáo trong khuôn in cổ. Kéo các con chữ gỗ và chì về đúng chỗ, quay máy để in, và giữ chuỗi ngày. Cần bật cho phép click",
+    "en": "One scrambled word a day in an old print shop. Drag the wood and metal type into order, crank the press, and keep your streak. Needs clicks turned on"
+  },
+  "entry": "index.html",
+  "icon": "icon.png",
+  "layout": {
+    "default": "full",
+    "allowed": ["full", "region"],
+    "defaultRegion": { "from": 0.02, "to": 0.3 }
+  },
+  "interactive": true,
+  "signals": [],
+  "permissions": { "network": [] },
+  "settings": [
+    { "key": "lang", "type": "select", "label": { "vi": "Đố bằng tiếng", "en": "Word language" }, "default": "vi",
+      "options": [
+        { "value": "vi", "label": { "vi": "Tiếng Việt", "en": "Vietnamese" } },
+        { "value": "en", "label": { "vi": "Tiếng Anh", "en": "English" } }
+      ] },
+    { "key": "hint", "type": "boolean", "label": { "vi": "Hiện gợi ý", "en": "Show the hint" }, "default": true },
+    { "key": "mirror", "type": "boolean", "label": { "vi": "Chữ ngược như con chữ thật", "en": "Mirrored like real type" }, "default": false,
+      "description": { "vi": "Khó hơn: mặt chữ in ngược, chỉ xuôi lại khi in ra giấy", "en": "Harder: the type reads backwards until it is printed" } },
+    { "key": "stock", "type": "select", "label": { "vi": "Màu giấy", "en": "Paper" }, "default": "cream",
+      "options": [
+        { "value": "cream", "label": { "vi": "Kem", "en": "Cream" } },
+        { "value": "kraft", "label": { "vi": "Nâu bao xi măng", "en": "Kraft" } },
+        { "value": "night", "label": { "vi": "Đen", "en": "Black" } }
+      ] },
+    { "key": "place", "type": "select", "label": { "vi": "Chỗ đặt", "en": "Position" }, "default": "left",
+      "options": [
+        { "value": "left", "label": { "vi": "Bên trái", "en": "Left" } },
+        { "value": "center", "label": { "vi": "Ở giữa", "en": "Middle" } },
+        { "value": "right", "label": { "vi": "Bên phải (cạnh khay hệ thống)", "en": "Right (next to the tray)" } }
+      ] }
+  ]
+}
