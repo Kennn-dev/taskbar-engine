@@ -36,6 +36,7 @@ pub struct PluginSummary {
     pub id: String,
     pub name: LocalizedText,
     pub author: Option<String>,
+    pub description: Option<LocalizedText>,
     pub version: String,
     pub source: PluginSource,
     pub capabilities: Vec<Capability>,
@@ -50,6 +51,28 @@ pub struct ImportPreview {
     pub current_version: Option<String>,
     /// Gói kèm cấu hình: xác nhận xong thì cảnh đang chạy có thêm một instance.
     pub has_preset: bool,
+    /// Bản cập nhật: những quyền bản đang cài chưa có.
+    pub new_capabilities: Vec<Capability>,
+    pub icon: Option<PluginIcon>,
+}
+
+/// Biểu tượng lớn hơn mức này thì UI dùng hình thay thế.
+const MAX_ICON_BYTES: u64 = 512 * 1024;
+
+/// Nội dung file biểu tượng của plugin.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PluginIcon {
+    pub mime: &'static str,
+    pub bytes: Vec<u8>,
+}
+
+/// Một plugin và những gì cửa sổ cài đặt cần biết thêm về nó.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PluginCard {
+    pub plugin: Plugin,
+    pub icon: Option<PluginIcon>,
+    /// Bản này đang che một plugin có sẵn cùng id: gỡ nó thì bản có sẵn chạy lại.
+    pub hides_builtin: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -130,6 +153,37 @@ impl CatalogService {
             .collect()
     }
 
+    /// Mọi plugin kèm biểu tượng. Có đọc file (ngoài khóa).
+    pub fn cards(&self) -> Vec<PluginCard> {
+        let entries: Vec<(Entry, bool)> = {
+            let state = self.lock();
+            let hides = |e: &Entry| {
+                e.plugin.source() != PluginSource::Builtin
+                    && state.builtins.contains_key(e.plugin.id())
+            };
+            state
+                .plugins
+                .values()
+                .map(|e| (e.clone(), hides(e)))
+                .collect()
+        };
+        entries
+            .into_iter()
+            .map(|(e, hides_builtin)| PluginCard {
+                icon: self.icon(e.plugin.manifest(), &e.dir),
+                plugin: e.plugin,
+                hides_builtin,
+            })
+            .collect()
+    }
+
+    fn icon(&self, m: &Manifest, dir: &Path) -> Option<PluginIcon> {
+        let path = m.icon()?;
+        let mime = icon_mime(path)?;
+        let bytes = self.deps.repo.read_small_file(dir, path, MAX_ICON_BYTES)?;
+        Some(PluginIcon { mime, bytes })
+    }
+
     pub fn get(&self, id: &PluginId) -> Option<Plugin> {
         self.lock().plugins.get(id).map(|e| e.plugin.clone())
     }
@@ -153,6 +207,7 @@ impl CatalogService {
             }
         };
 
+        let icon = self.icon(&manifest, &staged.staging_dir);
         let now = self.deps.clock.now_ms();
         let (result, expired) = {
             let mut state = self.lock();
@@ -163,6 +218,7 @@ impl CatalogService {
                 None => Ok(()),
             };
             let current_version = current.map(|p| p.manifest().version().to_string());
+            let had = current.map(Plugin::capabilities);
             let result = check.map(|()| {
                 let preview_plugin = Plugin::new(manifest.clone(), PluginSource::Installed);
                 state.next_preview += 1;
@@ -175,9 +231,15 @@ impl CatalogService {
                         created_ms: now,
                     },
                 );
+                let capabilities = preview_plugin.capabilities();
                 ImportPreview {
                     preview_id,
-                    capabilities: preview_plugin.capabilities(),
+                    new_capabilities: had.map_or_else(Vec::new, |had| {
+                        let added = capabilities.iter().filter(|c| !had.contains(c));
+                        added.cloned().collect()
+                    }),
+                    icon,
+                    capabilities,
                     manifest_summary: summary(&preview_plugin),
                     is_update: current_version.is_some(),
                     current_version,
@@ -382,6 +444,21 @@ fn choose(entries: Vec<Entry>) -> CatalogState {
     state
 }
 
+/// Loại ảnh dùng được làm biểu tượng. SVG vẽ bằng `<img>` nên script trong đó không chạy.
+fn icon_mime(p: &AssetPath) -> Option<&'static str> {
+    let ext = p.as_str().rsplit_once('.')?.1.to_ascii_lowercase();
+    Some(match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        "avif" => "image/avif",
+        "ico" => "image/x-icon",
+        "svg" => "image/svg+xml",
+        _ => return None,
+    })
+}
+
 trait HasFiles {
     fn has(&self, p: &AssetPath) -> bool;
 }
@@ -476,6 +553,7 @@ fn summary(p: &Plugin) -> PluginSummary {
         id: p.id().as_str().to_owned(),
         name: p.manifest().name().clone(),
         author: p.manifest().author().map(str::to_owned),
+        description: p.manifest().description().cloned(),
         version: p.manifest().version().to_string(),
         source: p.source(),
         capabilities: p.capabilities(),
@@ -581,6 +659,9 @@ mod tests {
         fn remove(&self, id: &PluginId, source: PluginSource) -> Result<(), StorageError> {
             self.removed.lock().unwrap().push((id.clone(), source));
             Ok(())
+        }
+        fn read_small_file(&self, dir: &Path, file: &AssetPath, _: u64) -> Option<Vec<u8>> {
+            Some(format!("{}/{file}", dir.display()).into_bytes())
         }
         fn purge_trash(&self) {
             self.purges.fetch_add(1, Ordering::SeqCst);
@@ -1016,5 +1097,63 @@ mod tests {
             .remove(&PluginId::parse("nhat.snow").unwrap())
             .unwrap();
         assert_eq!(f.repo.purges.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn update_preview_lists_only_new_permissions() {
+        let old = StoredPackage {
+            dir: PathBuf::from("cu"),
+            raw_manifest: raw("nhat.snow", "1.0.0"),
+            files: HashSet::from([AssetPath::parse("index.html").unwrap()]),
+            source: PluginSource::Installed,
+        };
+        let mut new = staged("moi", "nhat.snow", "2.0.0");
+        new.raw_manifest = RawManifest::from_value(json!({
+            "id": "nhat.snow", "name": "Plugin", "version": "2.0.0", "apiVersion": 1,
+            "entry": "index.html", "layout": { "default": "full" },
+            "signals": ["cursor", "audio"], "interactive": true, "icon": "i.PNG",
+        }))
+        .unwrap();
+        new.files.insert(AssetPath::parse("i.PNG").unwrap());
+        let zip = PathBuf::from("a.zip");
+
+        let f = fixture(vec![old]);
+        let mut packages = f.reader.packages.lock().unwrap();
+        packages.insert(zip.clone(), new.clone());
+        drop(packages);
+        let p = f.svc.preview_import(&zip).unwrap();
+        assert_eq!(p.capabilities.len(), 3);
+        let added: Vec<_> = p.new_capabilities.iter().collect();
+        assert_eq!(added.len(), 2, "{added:?}");
+        assert!(!added
+            .iter()
+            .any(|c| matches!(c, Capability::Signal(n) if n.to_string() == "cursor")));
+        let icon = p.icon.unwrap();
+        assert_eq!(icon.mime, "image/png");
+        assert_eq!(icon.bytes, b"moi/i.PNG");
+
+        // Cài mới thì mọi quyền đều mới: không đánh dấu riêng cái nào.
+        let f = fixture(Vec::new());
+        f.reader.packages.lock().unwrap().insert(zip.clone(), new);
+        let p = f.svc.preview_import(&zip).unwrap();
+        assert!(p.new_capabilities.is_empty());
+    }
+
+    #[test]
+    fn card_knows_it_hides_a_builtin() {
+        let at = |dir: &str, id: &str, v: &str, source| StoredPackage {
+            dir: PathBuf::from(dir),
+            raw_manifest: raw(id, v),
+            files: HashSet::from([AssetPath::parse("index.html").unwrap()]),
+            source,
+        };
+        let f = fixture(vec![
+            at("a1", "builtin.a", "1.0.0", PluginSource::Builtin),
+            at("a2", "builtin.a", "2.0.0", PluginSource::Installed),
+            at("b1", "builtin.b", "1.0.0", PluginSource::Builtin),
+            at("c1", "nhat.c", "1.0.0", PluginSource::Installed),
+        ]);
+        let hides: Vec<bool> = f.svc.cards().iter().map(|c| c.hides_builtin).collect();
+        assert_eq!(hides, [true, false, false]);
     }
 }

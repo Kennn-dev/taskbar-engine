@@ -5,6 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 
+use crate::application::backup_service::BackupService;
 use crate::application::catalog_service::{CatalogDeps, CatalogService};
 use crate::application::dev_reload::DevReloader;
 use crate::application::errors::AppError;
@@ -15,7 +16,7 @@ use crate::application::overlay_coordinator::{OverlayCoordinator, RefreshQueue};
 use crate::application::plugin_transfer::PluginTransfer;
 use crate::application::ports::{
     AutostartControl, Clock, DevFolderWatch, EventPublisher, FontCatalog, LogFiles, OverlaySurface,
-    PluginProcessControl, PointerProbe, SystemProbe,
+    PluginProcessControl, PointerProbe, RestoreOutcome, SystemProbe,
 };
 use crate::application::scene_resolver::ResolvedScene;
 use crate::application::scene_service::{SceneDeps, SceneService};
@@ -23,10 +24,12 @@ use crate::application::signal_registry::SignalRegistry;
 use crate::domain::catalog::manifest::Manifest;
 use crate::domain::shared::ids::{InstanceId, PluginId};
 use crate::infrastructure::fs_asset_store::FsAssetStore;
+use crate::infrastructure::fs_backup_store::FsBackupStore;
 use crate::infrastructure::fs_plugin_repository::FsPluginRepository;
 use crate::infrastructure::json_kv_store::JsonKvStore;
 use crate::infrastructure::json_scene_repository::JsonSceneRepository;
 use crate::infrastructure::plugin_protocol::{PluginProtocol, ProtocolLookup};
+use crate::infrastructure::restore_swap::SwapDirs;
 use crate::infrastructure::signals::{builtin_known, register_builtin, BuiltinDeps};
 use crate::infrastructure::tauri_event_publisher::{EventSink, SceneFeed, TauriEventPublisher};
 use crate::infrastructure::zip_package_reader::{
@@ -53,6 +56,9 @@ pub struct Adapters {
     pub scenes: Arc<JsonSceneRepository>,
     pub assets: Arc<FsAssetStore>,
     pub kv: Arc<JsonKvStore>,
+    pub backup: Arc<FsBackupStore>,
+    /// Dữ liệu vừa được thay lúc mở app (khôi phục từ file sao lưu).
+    pub restored: Option<RestoreOutcome>,
     pub sink: Arc<dyn EventSink>,
     pub clock: Arc<dyn Clock>,
     pub platform: Platform,
@@ -61,7 +67,7 @@ pub struct Adapters {
 impl Adapters {
     /// Adapter file trong thư mục dữ liệu của app:
     /// `plugins/`, `staging/`, `instances/<id>/{files,storage}`, `plugin-data/`,
-    /// `app-data.json` ở gốc.
+    /// `app-data.json`, `restore/` ở gốc. Đang chờ khôi phục thì dữ liệu được thay ở đây.
     /// `builtin`: thư mục plugin đi kèm app (ngoài thư mục dữ liệu, chỉ đọc).
     pub fn on_disk(
         data: &Path,
@@ -71,6 +77,8 @@ impl Adapters {
         platform: Platform,
     ) -> io::Result<Self> {
         std::fs::create_dir_all(data)?;
+        // Phải trước mọi adapter khác: chúng đọc dữ liệu ngay khi dựng.
+        let restored = SwapDirs::new(data).apply_pending();
         let reader =
             ZipPackageReader::new(data.join("staging"), MAX_PACKAGE_BYTES, MAX_PACKAGE_FILES);
         // Gói tạm của lần chạy trước (app tắt giữa lúc xem trước) không còn ai dùng.
@@ -89,6 +97,8 @@ impl Adapters {
                 data.join("instances"),
                 data.join("plugin-data"),
             )),
+            backup: Arc::new(FsBackupStore::new(data)),
+            restored,
             sink,
             clock,
             platform,
@@ -120,14 +130,15 @@ pub fn build(a: Adapters) -> AppState {
         events: events.clone(),
         processes: os.processes,
     }));
+    let storage = Arc::new(InstanceStorage::new(a.kv, scenes.clone()));
     let dev = Arc::new(DevReloader::new(
         catalog.clone(),
         scenes.clone(),
+        storage.clone(),
         os.dev_folders.clone(),
         events,
     ));
-    scenes.seed_first_run(&first_run);
-    let storage = Arc::new(InstanceStorage::new(a.kv, scenes.clone()));
+    let first_run = scenes.seed_first_run(&first_run);
     let protocol = Arc::new(PluginProtocol::new(Arc::new(Lookup {
         catalog: Arc::downgrade(&catalog),
         scenes: Arc::downgrade(&scenes),
@@ -169,9 +180,11 @@ pub fn build(a: Adapters) -> AppState {
     AppState {
         dev,
         logs: os.logs,
-        transfer: PluginTransfer::new(catalog.clone(), scenes.clone()),
+        transfer: PluginTransfer::new(catalog.clone(), scenes.clone(), storage.clone()),
         global: GlobalControl::new(scenes.clone(), os.autostart),
         highlight: publisher,
+        backup: BackupService::new(a.backup, scenes.clone(), a.restored),
+        first_run,
         catalog,
         scenes,
         storage,
@@ -718,7 +731,7 @@ mod tests {
                 let state = open();
                 dev_bootstrap(&state, &debug_dir()).unwrap();
                 if let Ok(p) = state.catalog.preview_import(&zip) {
-                    state.transfer.confirm_import(&p.preview_id).unwrap();
+                    state.transfer.confirm_import(&p.preview_id, true).unwrap();
                 }
                 state.scenes.snapshot().active_scene().instances().len()
             };
@@ -769,9 +782,9 @@ mod tests {
         let p = state.catalog.preview_import(&zip).unwrap();
         let _ = std::fs::remove_file(data.join("app-data.json"));
         std::fs::create_dir_all(data.join("app-data.json/x")).unwrap();
-        let done = state.transfer.confirm_import(&p.preview_id).unwrap();
+        let done = state.transfer.confirm_import(&p.preview_id, true).unwrap();
         assert_eq!(done.instance_id, None);
-        assert!(done.preset_failed);
+        assert!(done.add_failed);
         assert_eq!(state.catalog.list().len(), 1);
     }
 
@@ -804,7 +817,10 @@ mod tests {
 
     fn import(state: &AppState, zip: &Path) -> crate::application::plugin_transfer::ImportDone {
         let p = state.catalog.preview_import(zip).unwrap();
-        state.transfer.confirm_import(&p.preview_id).unwrap()
+        state
+            .transfer
+            .confirm_import(&p.preview_id, p.has_preset)
+            .unwrap()
     }
 
     #[test]
@@ -948,6 +964,7 @@ mod tests {
             Some(serde_json::json!(7))
         );
         state.scenes.remove_instance(&id).unwrap();
+        state.scenes.forget_undo();
         assert!(!tmp.path().join("instances").join(id.to_string()).exists());
         assert_eq!(
             state
@@ -1111,7 +1128,7 @@ mod tests {
 
         state
             .dev
-            .remove(&PluginId::parse("builtin.a").unwrap())
+            .remove(&PluginId::parse("builtin.a").unwrap(), false)
             .unwrap();
         let names: Vec<String> = {
             let e = sink.0.lock().unwrap();
@@ -1275,5 +1292,127 @@ mod tests {
         assert_eq!(o.taskbar_height, 48.0);
         assert_eq!(o.taskbar_top, o.overlay.height - 48.0);
         assert_eq!(o.dpr, 1.0);
+    }
+
+    #[test]
+    fn install_can_skip_or_add_to_scene() {
+        let tmp = TempDir::new("composition-add");
+        let (src, zip) = (tmp.path().join("src"), tmp.path().join("a.zip"));
+        write_plugin(&src, "1.0.0");
+        zip_of(&src, &zip);
+        let with_preset = hostile_zip(&tmp, serde_json::json!([]), "{}");
+        for (zip, add) in [
+            (&zip, true),
+            (&zip, false),
+            (&with_preset, true),
+            (&with_preset, false),
+        ] {
+            let data = TempDir::new("composition-add-data");
+            let state = build_in(&data, Arc::new(Sink::default()));
+            let p = state.catalog.preview_import(zip).unwrap();
+            let done = state.transfer.confirm_import(&p.preview_id, add).unwrap();
+            assert!(!done.add_failed);
+            assert_eq!(done.instance_id.is_some(), add);
+            assert_eq!(shown(&state).len(), usize::from(add));
+        }
+    }
+
+    /// Gỡ plugin: mặc định giữ dữ liệu, chọn xóa thì mất, và cài lại thì dùng được ngay.
+    #[test]
+    fn removing_a_plugin_erases_its_data_only_when_asked() {
+        let tmp = TempDir::new("composition-erase");
+        let (src, zip) = (tmp.path().join("src"), tmp.path().join("a.zip"));
+        write_plugin(&src, "1.0.0");
+        zip_of(&src, &zip);
+        let state = build_at(
+            &tmp.path().join("data"),
+            Arc::new(Sink::default()),
+            Arc::new(Surface::default()),
+        );
+        let plugin = PluginId::parse("nhat.snow").unwrap();
+        let preview = state.catalog.preview_import(&zip).unwrap();
+        let done = state.transfer.confirm_import(&preview.preview_id, true);
+        let id = done.unwrap().instance_id.unwrap();
+        let set = |v: u32| {
+            let v = serde_json::json!(v);
+            state.storage.set(StorageScope::Plugin, &id, "pet", v)
+        };
+        let get = || state.storage.get(StorageScope::Plugin, &id, "pet").unwrap();
+        set(1).unwrap();
+        state.dev.remove(&plugin, false).unwrap();
+        import(&state, &zip);
+        assert_eq!(get(), Some(serde_json::json!(1)));
+
+        state.dev.remove(&plugin, true).unwrap();
+        assert!(set(2).is_err(), "lần lưu cuối của bản cũ bị từ chối");
+        assert_eq!(get(), None);
+        import(&state, &zip);
+        assert_eq!(shown(&state), ["nhat.snow"], "cảnh vẫn còn plugin");
+        set(3).unwrap();
+        assert_eq!(get(), Some(serde_json::json!(3)));
+    }
+
+    /// Sao lưu trên máy này, khôi phục trên máy khác, rồi quay về.
+    #[test]
+    fn backup_moves_everything_to_another_machine_and_back() {
+        let tmp = TempDir::new("composition-backup");
+        let (src, zip) = (tmp.path().join("src"), tmp.path().join("a.zip"));
+        write_plugin(&src, "1.0.0");
+        zip_of(&src, &zip);
+        let photo = tmp.path().join("p.png");
+        std::fs::write(&photo, "ảnh").unwrap();
+        let file = tmp.path().join("sao-luu.zip");
+        let open = |name: &str| {
+            let data = tmp.path().join(name);
+            build_at(
+                &data,
+                Arc::new(Sink::default()),
+                Arc::new(Surface::default()),
+            )
+        };
+
+        let a = open("a");
+        assert!(a.opens_settings_at_start(), "lần đầu mở app");
+        import(&a, &zip);
+        let plugin = PluginId::parse("nhat.snow").unwrap();
+        let id = a.scenes.add_instance(&plugin).unwrap();
+        a.scenes.set_instance_image(&id, "pic", &photo).unwrap();
+        let v = serde_json::json!("Bông");
+        a.storage.set(StorageScope::Plugin, &id, "pet", v).unwrap();
+        a.backup.create(&file).unwrap();
+        assert!(a.backup.create(&tmp.path().join("x.txt")).is_err());
+
+        let b = open("b");
+        b.scenes.create_scene("Của máy B").unwrap();
+        let before = b.scenes.snapshot();
+        let p = b.backup.preview(&file).unwrap();
+        assert_eq!((p.scenes, p.plugins), (1, 1));
+        b.backup.cancel(&p.preview_id);
+        assert!(b.backup.restore(&p.preview_id).is_err());
+        let p = b.backup.preview(&file).unwrap();
+        b.backup.restore(&p.preview_id).unwrap();
+        // Chưa mở lại app thì chưa đổi gì, và lần lưu cuối vẫn thuộc về bản cũ.
+        assert_eq!(b.scenes.snapshot(), before);
+        drop(b);
+
+        let b = open("b");
+        assert!(b.opens_settings_at_start());
+        assert_eq!(b.backup.take_outcome(), Some(RestoreOutcome::Restored));
+        assert_eq!(b.backup.take_outcome(), None);
+        assert_eq!(b.scenes.snapshot(), a.scenes.snapshot());
+        assert_eq!(shown(&b), ["nhat.snow"]);
+        assert_eq!(
+            b.storage.get(StorageScope::Plugin, &id, "pet").unwrap(),
+            Some(serde_json::json!("Bông"))
+        );
+        assert!(b.backup.status().can_go_back);
+        b.backup.go_back().unwrap();
+        drop(b);
+
+        let b = open("b");
+        assert_eq!(b.backup.take_outcome(), Some(RestoreOutcome::WentBack));
+        assert_eq!(b.scenes.snapshot(), before);
+        drop(b);
+        assert!(!open("b").opens_settings_at_start());
     }
 }

@@ -5,7 +5,6 @@ use std::path::Path;
 use tauri::State;
 
 use crate::application::errors::AppError;
-use crate::application::ports::PluginLookup;
 use crate::application::settings_dto::{
     ImportDoneDto, ImportPreviewDto, PluginDto, SignalDescriptorDto,
 };
@@ -13,14 +12,10 @@ use crate::domain::scene::asset_ref::IMAGE_EXTENSIONS;
 use crate::domain::shared::ids::{InstanceId, PluginId};
 use crate::presentation::app_state::AppState;
 
-#[tauri::command]
+/// Mọi plugin, kèm biểu tượng đọc từ ổ đĩa.
+#[tauri::command(async)]
 pub fn list_plugins(state: State<'_, AppState>) -> Vec<PluginDto> {
-    state
-        .catalog
-        .plugins()
-        .iter()
-        .map(PluginDto::from)
-        .collect()
+    state.catalog.cards().iter().map(PluginDto::from).collect()
 }
 
 #[tauri::command(async)]
@@ -55,13 +50,17 @@ pub fn preview_import(
     Ok(ImportPreviewDto::from(&p))
 }
 
-/// Cài gói đã xem trước; gói có kèm cấu hình thì thêm luôn instance vào cảnh đang chạy.
+/// Cài gói đã xem trước. `add_to_scene`: thêm luôn vào cảnh đang chạy.
 #[tauri::command(async)]
 pub fn confirm_import(
     state: State<'_, AppState>,
     preview_id: String,
+    add_to_scene: bool,
 ) -> Result<ImportDoneDto, AppError> {
-    Ok(state.transfer.confirm_import(&preview_id)?.into())
+    Ok(state
+        .transfer
+        .confirm_import(&preview_id, add_to_scene)?
+        .into())
 }
 
 /// Bỏ gói đang xem trước, dọn file tạm.
@@ -70,16 +69,14 @@ pub fn cancel_import(state: State<'_, AppState>, preview_id: String) {
     state.catalog.cancel_import(&preview_id);
 }
 
+/// Gỡ plugin khỏi máy. `erase_data`: xóa luôn những gì plugin đã lưu.
 #[tauri::command(async)]
-pub fn remove_plugin(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
-    state.dev.remove(&PluginId::parse(&id)?)
-}
-
-/// Số instance (mọi cảnh) đang dùng plugin, để báo trước khi gỡ.
-#[tauri::command]
-pub fn count_plugin_instances(state: State<'_, AppState>, id: String) -> Result<u32, AppError> {
-    let n = state.scenes.count_instances_of(&PluginId::parse(&id)?);
-    Ok(u32::try_from(n).unwrap_or(u32::MAX))
+pub fn remove_plugin(
+    state: State<'_, AppState>,
+    id: String,
+    erase_data: bool,
+) -> Result<(), AppError> {
+    state.dev.remove(&PluginId::parse(&id)?, erase_data)
 }
 
 #[tauri::command(async)]

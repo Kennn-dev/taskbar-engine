@@ -6,55 +6,70 @@ use std::sync::Arc;
 
 use super::catalog_service::CatalogService;
 use super::errors::AppError;
+use super::instance_storage::InstanceStorage;
 use super::scene_service::SceneService;
 use crate::domain::shared::ids::{InstanceId, PluginId};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ImportDone {
     pub plugin_id: String,
-    /// Instance vừa tạo từ cấu hình kèm trong gói.
+    /// Instance vừa thêm vào cảnh.
     pub instance_id: Option<InstanceId>,
-    /// Gói có cấu hình nhưng không thêm được vào cảnh; plugin vẫn đã cài.
-    pub preset_failed: bool,
+    /// Không thêm được vào cảnh; plugin vẫn đã cài.
+    pub add_failed: bool,
 }
 
 pub struct PluginTransfer {
     catalog: Arc<CatalogService>,
     scenes: Arc<SceneService>,
+    storage: Arc<InstanceStorage>,
 }
 
 impl PluginTransfer {
-    pub fn new(catalog: Arc<CatalogService>, scenes: Arc<SceneService>) -> Self {
-        Self { catalog, scenes }
+    pub fn new(
+        catalog: Arc<CatalogService>,
+        scenes: Arc<SceneService>,
+        storage: Arc<InstanceStorage>,
+    ) -> Self {
+        Self {
+            catalog,
+            scenes,
+            storage,
+        }
     }
 
-    /// Cài gói đã xem trước. Lỗi ở bước tạo instance thì plugin vẫn được cài, nên
-    /// không trả lỗi mà báo qua `preset_failed`.
-    pub fn confirm_import(&self, preview_id: &str) -> Result<ImportDone, AppError> {
+    /// Cài gói đã xem trước. `add_to_scene`: cài xong thì thêm nó vào cảnh đang chạy, theo
+    /// cấu hình kèm trong gói nếu có, không thì theo mặc định. Lỗi ở bước tạo instance thì plugin vẫn được cài, nên
+    /// không trả lỗi mà báo qua `add_failed`.
+    pub fn confirm_import(
+        &self,
+        preview_id: &str,
+        add_to_scene: bool,
+    ) -> Result<ImportDone, AppError> {
         let done = self.catalog.confirm_import(preview_id)?;
+        let id = PluginId::parse(&done.plugin.id)?;
+        // Lần gỡ trước có thể đã xóa dữ liệu và chặn ghi.
+        self.storage.allow(&id);
         // Bản mới có thể đã sửa đúng lỗi làm instance bị dừng, nên cho chạy lại.
-        let retried = PluginId::parse(&done.plugin.id)
-            .map_err(AppError::from)
-            .and_then(|id| self.scenes.retry_plugin(&id));
-        if let Err(e) = retried {
+        if let Err(e) = self.scenes.retry_plugin(&id) {
             tracing::warn!(id = %done.plugin.id, error = ?e, "không chạy lại được instance lỗi");
         }
-        let added = done.preset.as_ref().map(|preset| {
-            let id = PluginId::parse(&done.plugin.id)?;
-            self.scenes.add_instance_from_preset(&id, preset, &done.dir)
+        let added = add_to_scene.then(|| match &done.preset {
+            Some(preset) => self.scenes.add_instance_from_preset(&id, preset, &done.dir),
+            None => self.scenes.add_instance(&id),
         });
-        let (instance_id, preset_failed) = match added {
+        let (instance_id, add_failed) = match added {
             None => (None, false),
             Some(Ok(id)) => (Some(id), false),
             Some(Err(e)) => {
-                tracing::warn!(id = %done.plugin.id, error = ?e, "đã cài nhưng không thêm được cấu hình kèm gói");
+                tracing::warn!(id = %done.plugin.id, error = ?e, "đã cài nhưng không thêm được vào cảnh");
                 (None, true)
             }
         };
         Ok(ImportDone {
             plugin_id: done.plugin.id,
             instance_id,
-            preset_failed,
+            add_failed,
         })
     }
 

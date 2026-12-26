@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::avatar::SceneAvatar;
 use super::global_settings::GlobalSettings;
 use super::scene::{Scene, SceneError, SceneName};
 use crate::domain::shared::ids::{InstanceId, SceneId};
@@ -78,6 +79,18 @@ impl SceneBook {
         self.scene_mut(id)
             .ok_or(SceneError::SceneNotFound)?
             .rename(name);
+        Ok(())
+    }
+
+    /// `None`: bỏ ảnh, quay về chữ cái đầu của tên.
+    pub fn set_scene_avatar(
+        &mut self,
+        id: &SceneId,
+        avatar: Option<SceneAvatar>,
+    ) -> Result<(), SceneError> {
+        self.scene_mut(id)
+            .ok_or(SceneError::SceneNotFound)?
+            .set_avatar(avatar);
         Ok(())
     }
 

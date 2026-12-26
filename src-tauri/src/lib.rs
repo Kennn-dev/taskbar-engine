@@ -186,9 +186,10 @@ pub fn run() {
             None => tracing::warn!("không có cửa sổ overlay"),
         }
         presentation::tray::build(app.handle())?;
-        // Bản phát hành mở cài đặt từ khay; bản debug mở sẵn cho tiện.
-        #[cfg(debug_assertions)]
-        presentation::windows::open_settings(app.handle());
+        // Bản debug mở sẵn cho tiện.
+        if cfg!(debug_assertions) || state.opens_settings_at_start() {
+            presentation::windows::open_settings(app.handle());
+        }
         // Thread `win32-events` gửi tín hiệu (foreground, taskbar tạo lại, DPI, pin…);
         // thread `overlay-coordinator` đặt và hiện overlay. Lần đầu làm mới ngay.
         #[cfg(windows)]
@@ -202,12 +203,19 @@ pub fn run() {
         tracing::info!(
             version = env!("CARGO_PKG_VERSION"),
             log_dir = %log_dir.display(),
-            "Taskbar Decor khởi động"
+            "Bình Dân Engine Taskbar khởi động"
         );
         Ok(())
     })
-    .run(tauri::generate_context!())
-    .expect("lỗi khi chạy Taskbar Decor");
+    .build(tauri::generate_context!())
+    .expect("lỗi khi chạy Bình Dân Engine Taskbar")
+    .run(|app, event| {
+        if let tauri::RunEvent::Exit = event {
+            if let Some(s) = app.try_state::<presentation::app_state::AppState>() {
+                s.scenes.forget_undo();
+            }
+        }
+    });
 }
 
 fn to_http(r: ProtocolResponse) -> tauri::http::Response<Vec<u8>> {

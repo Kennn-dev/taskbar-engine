@@ -80,6 +80,23 @@ fn each_window_may_call_only_what_its_code_uses() {
     }
 }
 
+/// Cửa sổ cài đặt không có thanh của Windows: thiếu một quyền là có nút bấm không ăn.
+#[test]
+fn settings_window_can_drive_its_own_title_bar() {
+    let conf = json("tauri.conf.json");
+    let windows = conf["app"]["windows"].as_array().unwrap();
+    let settings = windows.iter().find(|w| w["label"] == "settings").unwrap();
+    assert_eq!(settings["decorations"], false);
+    // Bóng còn giữ viền để kéo co giãn cửa sổ.
+    assert_ne!(settings["shadow"], false);
+    let c = json("capabilities/settings.json");
+    let perms = c["permissions"].as_array().unwrap();
+    for p in ["start-dragging", "minimize", "toggle-maximize", "close"] {
+        let p = format!("core:window:allow-{p}");
+        assert!(perms.iter().any(|x| *x == p.as_str()), "{p}");
+    }
+}
+
 #[test]
 fn capabilities_target_one_window_each() {
     for entry in

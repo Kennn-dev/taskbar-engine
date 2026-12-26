@@ -22,6 +22,48 @@
     SetErrorLevel 2
     Abort
   ${EndIf}
+  !insertmacro REMOVE_OLD_NAME
   Pop $R1
   Pop $R0
+!macroend
+
+; App từng tên là "Taskbar Decor". Windows coi tên mới là một app khác, nên phải tự gỡ bản cũ,
+; nếu không máy có hai bản. Gỡ kiểu im lặng (`/S`) không xóa dữ liệu của người dùng: hai tên
+; dùng chung một thư mục dữ liệu. Đang bật khởi động cùng Windows thì chuyển sang bản mới,
+; trừ khi người dùng đã tắt mục đó trong Task Manager (byte đầu của `StartupApproved` là số lẻ).
+; Bộ gỡ cũ báo lỗi thì để nguyên bản cũ, để người dùng còn tự gỡ được.
+!macro REMOVE_OLD_NAME
+  Push $R2
+  Push $R3
+  ReadRegStr $R0 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Taskbar Decor" "InstallLocation"
+  ${If} $R0 != ""
+    StrCpy $R1 $R0 1
+    ${If} $R1 == '"'
+      StrCpy $R0 $R0 -1 1
+    ${EndIf}
+    ReadRegStr $R1 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Taskbar Decor"
+    ; 0x80000001 = HKCU, 8 = RRF_RT_REG_BINARY. Không có giá trị thì vùng nhớ vẫn là 0: đang bật.
+    System::Alloc 16
+    Pop $R2
+    System::Call 'advapi32::RegGetValueW(p 0x80000001, w "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", w "Taskbar Decor", i 8, p 0, p $R2, *i 16)'
+    System::Call '*$R2(&i1 .R3)'
+    System::Free $R2
+    IntOp $R3 $R3 & 1
+    ${If} $R3 = 1
+      StrCpy $R1 ""
+    ${EndIf}
+    ; `_?=` để chờ gỡ xong; đổi lại phải tự xóa file gỡ cài đặt.
+    ClearErrors
+    ExecWait '"$R0\uninstall.exe" /S _?=$R0' $R2
+    ${IfNot} ${Errors}
+    ${AndIf} $R2 = 0
+      Delete "$R0\uninstall.exe"
+      RMDir "$R0"
+      ${If} $R1 != ""
+        WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}" '"$INSTDIR\${MAINBINARYNAME}.exe"'
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+  Pop $R3
+  Pop $R2
 !macroend

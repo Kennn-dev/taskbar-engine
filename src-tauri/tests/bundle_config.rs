@@ -47,3 +47,21 @@ fn versions_match() {
     assert_eq!(conf()["version"], env!("CARGO_PKG_VERSION"));
     assert_eq!(pkg["version"], env!("CARGO_PKG_VERSION"));
 }
+
+/// Đổi tên app thì Windows coi là app khác: bộ cài phải tự gỡ bản tên cũ, và thư mục dữ
+/// liệu (theo `identifier`) không được đổi.
+#[test]
+fn renamed_app_replaces_the_old_install_and_keeps_its_data() {
+    let c = conf();
+    let name = c["productName"].as_str().unwrap();
+    assert_eq!(name, "Bình Dân Engine Taskbar");
+    assert_eq!(c["identifier"], "app.decorhost.desktop");
+    for page in ["../src/settings/index.html", "../src/overlay/index.html"] {
+        assert!(read(page).contains(&format!("<title>{name}")), "{page}");
+    }
+    let hooks = read("installer/hooks.nsh");
+    let pre = hooks.split("!macroend").next().unwrap();
+    assert!(pre.contains("!insertmacro REMOVE_OLD_NAME"));
+    assert!(hooks.contains(r"CurrentVersion\Uninstall\Taskbar Decor"));
+    assert!(!hooks.contains("/DELETEAPPDATA"));
+}

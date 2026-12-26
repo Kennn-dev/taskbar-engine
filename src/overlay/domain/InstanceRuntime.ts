@@ -10,7 +10,10 @@ export type RuntimeState = "loading" | "ready" | "paused" | "failed" | "destroye
 /** Thuộc tính sandbox duy nhất được phép (plugin-api-spec mục 7). */
 const SANDBOX = "allow-scripts";
 
-/** Thời gian chờ sau `destroy` để plugin kịp dọn dẹp (spec mục 6), rồi mới gỡ iframe. */
+/**
+ * Thời gian chờ sau `destroy` để plugin kịp dọn dẹp (spec mục 6), rồi mới gỡ iframe.
+ * Iframe mờ dần trong lúc này, nên phải dài hơn thời lượng mờ ở `index.html`.
+ */
 export const DESTROY_GRACE_MS = 250;
 
 export type Later = (fn: () => void, ms: number) => void;
@@ -115,6 +118,10 @@ export class InstanceRuntime {
       return;
     }
     this.loaded = true;
+    // Bắt trình duyệt tính kiểu lúc còn trong suốt; trang nạp nhanh quá thì nó gộp hai giá
+    // trị làm một và plugin hiện ra ngay, không có đoạn hiện dần.
+    if (this.iframe) void getComputedStyle(this.iframe).opacity;
+    this.applyOpacity();
     this.post("init", {
       settings: this.inst.settings,
       geometry: this.geom.plugin,
@@ -250,11 +257,13 @@ export class InstanceRuntime {
     if (this.loaded && wasAlive) this.post("destroy");
     this._state = "destroyed";
     const f = this.iframe;
-    // Cắt kênh ngay (router không còn nhận tin từ iframe này), ẩn đi, rồi gỡ sau.
+    // Cắt kênh ngay (router không còn nhận tin từ iframe này), cho mờ dần, rồi gỡ sau.
     this.iframe = null;
     this.channel = null;
     if (f && this.loaded && wasAlive) {
-      f.style.visibility = "hidden";
+      f.style.pointerEvents = "none";
+      f.dataset.leaving = "";
+      f.style.opacity = "0";
       this.later(() => f.remove(), DESTROY_GRACE_MS);
     } else {
       f?.remove();
@@ -275,6 +284,11 @@ export class InstanceRuntime {
     this.channel = null;
   }
 
+  /** Trong suốt tới khi trang nạp xong, rồi hiện dần (thời lượng ở `index.html`). */
+  private applyOpacity(): void {
+    if (this.iframe) this.iframe.style.opacity = this.loaded ? String(this.inst.opacity) : "0";
+  }
+
   private applyGeometry(): void {
     const f = this.iframe;
     if (!f) return;
@@ -283,7 +297,7 @@ export class InstanceRuntime {
     f.style.top = `${g.top}px`;
     f.style.width = `${g.width}px`;
     f.style.height = `${g.height}px`;
-    f.style.opacity = String(this.inst.opacity);
+    this.applyOpacity();
     // Không được tràn: cắt phần phía trên mép taskbar.
     f.style.clipPath = this.overlay.overflowAllowed ? "" : `inset(${g.plugin.taskbarTop}px 0px 0px 0px)`;
   }
