@@ -7,6 +7,12 @@
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
 
+### 2026-12-27 · Plugin đố chữ xưởng in (xong) và quán ramen đêm (dở dang) (Nhat yêu cầu, ngoài plan) · ⏸ dừng, chờ Nhat
+- `letterpress-word`: xong, đã chạy trong Chromium với host giả. Chưa chạy trên taskbar thật. Chữ dùng font OFL và Apache-2.0, giấy phép kèm trong gói.
+- `ramen-stall`: có luật quán, hình và phần nối host; chưa duyệt hình cả trang, chưa có `icon.png`, test host, tài liệu QA, zip. Chưa cài được.
+- Review: không cần, rủi ro thấp (chỉ thêm plugin).
+- Cần Nhat: docs/qa/letterpress-word.md; có làm tiếp quán ramen không.
+
 ### 2026-12-26 · Thú nuôi ảo 1.1.1: bấm trứng đang ấp có phản hồi · ⏸ chờ QA tay
 - Nhat bấm vào trứng mà không thấy gì: trứng đang ấp (1 giờ) bỏ qua mọi cú bấm. Nay trứng lắc và hiện "Đang ấp…", cả ở cú chạm đầu tiên. Bản lưu không đổi. Test đỏ trước.
 - Làm trên nhánh của PR 16 (bảng to hơn), vì cùng sửa một file.
