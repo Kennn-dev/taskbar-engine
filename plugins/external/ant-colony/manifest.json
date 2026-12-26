@@ -1,9 +1,9 @@
 {
-  "id": "congdong.ant-colony",
+  "id": "nhat.ant-colony",
   "name": { "vi": "Đàn kiến", "en": "Ant colony" },
   "version": "1.0.0",
   "apiVersion": 1,
-  "author": "Cộng đồng Bình Dân",
+  "author": "Nhat",
   "description": {
     "vi": "Đàn kiến vẽ bằng bút bi trên giấy vở, đào hang và tha mồi; máy càng bận, kiến càng tất bật",
     "en": "Ballpoint ants on notebook paper dig and carry food; the busier your PC, the busier they get"

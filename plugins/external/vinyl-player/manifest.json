@@ -1,9 +1,9 @@
 {
-  "id": "congdong.vinyl-player",
+  "id": "nhat.vinyl-player",
   "name": { "vi": "Đĩa than", "en": "Vinyl player" },
   "version": "1.0.0",
   "apiVersion": 1,
-  "author": "Cộng đồng Bình Dân",
+  "author": "Nhat",
   "description": {
     "vi": "Dàn hi-fi gỗ thập niên 70: đĩa quay và cần kim chạy theo bài đang phát, bấm để dừng hoặc chuyển bài",
     "en": "A 70s wooden hi-fi: the record and tonearm follow the song that is playing; click to pause or skip"
