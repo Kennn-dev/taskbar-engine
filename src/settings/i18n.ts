@@ -232,8 +232,8 @@ const ui: Record<string, [string, string]> = {
     "The scene keeps its position and settings. Install it again from a zip file and it comes back as it was.",
   ],
   "failed.title": [
-    "{name} bị treo nên đã dừng lại",
-    "{name} stopped responding and was shut down",
+    "{name} bị lỗi nên đã dừng lại",
+    "{name} ran into a problem and was stopped",
   ],
   "failed.text": [
     "Các plugin khác vẫn chạy bình thường.",
@@ -340,7 +340,7 @@ const ui: Record<string, [string, string]> = {
     "Gói này kèm sẵn tùy chỉnh của người gửi. Bấm “Chỉ cài” thì phần đó được bỏ qua.",
     "This package carries the sender's settings. “Install only” leaves them out.",
   ],
-  "install.install": ["Cài đặt", "Install"],
+  "install.install": ["Cài", "Install"],
   "install.update": ["Cập nhật", "Update"],
   "install.only": ["Chỉ cài", "Install only"],
   "install.andAdd": ["Cài và thêm vào {scene}", "Install and add to {scene}"],

@@ -429,6 +429,8 @@ describe("plugin đang chọn", () => {
     await click("[data-install]");
     // Đã có chỗ trong cảnh: chỉ cần cài, không thêm bản thứ hai.
     expect(q("[data-install-add]")).toBeNull();
+    // "Cài đặt" là tên màn khác.
+    expect(q("[data-install-only]").textContent).toBe("Cài");
     await click("[data-install-only]");
     expect(f.api.plugins.confirmImport).toHaveBeenCalledWith(
       "preview-1",

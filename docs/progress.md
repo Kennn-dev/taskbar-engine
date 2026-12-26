@@ -14,6 +14,7 @@
 - Cũng theo góp ý của Nhat: thanh tiêu đề tự vẽ kiểu Discord (`decorations: false`), hiện ảnh và tên cảnh đang dùng. Mất bảng chọn bố cục của Windows 11 khi rê chuột lên nút phóng to; Win + Z và kéo lên mép màn hình vẫn là của Windows.
 - Soát khả năng tiếp cận (WCAG 2.1 AA, axe-core trên 26 màn) và sửa: đổi màn không còn làm mất chỗ đang đứng của bàn phím; phần bị hộp thoại che thì `inert`; viền ô nhập đủ 3:1; vùng bấm công tắc 44 px; thông báo có nút chờ 20 giây; cửa sổ xếp dọc khi Windows phóng to chữ; chạy được với chủ đề tương phản cao.
 - Chuyển động: đổi cảnh thì nội dung trượt theo hướng, hộp thoại và thông báo mờ vào và mờ ra; trên taskbar plugin cũ mờ đi 200 ms, plugin mới hiện dần 280 ms. Windows tắt hiệu ứng động thì tất cả đứng yên. Phần này làm sau lần review.
+- Soát lại giao diện (`/improve-ui`), Nhat duyệt sửa ba chỗ: nút trong hộp thoại plugin có sẵn không rớt dòng; khung báo lỗi ghi "bị lỗi" thay vì "bị treo" (app còn dừng plugin vì lý do khác); nút cài ghi "Cài", không trùng tên màn Cài đặt.
 - Quyết định: ADR 0013 (định dạng file sao lưu, khôi phục bằng cách khởi động lại, bộ cài gỡ bản tên cũ).
 - Không đổi spec, không thêm crate hay gói npm. Thêm phông Be Vietnam Pro (OFL 1.1, `src/settings/fonts/`).
 - Đã chạy: test Rust và giao diện; chụp các màn trong Chromium với dữ liệu giả ở 1200×760 và 960×640. Bộ cài mới chỉ biên dịch thử phần gỡ bản cũ. Chưa chạy gì trên Windows thật.

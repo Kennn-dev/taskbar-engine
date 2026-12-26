@@ -372,7 +372,8 @@ input[type="range"] { accent-color: #5b93f5; height: 32px; margin: 0; width: 100
 .plugin-dialog .card { margin: 14px 0; }
 .plugin-dialog h2 { font-size: 15px; margin-bottom: 8px; }
 .plugin-dialog .actions { margin-top: 20px; }
-.plugin-dialog .actions .small { flex: 1 1 160px; }
+/* Câu ghi chú một dòng riêng, để các nút luôn nằm chung một dòng. */
+.plugin-dialog .actions .small { flex-basis: 100%; }
 .description { margin-bottom: 14px; font-size: 15px; text-wrap: pretty; }
 .permissions { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
 .permissions li { display: flex; gap: 10px; }
