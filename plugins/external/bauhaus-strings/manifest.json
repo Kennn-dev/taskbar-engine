@@ -1,0 +1,52 @@
+{
+  "id": "nhat.bauhaus-strings",
+  "name": { "vi": "Đàn gảy", "en": "Plucked strings" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Nhat",
+  "description": {
+    "vi": "Cây đàn dây kiểu Bauhaus căng ngang taskbar. Bấm và kéo dây rồi thả để gảy, giữ chuột quét qua để rải dây. Bấm vào vũ công, cô ấy tự chơi một câu nhạc. Cần bật cho phép click",
+    "en": "A Bauhaus string instrument on your taskbar. Pull a string and let go to pluck it, hold and sweep to strum. Click the dancer and she plays a phrase of her own. Needs clicks turned on"
+  },
+  "entry": "index.html",
+  "icon": "icon.png",
+  "layout": {
+    "default": "region",
+    "allowed": ["region", "full"],
+    "defaultRegion": { "from": 0.02, "to": 0.22 }
+  },
+  "interactive": true,
+  "signals": [],
+  "optionalSignals": ["system"],
+  "capabilities": ["audio.play"],
+  "permissions": { "network": [] },
+  "settings": [
+    { "key": "tuning", "type": "select", "label": { "vi": "Cách lên dây", "en": "Tuning" }, "default": "major5",
+      "options": [
+        { "value": "major5", "label": { "vi": "Ngũ cung sáng (gảy sao cũng êm)", "en": "Major pentatonic (always sweet)" } },
+        { "value": "minor5", "label": { "vi": "Ngũ cung trầm", "en": "Minor pentatonic" } },
+        { "value": "tranh", "label": { "vi": "Đàn tranh (Hò Xự Xang Xê Cống)", "en": "Vietnamese zither (Hò Xự Xang Xê Cống)" } },
+        { "value": "hirajoshi", "label": { "vi": "Hirajoshi (Nhật Bản)", "en": "Hirajoshi (Japan)" } },
+        { "value": "whole", "label": { "vi": "Toàn cung (mơ màng)", "en": "Whole tone (dreamy)" } },
+        { "value": "major", "label": { "vi": "Đô trưởng đủ bảy nốt", "en": "C major, all seven notes" } }
+      ] },
+    { "key": "timbre", "type": "select", "label": { "vi": "Tiếng đàn", "en": "Sound" }, "default": "nylon",
+      "options": [
+        { "value": "nylon", "label": { "vi": "Dây nylon, ấm", "en": "Nylon, warm" } },
+        { "value": "steel", "label": { "vi": "Dây thép, sáng", "en": "Steel, bright" } },
+        { "value": "box", "label": { "vi": "Hộp nhạc", "en": "Music box" } }
+      ] },
+    { "key": "strings", "type": "range", "label": { "vi": "Số dây", "en": "Number of strings" }, "default": 14, "min": 5, "max": 20, "step": 1,
+      "description": { "vi": "Chỗ hẹp quá thì đàn tự bớt dây", "en": "Fewer are shown when there is not enough room" } },
+    { "key": "transpose", "type": "range", "label": { "vi": "Cao độ (nửa cung)", "en": "Pitch (semitones)" }, "default": 0, "min": -12, "max": 12, "step": 1 },
+    { "key": "volume", "type": "range", "label": { "vi": "Âm lượng (%)", "en": "Volume (%)" }, "default": 60, "min": 0, "max": 100, "step": 5 },
+    { "key": "hover", "type": "boolean", "label": { "vi": "Rê chuột qua là kêu", "en": "Play when the cursor just passes over" }, "default": false,
+      "description": { "vi": "Tắt thì rê chuột chỉ làm dây khẽ rung, bấm mới có tiếng", "en": "When off, passing over only makes the strings quiver; click for sound" } },
+    { "key": "paper", "type": "select", "label": { "vi": "Nền", "en": "Background" }, "default": "cream",
+      "options": [
+        { "value": "cream", "label": { "vi": "Giấy kem", "en": "Cream paper" } },
+        { "value": "black", "label": { "vi": "Đen", "en": "Black" } },
+        { "value": "none", "label": { "vi": "Trong suốt", "en": "Transparent" } }
+      ] }
+  ]
+}
