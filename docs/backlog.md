@@ -92,4 +92,4 @@ Từ giao diện mới (2026-12-26, chưa làm):
 - (review) `PluginId` và `AssetPath` nhận tên Windows không giữ được (`con`, `nul.png`, dấu chấm ở cuối). File sao lưu đã chặn; lúc cài gói thì chưa.
 - Chưa hiện CPU và RAM của từng plugin (Nhat không chọn ở đợt này).
 - Cùng một plugin dùng nhiều lần thì đánh số theo thứ tự lớp, nên đổi thứ tự hai bản giống nhau thì số cũng đổi. Muốn số cố định thì phải lưu thêm tên cho từng bản.
-- Logo (`src/settings/logo.png`, hình cái ví pixel) do Nhat gửi 2026-12-26. Trước khi công khai repo phải ghi nguồn và giấy phép của hình (ADR 0008).
+- Logo (`src/settings/logo.png`, hình cái ví pixel) do một người bạn của Nhat vẽ (Nhat cho biết 2026-12-26). Trước khi công khai repo cần người vẽ đồng ý cho phát hành theo giấy phép của dự án, và hỏi họ muốn ghi tên thế nào (ADR 0008).
