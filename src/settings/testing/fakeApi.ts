@@ -72,7 +72,7 @@ export function bookOf(n: number): SceneBook {
     activeSceneId: "s",
     activeSceneName: "Mặc định",
     language: "vi",
-    scenes: [{ id: "s", name: "Mặc định", pluginIds: Array(n).fill(debug.id) }],
+    scenes: [{ id: "s", name: "Mặc định", avatar: null, pluginIds: Array(n).fill(debug.id) }],
     tooMany: false,
     firstRun: false,
     global: {
@@ -143,10 +143,13 @@ export function fake(n = 0): Fake {
         retryInstance: nothing(),
         highlightInstance: nothing(),
         createScene: vi.fn(async (name) => {
-          f.book.scenes.push({ id: "new", name, pluginIds: [] });
+          f.book.scenes.push({ id: "new", name, avatar: null, pluginIds: [] });
           return "new";
         }),
         renameScene: nothing(),
+        setSceneAvatar: vi.fn(async (id, avatar) => {
+          f.book.scenes.find((s) => s.id === id)!.avatar = avatar;
+        }),
         deleteScene: nothing(),
         setActiveScene: vi.fn(async (id) => {
           f.book.activeSceneId = id;

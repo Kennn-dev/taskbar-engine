@@ -23,6 +23,7 @@ use crate::domain::catalog::plugin::Plugin;
 use crate::domain::catalog::setting_schema::SettingKind;
 use crate::domain::events::DomainEvent;
 use crate::domain::scene::asset_ref::{is_image_file_name, AssetRef};
+use crate::domain::scene::avatar::SceneAvatar;
 use crate::domain::scene::global_settings::{GlobalPatch, GlobalSettings};
 use crate::domain::scene::instance::{InstanceStatus, Opacity};
 use crate::domain::scene::layout::Layout;
@@ -556,6 +557,11 @@ impl SceneService {
         self.mutate(&Self::changed(), |b| Ok(b.rename_scene(id, name)?))
     }
 
+    pub fn set_scene_avatar(&self, id: &SceneId, avatar: Option<&str>) -> Result<(), AppError> {
+        let avatar = avatar.map(SceneAvatar::parse).transpose()?;
+        self.mutate(&Self::changed(), |b| Ok(b.set_scene_avatar(id, avatar)?))
+    }
+
     /// Xóa cảnh; sau khi nhả khóa thì xóa dữ liệu các instance của nó.
     pub fn delete_scene(&self, id: &SceneId) -> Result<(), AppError> {
         let removed = self.mutate(&Self::changed(), |b| Ok(b.delete_scene(id)?))?;
@@ -880,6 +886,27 @@ mod tests {
             .svc
             .set_instance_image(&id, "flake", Path::new("Mèo.WEBP"))
             .is_ok());
+    }
+
+    #[test]
+    fn scene_avatar_is_saved_and_a_broken_one_does_not_cost_the_scene() {
+        let f = fx();
+        let id = *f.svc.snapshot().active_scene().id();
+        let url = "data:image/webp;base64,AAAA";
+        f.svc.set_scene_avatar(&id, Some(url)).unwrap();
+        let e = f.svc.set_scene_avatar(&id, Some("x")).unwrap_err();
+        assert_eq!(e.code, AppErrorCode::InvalidValue);
+        let saved = serde_json::to_string(&f.svc.snapshot()).unwrap();
+        let read = |s: &str| -> SceneBook { serde_json::from_str(s).unwrap() };
+        assert_eq!(read(&saved), f.svc.snapshot());
+        let broken = read(&saved.replace(url, "hỏng"));
+        assert_eq!(broken.active_scene().avatar(), None);
+
+        f.svc.set_scene_avatar(&id, None).unwrap();
+        assert_eq!(f.svc.snapshot().active_scene().avatar(), None);
+        assert!(!serde_json::to_string(&f.svc.snapshot())
+            .unwrap()
+            .contains("avatar"));
     }
 
     #[test]

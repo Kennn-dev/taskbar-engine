@@ -440,6 +440,8 @@ pub struct SceneSummaryDto {
     pub id: String,
     pub name: String,
     /// Plugin của từng instance trong cảnh (lặp lại nếu dùng nhiều lần).
+    /// Ảnh đại diện dạng `data:` URL.
+    pub avatar: Option<String>,
     pub plugin_ids: Vec<String>,
 }
 
@@ -627,6 +629,7 @@ impl SceneBookDto {
                 .map(|s| SceneSummaryDto {
                     id: s.id().to_string(),
                     name: s.name().as_str().to_owned(),
+                    avatar: s.avatar().map(|a| a.as_str().to_owned()),
                     plugin_ids: s
                         .instances()
                         .iter()

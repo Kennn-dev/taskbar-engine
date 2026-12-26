@@ -20,6 +20,7 @@ import {
   stateOf,
 } from "./features/scenes/instances";
 import { LayerList } from "./features/scenes/LayerList";
+import { toAvatar } from "./features/scenes/avatar";
 import { SceneHeader } from "./features/scenes/SceneHeader";
 import { SceneRail } from "./features/scenes/SceneRail";
 import { getLang, pick, t } from "./i18n";
@@ -124,6 +125,18 @@ export function App({ api }: { api: SettingsApi }) {
     if (!ok) return;
     showInstance(null);
     setRenaming(created);
+  };
+
+  const setAvatar = async (id: string, file: File | null) => {
+    let avatar: string | null = null;
+    try {
+      if (file) avatar = await toAvatar(file);
+    } catch {
+      fail(t("scene.avatarBad"));
+      return;
+    }
+    clearError();
+    await run(() => api.scenes.setSceneAvatar(id, avatar));
   };
 
   const deleteScene = async () => {
@@ -252,6 +265,7 @@ export function App({ api }: { api: SettingsApi }) {
                 onRename={(name) =>
                   run(() => api.scenes.renameScene(book.activeSceneId, name))
                 }
+                onAvatar={(id, file) => void setAvatar(id, file)}
                 onAdd={() => setScreen("library")}
                 onDelete={() =>
                   book &&

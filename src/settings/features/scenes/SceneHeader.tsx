@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { SceneBook } from "../../api/client";
 import { t } from "../../i18n";
 import { ChevronIcon } from "../../ui/icons";
+import { AVATAR_TYPES } from "./avatar";
 
 const MAX_NAME = 40;
 
@@ -51,6 +52,7 @@ export function SceneHeader({
   renaming,
   onRenaming,
   onRename,
+  onAvatar,
   onAdd,
   onDelete,
 }: {
@@ -58,6 +60,8 @@ export function SceneHeader({
   renaming: boolean;
   onRenaming(on: boolean): void;
   onRename(name: string): Promise<boolean>;
+  /** File vừa chọn, hoặc `null` để bỏ ảnh. */
+  onAvatar(sceneId: string, file: File | null): void;
   onAdd(): void;
   onDelete(): void;
 }) {
@@ -65,6 +69,12 @@ export function SceneHeader({
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const wasRenaming = useRef(renaming);
+  const file = useRef<HTMLInputElement>(null);
+  // Khay có thể đổi cảnh lúc đang chọn file: ảnh vẫn thuộc cảnh đã bấm.
+  const forScene = useRef("");
+  const hasAvatar = book.scenes.some(
+    (s) => s.id === book.activeSceneId && s.avatar,
+  );
   const last = book.scenes.length < 2;
 
   useEffect(() => {
@@ -126,6 +136,18 @@ export function SceneHeader({
         </span>
         <ChevronIcon />
       </button>
+      <input
+        ref={file}
+        type="file"
+        hidden
+        data-avatar-file
+        accept={AVATAR_TYPES}
+        onChange={(e) => {
+          const picked = e.target.files?.[0];
+          e.target.value = ""; // chọn lại đúng file cũ vẫn phải nhận
+          if (picked) onAvatar(forScene.current, picked);
+        }}
+      />
       {open && (
         <div className="menu">
           <button type="button" data-scene-add onClick={item(onAdd)}>
@@ -138,6 +160,25 @@ export function SceneHeader({
           >
             {t("scene.rename")}
           </button>
+          <button
+            type="button"
+            data-scene-avatar
+            onClick={item(() => {
+              forScene.current = book.activeSceneId;
+              file.current?.click();
+            })}
+          >
+            {t("scene.avatar")}
+          </button>
+          {hasAvatar && (
+            <button
+              type="button"
+              data-scene-avatar-remove
+              onClick={item(() => onAvatar(book.activeSceneId, null))}
+            >
+              {t("scene.avatarRemove")}
+            </button>
+          )}
           <button
             type="button"
             className="red"

@@ -143,6 +143,18 @@ pub fn rename_scene(state: State<'_, AppState>, id: String, name: String) -> Res
     state.scenes.rename_scene(&SceneId::parse(&id)?, &name)
 }
 
+/// Ảnh đại diện của cảnh (`data:` URL nhỏ, webp hoặc png). `None`: bỏ ảnh.
+#[tauri::command(async)]
+pub fn set_scene_avatar(
+    state: State<'_, AppState>,
+    id: String,
+    avatar: Option<String>,
+) -> Result<(), AppError> {
+    state
+        .scenes
+        .set_scene_avatar(&SceneId::parse(&id)?, avatar.as_deref())
+}
+
 /// Xóa cảnh cùng dữ liệu các instance trong đó. Không hoàn tác được.
 #[tauri::command(async)]
 pub fn delete_scene(state: State<'_, AppState>, id: String) -> Result<(), AppError> {

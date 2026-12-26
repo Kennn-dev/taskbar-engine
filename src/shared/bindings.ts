@@ -52,7 +52,7 @@ export const commands = {
 	 * của plugin nó dùng (vd. lỗi tải lại).
 	 */
 	readRecentLogs: (instanceId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<LogLine[]>("read_recent_logs", { instanceId }, options),
-	getSceneBook: (options?: InvokeOptions) => __TAURI_INVOKE<SceneBookDto>("get_scene_book", undefined, options),
+	getSceneBook: (options?: InvokeOptions) => __TAURI_INVOKE<SceneBookDto_Serialize>("get_scene_book", undefined, options),
 	/** Thêm plugin lên trên cùng cảnh đang chạy. Trả id instance mới. */
 	addInstance: (pluginId: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("add_instance", { pluginId }, options),
 	removeInstance: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_instance", { id }, options),
@@ -78,6 +78,8 @@ export const commands = {
 	/** Trả id cảnh mới. Cảnh đang chạy không đổi. */
 	createScene: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("create_scene", { name }, options),
 	renameScene: (id: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("rename_scene", { id, name }, options),
+	/** Ảnh đại diện của cảnh (`data:` URL nhỏ, webp hoặc png). `None`: bỏ ảnh. */
+	setSceneAvatar: (id: string, avatar: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_scene_avatar", { id, avatar }, options),
 	/** Xóa cảnh cùng dữ liệu các instance trong đó. Không hoàn tác được. */
 	deleteScene: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_scene", { id }, options),
 	setActiveScene: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_active_scene", { id }, options),
@@ -438,12 +440,15 @@ export type ResolvedScene = {
 export type RestoreOutcomeDto = "restored" | "wentBack" | "failed" | "stuck";
 
 /**  Mọi cảnh, chi tiết cảnh đang chạy, và cài đặt chung. */
-export type SceneBookDto = {
+export type SceneBookDto = SceneBookDto_Serialize | SceneBookDto_Deserialize;
+
+/**  Mọi cảnh, chi tiết cảnh đang chạy, và cài đặt chung. */
+export type SceneBookDto_Deserialize = {
 	activeSceneId: string,
 	activeSceneName: string,
 	/**  `"vi"` hoặc `"en"`. */
 	language: string,
-	scenes: SceneSummaryDto[],
+	scenes: SceneSummaryDto_Deserialize[],
 	global: GlobalDto,
 	/**  Cảnh đang chạy bật nhiều plugin hơn mức nên dùng (chỉ cảnh báo). */
 	tooMany: boolean,
@@ -453,10 +458,43 @@ export type SceneBookDto = {
 	instances: InstanceDto[],
 };
 
-export type SceneSummaryDto = {
+/**  Mọi cảnh, chi tiết cảnh đang chạy, và cài đặt chung. */
+export type SceneBookDto_Serialize = {
+	activeSceneId: string,
+	activeSceneName: string,
+	/**  `"vi"` hoặc `"en"`. */
+	language: string,
+	scenes: SceneSummaryDto_Serialize[],
+	global: GlobalDto,
+	/**  Cảnh đang chạy bật nhiều plugin hơn mức nên dùng (chỉ cảnh báo). */
+	tooMany: boolean,
+	/**  Lần này là lần đầu mở app trên máy. */
+	firstRun: boolean,
+	/**  Thứ tự mảng là thứ tự lớp: phần tử cuối nằm trên cùng. */
+	instances: InstanceDto[],
+};
+
+export type SceneSummaryDto = SceneSummaryDto_Serialize | SceneSummaryDto_Deserialize;
+
+export type SceneSummaryDto_Deserialize = {
 	id: string,
 	name: string,
-	/**  Plugin của từng instance trong cảnh (lặp lại nếu dùng nhiều lần). */
+	/**
+	 *  Plugin của từng instance trong cảnh (lặp lại nếu dùng nhiều lần).
+	 *  Ảnh đại diện dạng `data:` URL.
+	 */
+	avatar?: string | null,
+	pluginIds: string[],
+};
+
+export type SceneSummaryDto_Serialize = {
+	id: string,
+	name: string,
+	/**
+	 *  Plugin của từng instance trong cảnh (lặp lại nếu dùng nhiều lần).
+	 *  Ảnh đại diện dạng `data:` URL.
+	 */
+	avatar: string | null,
 	pluginIds: string[],
 };
 

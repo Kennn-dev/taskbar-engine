@@ -7,6 +7,7 @@ use serde_json::{Map, Value};
 use thiserror::Error;
 
 use super::asset_ref::AssetRef;
+use super::avatar::SceneAvatar;
 use super::instance::{Instance, InstanceStatus, Opacity};
 use super::layout::Layout;
 use super::preset::InstancePresetData;
@@ -79,6 +80,12 @@ impl From<SceneName> for String {
 pub struct Scene {
     id: SceneId,
     name: SceneName,
+    #[serde(
+        default,
+        deserialize_with = "SceneAvatar::lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
+    avatar: Option<SceneAvatar>,
     #[serde(default)]
     instances: Vec<Instance>,
 }
@@ -88,6 +95,7 @@ impl Scene {
         Self {
             id,
             name,
+            avatar: None,
             instances: Vec::new(),
         }
     }
@@ -98,6 +106,9 @@ impl Scene {
     pub fn name(&self) -> &SceneName {
         &self.name
     }
+    pub fn avatar(&self) -> Option<&SceneAvatar> {
+        self.avatar.as_ref()
+    }
     pub fn instances(&self) -> &[Instance] {
         &self.instances
     }
@@ -107,6 +118,10 @@ impl Scene {
 
     pub(super) fn rename(&mut self, name: SceneName) {
         self.name = name;
+    }
+
+    pub(super) fn set_avatar(&mut self, avatar: Option<SceneAvatar>) {
+        self.avatar = avatar;
     }
 
     fn get_mut(&mut self, id: &InstanceId) -> Result<&mut Instance, SceneError> {

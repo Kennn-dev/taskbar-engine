@@ -122,6 +122,12 @@ const ui: Record<string, [string, string]> = {
   "scene.add": ["Thêm plugin", "Add a plugin"],
   "scene.addHere": ["Thêm plugin vào cảnh", "Add a plugin to this scene"],
   "scene.rename": ["Đổi tên cảnh", "Rename scene"],
+  "scene.avatar": ["Đổi ảnh đại diện…", "Change picture…"],
+  "scene.avatarRemove": ["Bỏ ảnh đại diện", "Remove picture"],
+  "scene.avatarBad": [
+    "Không đọc được ảnh này. Hãy thử file PNG hoặc JPG khác.",
+    "This picture could not be read. Try another PNG or JPG file.",
+  ],
   "scene.delete": ["Xóa cảnh…", "Delete scene…"],
   "scene.lastOne": ["Phải còn ít nhất một cảnh.", "At least one scene must remain."],
   "scene.plugins": ["Plugin trong cảnh", "Plugins in this scene"],

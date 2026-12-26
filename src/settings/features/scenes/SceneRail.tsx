@@ -57,7 +57,7 @@ export function SceneRail({
             onClick={() => onScene(s.id)}
           >
             <span className="tile" aria-hidden="true">
-              {initials(s.name)}
+              {s.avatar ? <img alt="" src={s.avatar} /> : initials(s.name)}
               {live && (
                 <span className={`dot ${book.global.enabled ? "running" : ""}`} />
               )}

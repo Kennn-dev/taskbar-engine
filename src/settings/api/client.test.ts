@@ -21,6 +21,7 @@ vi.mock("../../shared/bindings", () => ({
     highlightInstance: vi.fn(async () => null),
     createScene: vi.fn(async () => "s2"),
     renameScene: vi.fn(async () => null),
+    setSceneAvatar: vi.fn(async () => null),
     deleteScene: vi.fn(async () => null),
     setActiveScene: vi.fn(async () => null),
     updateGlobal: vi.fn(async () => null),
@@ -90,6 +91,8 @@ describe("client", () => {
     expect(await s.createScene("X")).toBe("s2");
     await s.renameScene("s2", "Y");
     expect(commands.renameScene).toHaveBeenCalledWith("s2", "Y");
+    await s.setSceneAvatar("s2", null);
+    expect(commands.setSceneAvatar).toHaveBeenCalledWith("s2", null);
     await s.setActiveScene("s2");
     expect(commands.setActiveScene).toHaveBeenCalledWith("s2");
     await s.deleteScene("s2");

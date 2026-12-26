@@ -26,4 +26,5 @@
 | 26.20 | Chọn một file zip bất kỳ để khôi phục | Báo không phải bản sao lưu, dữ liệu không đổi | ___ |
 | 26.21 | Gỡ một plugin có tiến trình khỏi cảnh, thoát app từ khay | Thư mục của nó trong `%APPDATA%\app.decorhost.desktop\instances` đã mất | ___ |
 | 26.22 | Ở bản cũ bật khởi động cùng Windows rồi tắt mục đó trong Task Manager, cài bản mới | App mới không tự chạy khi mở máy | ___ |
-| 26.23 | Đổi sang English | Mọi chữ đổi ngay, không còn chữ Việt sót (trừ nội dung plugin) | ___ |
+| 26.23 | Menu của cảnh → "Đổi ảnh đại diện…", chọn một ảnh chụp lớn; thoát và mở lại app; rồi "Bỏ ảnh đại diện" | Ảnh cắt vuông hiện ở cột trái, còn sau khi mở lại; bỏ thì về chữ cái | ___ |
+| 26.24 | Đổi sang English | Mọi chữ đổi ngay, không còn chữ Việt sót (trừ nội dung plugin) | ___ |

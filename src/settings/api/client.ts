@@ -157,6 +157,8 @@ export interface ScenesApi {
   /** Trả id cảnh mới; chưa chuyển sang cảnh đó. */
   createScene(name: string): Promise<string>;
   renameScene(id: string, name: string): Promise<void>;
+  /** `data:` URL nhỏ, hoặc `null` để bỏ ảnh. */
+  setSceneAvatar(id: string, avatar: string | null): Promise<void>;
   deleteScene(id: string): Promise<void>;
   setActiveScene(id: string): Promise<void>;
   /** Gọi `cb` khi cảnh hoặc catalog đổi. Trả hàm hủy. */
@@ -204,6 +206,8 @@ export const tauriScenesApi: ScenesApi = {
   },
   createScene: (name) => serial(() => call(commands.createScene(name))),
   renameScene: (id, name) => write(() => commands.renameScene(id, name)),
+  setSceneAvatar: (id, avatar) =>
+    write(() => commands.setSceneAvatar(id, avatar)),
   deleteScene: (id) => write(() => commands.deleteScene(id)),
   setActiveScene: (id) => write(() => commands.setActiveScene(id)),
   onChanged,

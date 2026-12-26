@@ -25,6 +25,7 @@
           "highlight_instance",
           "create_scene",
           "rename_scene",
+          "set_scene_avatar",
           "delete_scene",
           "set_active_scene",
           "update_global",

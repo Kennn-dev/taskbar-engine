@@ -48,6 +48,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             scenes::highlight_instance,
             scenes::create_scene,
             scenes::rename_scene,
+            scenes::set_scene_avatar,
             scenes::delete_scene,
             scenes::set_active_scene,
             global::update_global,

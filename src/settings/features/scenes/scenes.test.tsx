@@ -20,9 +20,16 @@ import {
   show,
   type,
 } from "../../testing/page";
+import { middleSquare, toAvatar } from "./avatar";
 import { orderAfterMove } from "./instances";
 import { shift } from "./layout";
 import { initials } from "./SceneRail";
+
+// jsdom không có canvas và createImageBitmap.
+vi.mock("./avatar", async (original) => ({
+  ...(await original<typeof import("./avatar")>()),
+  toAvatar: vi.fn(async () => "data:image/webp;base64,AAAA"),
+}));
 
 // jsdom không có bố cục nên không kéo thật được: giữ lại `onDragEnd` để gọi tay.
 const dnd = vi.hoisted(() => ({
@@ -457,7 +464,7 @@ describe("plugin đang chọn", () => {
 describe("cảnh", () => {
   const two = () => {
     const f = fake(1);
-    f.book.scenes.push({ id: "s2", name: "Đêm", pluginIds: [] });
+    f.book.scenes.push({ id: "s2", name: "Đêm", avatar: null, pluginIds: [] });
     return f;
   };
 
@@ -530,6 +537,41 @@ describe("cảnh", () => {
     await press("[data-scene-name]", "Escape");
     expect(q("[data-scene-name]")).toBeNull();
     expect(f.api.scenes.renameScene).not.toHaveBeenCalled();
+  });
+
+  it("avatar_is_shrunk_saved_shown_and_removed", async () => {
+    const f = two();
+    await show(f);
+    const pick = async () => {
+      await click("[data-menu]");
+      await click("[data-scene-avatar]");
+      const files = [new File(["x"], "a.png", { type: "image/png" })];
+      await act(async () => {
+        fireEvent.change(input("[data-avatar-file]"), { target: { files } });
+      });
+    };
+    vi.mocked(toAvatar).mockRejectedValueOnce(new Error("hỏng"));
+    await pick();
+    expect(alert()).toContain("Không đọc được ảnh");
+    expect(f.api.scenes.setSceneAvatar).not.toHaveBeenCalled();
+
+    await pick();
+    const url = "data:image/webp;base64,AAAA";
+    expect(f.api.scenes.setSceneAvatar).toHaveBeenLastCalledWith("s", url);
+    expect(q<HTMLImageElement>('[data-scene="s"] img').src).toBe(url);
+    expect(alert()).toBeNull();
+
+    await click("[data-menu]");
+    await click("[data-scene-avatar-remove]");
+    expect(f.api.scenes.setSceneAvatar).toHaveBeenLastCalledWith("s", null);
+    expect(q('[data-scene="s"] img')).toBeNull();
+    await click("[data-menu]");
+    expect(q("[data-scene-avatar-remove]")).toBeNull();
+  });
+
+  it("avatar_takes_the_middle_square", () => {
+    expect(middleSquare(300, 100)).toEqual({ x: 100, y: 0, side: 100 });
+    expect(middleSquare(100, 300)).toEqual({ x: 0, y: 100, side: 100 });
   });
 
   it("delete_asks_first_and_last_scene_stays", async () => {

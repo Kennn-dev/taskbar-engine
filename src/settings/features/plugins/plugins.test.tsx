@@ -48,7 +48,7 @@ async function openPreview(over: Partial<typeof preview> = {}, f?: Fake) {
 describe("Thư viện", () => {
   it("filters_count_every_scene", async () => {
     const f = fake(1);
-    f.book.scenes.push({ id: "s2", name: "Đêm", pluginIds: ["nhat.snow"] });
+    f.book.scenes.push({ id: "s2", name: "Đêm", avatar: null, pluginIds: ["nhat.snow"] });
     f.plugins = [debug, snow, { ...snow, id: "x.free" }];
     await library(f);
     const count = (id: string) => q(`[data-filter="${id}"] span`).textContent;
@@ -120,7 +120,7 @@ describe("thông tin và gỡ", () => {
 
   it("uninstall_counts_uses_in_every_scene_and_keeps_data", async () => {
     const f = fake(2);
-    f.book.scenes.push({ id: "s2", name: "Đêm", pluginIds: ["dev.debug"] });
+    f.book.scenes.push({ id: "s2", name: "Đêm", avatar: null, pluginIds: ["dev.debug"] });
     await library(f);
     await click(card("dev.debug", "[data-info]"));
     await click("[data-uninstall]");
