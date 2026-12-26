@@ -13,7 +13,7 @@
   "layout": {
     "default": "region",
     "allowed": ["region", "full"],
-    "defaultRegion": { "from": 0.01, "to": 0.25 }
+    "defaultRegion": { "from": 0.01, "to": 0.19 }
   },
   "interactive": true,
   "signals": [],

@@ -4,7 +4,7 @@
 
 | # | Bước | Kỳ vọng | Kết quả (✅ / ❌ + ghi chú) |
 |---|---|---|---|
-| 27.1 | Thêm plugin, nhìn taskbar | Bể cá nằm gọn trong taskbar ở góc trái, có khung giấy; cá thấy rõ ở taskbar 32 px | ___ |
+| 27.1 | Thêm plugin, nhìn taskbar | Bể cá nằm gọn trong taskbar ở phía trái, có khung giấy; cá thấy rõ ở taskbar 32 px | ___ |
 | 27.2 | Bấm vào một chỗ trong bể | Mồi rơi ngay chỗ đó; cá vàng tới trước, cá thần tiên tới sau, cá lau đáy chỉ nhặt mồi đã chạm cát | ___ |
 | 27.3 | Bấm vào thuyền giấy | Thuyền lắc và rắc mồi | ___ |
 | 27.4 | Bấm vào cá nóc | Cá phồng lên có gai, vài giây sau xì hơi | ___ |
