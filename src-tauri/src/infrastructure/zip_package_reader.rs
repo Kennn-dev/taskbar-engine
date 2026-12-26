@@ -98,8 +98,15 @@ impl ZipPackageReader {
     }
 }
 
-impl PackageReader for ZipPackageReader {
-    fn stage(&self, zip: &Path) -> Result<StagedPackage, PackageError> {
+impl ZipPackageReader {
+    /// Giải nén an toàn vào một thư mục staging mới, `then` đọc kết quả. Zip phải có file
+    /// `must_have` ở gốc. Lỗi ở đâu cũng không để lại gì trên ổ đĩa.
+    pub(crate) fn unpack<T>(
+        &self,
+        zip: &Path,
+        must_have: &str,
+        then: impl FnOnce(&Path, HashSet<AssetPath>) -> Result<T, PackageError>,
+    ) -> Result<T, PackageError> {
         let file = File::open(zip).map_err(io_err)?;
         let mut archive = ZipArchive::new(BufReader::new(file)).map_err(zip_err)?;
 
@@ -159,7 +166,10 @@ impl PackageReader for ZipPackageReader {
                 limit_bytes: self.limit_bytes,
             });
         }
-        if !entries.iter().any(|(_, p, d)| !d && p.as_str() == MANIFEST) {
+        if !entries
+            .iter()
+            .any(|(_, p, d)| !d && p.as_str() == must_have)
+        {
             return Err(PackageError::ManifestNotAtRoot);
         }
 
@@ -167,13 +177,19 @@ impl PackageReader for ZipPackageReader {
         let dir = self.new_staging_dir().map_err(io_err)?;
         let result = self
             .extract(&mut archive, &entries, &dir)
-            .and_then(|files| finish(&dir, files));
+            .and_then(|files| then(&dir, files));
         if result.is_err() {
             let _ = fs::remove_dir_all(&dir);
             // Nếu staging_root rỗng thì xóa luôn, để không để lại dấu vết.
             let _ = fs::remove_dir(&self.staging_root);
         }
         result
+    }
+}
+
+impl PackageReader for ZipPackageReader {
+    fn stage(&self, zip: &Path) -> Result<StagedPackage, PackageError> {
+        self.unpack(zip, MANIFEST, finish)
     }
 
     fn discard(&self, staged: &StagedPackage) {
@@ -240,6 +256,27 @@ impl ZipPackageWriter {
 }
 
 impl ZipPackageWriter {
+    /// Ghi các file `sources` thành zip ở `dest`, qua file tạm cạnh nó.
+    pub(crate) fn write_files(
+        &self,
+        sources: &[(String, ExtraContent)],
+        dest: &Path,
+    ) -> Result<(), PackageError> {
+        if sources.len() > self.limit_files {
+            return Err(PackageError::TooManyFiles {
+                limit_files: self.limit_files,
+            });
+        }
+        let tmp = dest.with_file_name(format!("{}.tmp", uuid::Uuid::new_v4()));
+        let result = self
+            .pack(sources, &tmp)
+            .and_then(|()| fs::rename(&tmp, dest).map_err(io_err));
+        if result.is_err() {
+            let _ = fs::remove_file(&tmp);
+        }
+        result
+    }
+
     fn pack(&self, sources: &[(String, ExtraContent)], tmp: &Path) -> Result<(), PackageError> {
         let mut w = zip::ZipWriter::new(File::create_new(tmp).map_err(io_err)?);
         let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
@@ -306,19 +343,7 @@ impl PackageWriter for ZipPackageWriter {
             })
             .collect();
         sources.extend(extra.iter().map(|x| (x.name.clone(), x.content.clone())));
-        if sources.len() > self.limit_files {
-            return Err(PackageError::TooManyFiles {
-                limit_files: self.limit_files,
-            });
-        }
-        let tmp = dest.with_file_name(format!("{}.tmp", uuid::Uuid::new_v4()));
-        let result = self
-            .pack(&sources, &tmp)
-            .and_then(|()| fs::rename(&tmp, dest).map_err(io_err));
-        if result.is_err() {
-            let _ = fs::remove_file(&tmp);
-        }
-        result
+        self.write_files(&sources, dest)
     }
 }
 

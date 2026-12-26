@@ -1,6 +1,7 @@
 //! Nơi đăng ký mọi command và event cho `tauri-specta`.
-//! Command của từng nhóm (catalog, scenes, global, overlay, dev) nằm ở module con.
+//! Command của từng nhóm (backup, catalog, scenes, global, overlay, dev) nằm ở module con.
 
+pub mod backup;
 pub mod catalog;
 pub mod dev;
 pub mod global;
@@ -34,6 +35,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             scenes::get_scene_book,
             scenes::add_instance,
             scenes::remove_instance,
+            scenes::reset_instance_values,
+            scenes::undo_instance_change,
             scenes::set_instance_enabled,
             scenes::update_instance_values,
             scenes::set_instance_image,
@@ -56,9 +59,15 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             catalog::confirm_import,
             catalog::cancel_import,
             catalog::remove_plugin,
-            catalog::count_plugin_instances,
             catalog::export_plugin,
             catalog::export_instance,
+            backup::get_backup_status,
+            backup::take_restore_outcome,
+            backup::create_backup,
+            backup::preview_backup,
+            backup::cancel_backup_preview,
+            backup::restore_backup,
+            backup::undo_restore,
         ])
         .events(collect_events![])
 }

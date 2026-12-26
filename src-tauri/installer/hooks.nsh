@@ -22,6 +22,28 @@
     SetErrorLevel 2
     Abort
   ${EndIf}
+  !insertmacro REMOVE_OLD_NAME
   Pop $R1
   Pop $R0
+!macroend
+
+; App từng tên là "Taskbar Decor". Windows coi tên mới là một app khác, nên phải tự gỡ bản cũ,
+; nếu không máy có hai bản. Gỡ kiểu im lặng (`/S`) không xóa dữ liệu của người dùng: hai tên
+; dùng chung một thư mục dữ liệu. Đang bật khởi động cùng Windows thì chuyển sang bản mới.
+!macro REMOVE_OLD_NAME
+  ReadRegStr $R0 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Taskbar Decor" "InstallLocation"
+  ${If} $R0 != ""
+    StrCpy $R1 $R0 1
+    ${If} $R1 == '"'
+      StrCpy $R0 $R0 -1 1
+    ${EndIf}
+    ReadRegStr $R1 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Taskbar Decor"
+    ; `_?=` để chờ gỡ xong; đổi lại phải tự xóa file gỡ cài đặt.
+    ExecWait '"$R0\uninstall.exe" /S _?=$R0'
+    Delete "$R0\uninstall.exe"
+    RMDir "$R0"
+    ${If} $R1 != ""
+      WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}" '"$INSTDIR\${MAINBINARYNAME}.exe"'
+    ${EndIf}
+  ${EndIf}
 !macroend

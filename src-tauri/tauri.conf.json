@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Taskbar Decor",
+  "productName": "Bình Dân Engine Taskbar",
   "version": "0.1.0",
   "identifier": "app.decorhost.desktop",
   "build": {
@@ -15,7 +15,7 @@
         "label": "overlay",
         "create": false,
         "url": "src/overlay/index.html",
-        "title": "Taskbar Decor Overlay",
+        "title": "Bình Dân Engine Taskbar Overlay",
         "transparent": true,
         "decorations": false,
         "alwaysOnTop": true,
@@ -29,9 +29,11 @@
         "label": "settings",
         "create": false,
         "url": "src/settings/index.html",
-        "title": "Taskbar Decor",
-        "width": 960,
-        "height": 640,
+        "title": "Bình Dân Engine Taskbar",
+        "width": 1200,
+        "height": 760,
+        "minWidth": 960,
+        "minHeight": 640,
         "visible": false
       }
     ],

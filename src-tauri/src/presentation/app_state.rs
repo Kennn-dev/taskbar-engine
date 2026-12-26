@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use crate::application::backup_service::BackupService;
 use crate::application::catalog_service::CatalogService;
 use crate::application::dev_reload::DevReloader;
 use crate::application::global_control::GlobalControl;
@@ -26,6 +27,10 @@ pub struct AppState {
     pub dev: Arc<DevReloader>,
     /// File log của app (tab Dev).
     pub logs: Arc<dyn LogFiles>,
+    /// Sao lưu, khôi phục.
+    pub backup: BackupService,
+    /// Lần này là lần đầu mở app trên máy.
+    pub first_run: bool,
     /// Đổi cài đặt chung.
     pub global: GlobalControl,
     /// Viền quanh instance đang được sửa.
@@ -55,6 +60,12 @@ impl AppState {
 
     pub fn overlay_state(&self) -> OverlayState {
         self.overlay.state()
+    }
+
+    /// Cửa sổ cài đặt tự mở lúc khởi động: lần đầu dùng app, hoặc app vừa khởi động lại để
+    /// khôi phục dữ liệu. Các lần khác app chạy ẩn, mở cài đặt từ khay.
+    pub fn opens_settings_at_start(&self) -> bool {
+        self.first_run || self.backup.restarted()
     }
 
     /// Trang overlay bắt đầu nạp (lại): bỏ mọi thứ trang cũ đã báo lên. Trang mới tự báo

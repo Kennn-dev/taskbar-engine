@@ -56,6 +56,10 @@ export const commands = {
 	/** Thêm plugin lên trên cùng cảnh đang chạy. Trả id instance mới. */
 	addInstance: (pluginId: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("add_instance", { pluginId }, options),
 	removeInstance: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_instance", { id }, options),
+	/** Đưa mọi tùy chỉnh của instance về mặc định. */
+	resetInstanceValues: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("reset_instance_values", { id }, options),
+	/** Hoàn tác `remove_instance` hoặc `reset_instance_values` vừa làm với instance này. */
+	undoInstanceChange: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("undo_instance_change", { id }, options),
 	setInstanceEnabled: (id: string, enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_instance_enabled", { id, enabled }, options),
 	/** Đổi một vài giá trị; giá trị được kẹp theo schema của plugin. */
 	updateInstanceValues: (id: string, patch: ValuesPatch, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_instance_values", { id, patch }, options),
@@ -78,6 +82,7 @@ export const commands = {
 	deleteScene: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_scene", { id }, options),
 	setActiveScene: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_active_scene", { id }, options),
 	updateGlobal: (patch: GlobalPatchDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_global", { patch }, options),
+	/** Mọi plugin, kèm biểu tượng đọc từ ổ đĩa. */
 	listPlugins: (options?: InvokeOptions) => __TAURI_INVOKE<PluginDto_Serialize[]>("list_plugins", undefined, options),
 	listSystemFonts: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("list_system_fonts", undefined, options),
 	/** Đuôi file dùng được cho tùy chỉnh `image` (bộ lọc của hộp thoại chọn ảnh). */
@@ -86,16 +91,27 @@ export const commands = {
 	listSignalDescriptors: (options?: InvokeOptions) => __TAURI_INVOKE<SignalDescriptorDto_Serialize[]>("list_signal_descriptors", undefined, options),
 	/** Giải nén và kiểm gói zip, chưa cài gì. */
 	previewImport: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<ImportPreviewDto_Serialize>("preview_import", { path }, options),
-	/** Cài gói đã xem trước; gói có kèm cấu hình thì thêm luôn instance vào cảnh đang chạy. */
-	confirmImport: (previewId: string, options?: InvokeOptions) => __TAURI_INVOKE<ImportDoneDto_Serialize>("confirm_import", { previewId }, options),
+	/** Cài gói đã xem trước. `add_to_scene`: thêm luôn vào cảnh đang chạy. */
+	confirmImport: (previewId: string, addToScene: boolean, options?: InvokeOptions) => __TAURI_INVOKE<ImportDoneDto_Serialize>("confirm_import", { previewId, addToScene }, options),
 	/** Bỏ gói đang xem trước, dọn file tạm. */
 	cancelImport: (previewId: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_import", { previewId }, options),
-	removePlugin: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_plugin", { id }, options),
-	/** Số instance (mọi cảnh) đang dùng plugin, để báo trước khi gỡ. */
-	countPluginInstances: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("count_plugin_instances", { id }, options),
+	/** Gỡ plugin khỏi máy. `erase_data`: xóa luôn những gì plugin đã lưu. */
+	removePlugin: (id: string, eraseData: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_plugin", { id, eraseData }, options),
 	exportPlugin: (id: string, dest: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("export_plugin", { id, dest }, options),
 	/** Đóng gói plugin kèm cấu hình và ảnh của một instance. */
 	exportInstance: (id: string, dest: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("export_instance", { id, dest }, options),
+	getBackupStatus: (options?: InvokeOptions) => __TAURI_INVOKE<BackupStatusDto_Serialize>("get_backup_status", undefined, options),
+	/** Kết quả khôi phục nếu app vừa khởi động lại vì nó. Chỉ trả một lần. */
+	takeRestoreOutcome: (options?: InvokeOptions) => __TAURI_INVOKE<RestoreOutcomeDto | null>("take_restore_outcome", undefined, options),
+	/** Lưu mọi cảnh, plugin tự cài và dữ liệu của chúng ra file zip `dest`. */
+	createBackup: (dest: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("create_backup", { dest }, options),
+	/** Đọc và kiểm file sao lưu, chưa thay gì. */
+	previewBackup: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<BackupPreviewDto>("preview_backup", { path }, options),
+	cancelBackupPreview: (previewId: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_backup_preview", { previewId }, options),
+	/** Thay mọi dữ liệu bằng bản đã xem trước: app khởi động lại ngay sau lệnh này. */
+	restoreBackup: (previewId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("restore_backup", { previewId }, options),
+	/** Quay về dữ liệu trước lần khôi phục gần nhất: app khởi động lại ngay sau lệnh này. */
+	undoRestore: (options?: InvokeOptions) => __TAURI_INVOKE<null>("undo_restore", undefined, options),
 };
 
 /** Built-in Tauri events */
@@ -137,7 +153,7 @@ export const tauriEvents = {
 /* Types */
 export type AppError = AppError_Serialize | AppError_Deserialize;
 
-export type AppErrorCode = "ZipUnsafePath" | "ZipTooLarge" | "ZipTooManyFiles" | "ZipInvalid" | "ManifestNotAtRoot" | "ManifestInvalid" | "PluginNeedsNewerApp" | "VersionNotHigher" | "PluginNotFound" | "PluginIdConflict" | "PluginBuiltin" | "PreviewNotFound" | "SceneNotFound" | "InstanceNotFound" | "InvalidValue" | "LastSceneCannotBeDeleted" | "StorageQuotaExceeded" | "OriginPoolExhausted" | "RendererKillFailed" | "Io" | "FileTooLarge" | "AutostartFailed";
+export type AppErrorCode = "ZipUnsafePath" | "ZipTooLarge" | "ZipTooManyFiles" | "ZipInvalid" | "ManifestNotAtRoot" | "ManifestInvalid" | "PluginNeedsNewerApp" | "VersionNotHigher" | "PluginNotFound" | "PluginIdConflict" | "PluginBuiltin" | "PreviewNotFound" | "SceneNotFound" | "InstanceNotFound" | "InvalidValue" | "LastSceneCannotBeDeleted" | "StorageQuotaExceeded" | "OriginPoolExhausted" | "RendererKillFailed" | "Io" | "FileTooLarge" | "AutostartFailed" | "BackupInvalid" | "BackupNeedsNewerApp" | "BackupTooLarge" | "NothingToUndo";
 
 export type AppError_Deserialize = {
 	code: AppErrorCode,
@@ -147,6 +163,31 @@ export type AppError_Deserialize = {
 export type AppError_Serialize = {
 	code: AppErrorCode,
 	detail: string | null,
+};
+
+/**  File sao lưu trước khi khôi phục (lệnh `preview_backup`). */
+export type BackupPreviewDto = {
+	previewId: string,
+	/**  Mili giây Unix. */
+	createdMs: number,
+	scenes: number,
+	plugins: number,
+};
+
+export type BackupStatusDto = BackupStatusDto_Serialize | BackupStatusDto_Deserialize;
+
+export type BackupStatusDto_Deserialize = {
+	/**  Lần sao lưu gần nhất, mili giây Unix. */
+	lastBackupMs?: number | null,
+	/**  Quay về được dữ liệu trước lần khôi phục gần nhất. */
+	canGoBack: boolean,
+};
+
+export type BackupStatusDto_Serialize = {
+	/**  Lần sao lưu gần nhất, mili giây Unix. */
+	lastBackupMs: number | null,
+	/**  Quay về được dữ liệu trước lần khôi phục gần nhất. */
+	canGoBack: boolean,
 };
 
 /**  Một quyền plugin xin. Nhãn của tín hiệu lấy từ `list_signal_descriptors`. */
@@ -203,16 +244,16 @@ export type ImportDoneDto = ImportDoneDto_Serialize | ImportDoneDto_Deserialize;
 export type ImportDoneDto_Deserialize = {
 	pluginId: string,
 	instanceId?: string | null,
-	/**  Đã cài plugin nhưng không thêm được cấu hình kèm gói vào cảnh. */
-	presetFailed: boolean,
+	/**  Đã cài plugin nhưng không thêm được vào cảnh. */
+	addFailed: boolean,
 };
 
 /**  Kết quả `confirm_import`. */
 export type ImportDoneDto_Serialize = {
 	pluginId: string,
 	instanceId: string | null,
-	/**  Đã cài plugin nhưng không thêm được cấu hình kèm gói vào cảnh. */
-	presetFailed: boolean,
+	/**  Đã cài plugin nhưng không thêm được vào cảnh. */
+	addFailed: boolean,
 };
 
 /**  Thông tin gói trước khi cài (lệnh `preview_import`). */
@@ -227,8 +268,13 @@ export type ImportPreviewDto_Deserialize = {
 	version: string,
 	/**  Bản đang cài, nếu đây là bản cập nhật. */
 	currentVersion?: string | null,
+	description?: LocalizedDto_Deserialize | null,
+	/**  Biểu tượng dạng URL `data:`. */
+	icon?: string | null,
 	capabilities: CapabilityDto[],
-	/**  Gói kèm cấu hình: cài xong thì cảnh đang chạy có thêm một instance. */
+	/**  Bản cập nhật: những quyền bản đang cài chưa có. */
+	newCapabilities: CapabilityDto[],
+	/**  Gói kèm cấu hình: thêm vào cảnh thì dùng cấu hình đó. */
 	hasPreset: boolean,
 };
 
@@ -241,8 +287,13 @@ export type ImportPreviewDto_Serialize = {
 	version: string,
 	/**  Bản đang cài, nếu đây là bản cập nhật. */
 	currentVersion: string | null,
+	description: LocalizedDto_Serialize | null,
+	/**  Biểu tượng dạng URL `data:`. */
+	icon: string | null,
 	capabilities: CapabilityDto[],
-	/**  Gói kèm cấu hình: cài xong thì cảnh đang chạy có thêm một instance. */
+	/**  Bản cập nhật: những quyền bản đang cài chưa có. */
+	newCapabilities: CapabilityDto[],
+	/**  Gói kèm cấu hình: thêm vào cảnh thì dùng cấu hình đó. */
 	hasPreset: boolean,
 };
 
@@ -317,6 +368,13 @@ export type PluginDto = PluginDto_Serialize | PluginDto_Deserialize;
 export type PluginDto_Deserialize = {
 	id: string,
 	name: LocalizedDto_Deserialize,
+	author?: string | null,
+	description?: LocalizedDto_Deserialize | null,
+	/**  Biểu tượng dạng URL `data:`, dùng thẳng cho `<img>`. */
+	icon?: string | null,
+	capabilities: CapabilityDto[],
+	/**  Bản này đang che plugin có sẵn cùng id: gỡ nó thì bản có sẵn chạy lại. */
+	hidesBuiltin: boolean,
 	version: string,
 	/**  `"builtin"`, `"installed"` hoặc `"dev"`. */
 	source: string,
@@ -332,6 +390,13 @@ export type PluginDto_Deserialize = {
 export type PluginDto_Serialize = {
 	id: string,
 	name: LocalizedDto_Serialize,
+	author: string | null,
+	description: LocalizedDto_Serialize | null,
+	/**  Biểu tượng dạng URL `data:`, dùng thẳng cho `<img>`. */
+	icon: string | null,
+	capabilities: CapabilityDto[],
+	/**  Bản này đang che plugin có sẵn cùng id: gỡ nó thì bản có sẵn chạy lại. */
+	hidesBuiltin: boolean,
 	version: string,
 	/**  `"builtin"`, `"installed"` hoặc `"dev"`. */
 	source: string,
@@ -369,6 +434,9 @@ export type ResolvedScene = {
 	instances: ResolvedInstance[],
 };
 
+/**  App vừa khởi động lại để thay dữ liệu, và kết quả. */
+export type RestoreOutcomeDto = "restored" | "wentBack" | "failed";
+
 /**  Mọi cảnh, chi tiết cảnh đang chạy, và cài đặt chung. */
 export type SceneBookDto = {
 	activeSceneId: string,
@@ -379,6 +447,8 @@ export type SceneBookDto = {
 	global: GlobalDto,
 	/**  Cảnh đang chạy bật nhiều plugin hơn mức nên dùng (chỉ cảnh báo). */
 	tooMany: boolean,
+	/**  Lần này là lần đầu mở app trên máy. */
+	firstRun: boolean,
 	/**  Thứ tự mảng là thứ tự lớp: phần tử cuối nằm trên cùng. */
 	instances: InstanceDto[],
 };
@@ -386,6 +456,8 @@ export type SceneBookDto = {
 export type SceneSummaryDto = {
 	id: string,
 	name: string,
+	/**  Plugin của từng instance trong cảnh (lặp lại nếu dùng nhiều lần). */
+	pluginIds: string[],
 };
 
 export type SelectOptionDto = SelectOptionDto_Serialize | SelectOptionDto_Deserialize;

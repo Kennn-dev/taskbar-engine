@@ -124,6 +124,9 @@ pub trait PluginRepository: Send + Sync {
     fn register_dev_folder(&self, id: &PluginId, dir: &Path) -> Result<(), StorageError>;
     /// Gỡ: xóa bản đã cài, hoặc chỉ bỏ đăng ký thư mục dev (không xóa file của dev).
     fn remove(&self, id: &PluginId, source: PluginSource) -> Result<(), StorageError>;
+    /// Đọc một file nhỏ trong thư mục plugin (biểu tượng). `None` khi không có, không đọc
+    /// được, hoặc lớn hơn `max_bytes`.
+    fn read_small_file(&self, dir: &Path, file: &AssetPath, max_bytes: u64) -> Option<Vec<u8>>;
     /// Xóa hẳn những thư mục `install`/`remove` đã đổi tên để chờ xóa. Chậm (xóa
     /// đệ quy), nên service gọi **sau khi nhả khóa**.
     fn purge_trash(&self);
@@ -172,6 +175,58 @@ pub trait AssetStore: Send + Sync {
     fn delete(&self, instance: &InstanceId, file: &str);
     /// Xóa cả thư mục dữ liệu của instance (ảnh và storage).
     fn remove_instance(&self, instance: &InstanceId);
+}
+
+/// File sao lưu đã giải nén và kiểm xong, chưa thay gì trên máy.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StagedBackup {
+    pub dir: PathBuf,
+    pub created_ms: u64,
+    pub book: SceneBook,
+    /// Số plugin tự cài nằm trong file.
+    pub plugins: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum BackupError {
+    #[error("không phải file sao lưu: {0}")]
+    NotABackup(String),
+    #[error("file sao lưu của bản app mới hơn")]
+    NewerFormat,
+    #[error("file sao lưu quá lớn")]
+    TooLarge,
+    #[error("không có bản trước để quay về")]
+    NoPrevious,
+    #[error("lỗi đọc/ghi: {0}")]
+    Io(String),
+}
+
+/// Việc thay dữ liệu lúc mở app đã ra sao.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RestoreOutcome {
+    /// Đã thay bằng dữ liệu trong file sao lưu.
+    Restored,
+    /// Đã quay về dữ liệu trước lần khôi phục gần nhất.
+    WentBack,
+    /// Không thay được; dữ liệu cũ còn nguyên.
+    Failed,
+}
+
+/// Sao lưu và khôi phục toàn bộ dữ liệu của app.
+///
+/// Khôi phục không thay file ngay: plugin đang chạy vẫn còn ghi dữ liệu cũ. `schedule_*`
+/// chỉ xếp lịch, dữ liệu được thay ở lần mở app kế tiếp, trước khi có gì đọc nó.
+pub trait BackupStore: Send + Sync {
+    /// Ghi `book` cùng plugin tự cài, ảnh và dữ liệu của plugin ra `dest`.
+    fn write(&self, book: &SceneBook, dest: &Path) -> Result<(), BackupError>;
+    fn stage(&self, zip: &Path) -> Result<StagedBackup, BackupError>;
+    fn discard(&self, staged: &StagedBackup);
+    fn schedule_restore(&self, staged: &StagedBackup) -> Result<(), BackupError>;
+    /// Xếp lịch quay về dữ liệu trước lần khôi phục gần nhất.
+    fn schedule_previous(&self) -> Result<(), BackupError>;
+    fn has_previous(&self) -> bool;
+    /// Lần ghi file sao lưu gần nhất (mili giây Unix).
+    fn last_backup_ms(&self) -> Option<u64>;
 }
 
 /// Tra plugin trong catalog (do `CatalogService` cài).
@@ -252,12 +307,19 @@ pub trait KvStore: Send + Sync {
     fn save(&self, owner: &KvOwner, data: &Map<String, Value>) -> Result<(), StorageError>;
     /// Xóa cả bộ của instance (đã bị gỡ). Không có thì bỏ qua.
     fn discard(&self, instance: &InstanceId);
+    /// Xóa dữ liệu của chủ theo yêu cầu của người dùng, kể cả bản `.bak`. Không có thì
+    /// bỏ qua; xóa không được thì báo lỗi.
+    fn erase(&self, owner: &KvOwner) -> Result<(), StorageError>;
 }
 
 /// Tra instance trong dữ liệu cảnh (`SceneService` cài đặt).
 pub trait InstanceLookup: Send + Sync {
     /// Plugin của instance. `None` khi instance không còn trong cảnh nào.
     fn plugin_of(&self, id: &InstanceId) -> Option<PluginId>;
+    /// Instance vừa bị gỡ nhưng người dùng còn hoàn tác được: chưa được xóa dữ liệu của nó.
+    fn can_come_back(&self, id: &InstanceId) -> bool;
+    /// Mọi instance đang dùng plugin, ở mọi cảnh.
+    fn instances_of(&self, plugin: &PluginId) -> Vec<InstanceId>;
 }
 
 /// Nơi phát tín hiệu xuống overlay (event `signal` với `{ name, payload }`).

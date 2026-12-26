@@ -17,6 +17,7 @@ use super::ports::{
     PluginLookup, PluginProcessControl, SceneRepository, PRESET_FILE, PRESET_IMAGES_DIR,
 };
 use super::scene_resolver::{ResolvedScene, SceneResolver};
+use super::scene_undo::UndoStep;
 use crate::domain::catalog::capabilities::KnownCapabilities;
 use crate::domain::catalog::plugin::Plugin;
 use crate::domain::catalog::setting_schema::SettingKind;
@@ -47,6 +48,8 @@ pub struct InstanceExport {
 
 pub struct SceneService {
     book: Mutex<SceneBook>,
+    /// Khi cần cả hai khóa thì luôn lấy `book` trước.
+    undo: Mutex<Option<UndoStep>>,
     deps: SceneDeps,
 }
 
@@ -61,6 +64,7 @@ impl SceneService {
         }
         Self {
             book: Mutex::new(book),
+            undo: Mutex::new(None),
             deps,
         }
     }
@@ -69,18 +73,27 @@ impl SceneService {
         self.book.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn lock_undo(&self) -> MutexGuard<'_, Option<UndoStep>> {
+        self.undo.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// Lần đầu mở app: chưa có gì được lưu thì thêm các plugin này vào cảnh đang chạy.
     /// Đã có dữ liệu thì không làm gì, nên người dùng gỡ khỏi cảnh rồi thì nó không quay lại.
-    /// Plugin nào thiếu hay lỗi thì bỏ qua, app vẫn mở được.
-    pub fn seed_first_run(&self, plugins: &[PluginId]) {
+    /// Plugin nào thiếu hay lỗi thì bỏ qua, app vẫn mở được. Trả `true` nếu đúng là lần đầu;
+    /// dữ liệu được lưu luôn nên lần mở sau không còn là lần đầu.
+    pub fn seed_first_run(&self, plugins: &[PluginId]) -> bool {
         if self.deps.repo.exists() {
-            return;
+            return false;
         }
         for id in plugins {
             if let Err(e) = self.add_instance(id) {
                 tracing::warn!(plugin = %id, error = ?e, "không thêm được plugin có sẵn vào cảnh đầu tiên");
             }
         }
+        if let Err(e) = self.mutate(&[], |_| Ok(())) {
+            tracing::warn!(error = ?e, "không lưu được dữ liệu ở lần mở đầu");
+        }
+        true
     }
 
     pub fn snapshot(&self) -> SceneBook {
@@ -237,16 +250,6 @@ impl SceneService {
         Ok(InstanceExport { plugin_id, files })
     }
 
-    /// Số instance dùng plugin này, ở mọi cảnh (báo trước khi gỡ plugin).
-    pub fn count_instances_of(&self, plugin: &PluginId) -> usize {
-        self.lock()
-            .scenes()
-            .iter()
-            .flat_map(|s| s.instances())
-            .filter(|i| i.plugin_id() == plugin)
-            .count()
-    }
-
     pub fn update_values(
         &self,
         id: &InstanceId,
@@ -369,13 +372,117 @@ impl SceneService {
         self.with_instance_scene(id, |s| s.retry(id))
     }
 
-    /// Gỡ instance; sau khi nhả khóa thì xóa thư mục dữ liệu của nó.
+    /// Gỡ instance khỏi cảnh. Dữ liệu của nó được giữ cho `undo`, tới khi có việc khác
+    /// thay chỗ hoặc app thoát.
     pub fn remove_instance(&self, id: &InstanceId) -> Result<(), AppError> {
-        self.mutate(&Self::changed(), |b| {
-            Ok(scene_with(b, id)?.remove_instance(id)?)
-        })?;
-        self.deps.assets.remove_instance(id);
+        self.undoable(|b| {
+            let scene = b.scene_of(id).ok_or(SceneError::InstanceNotFound)?;
+            let s = b.scene_mut(&scene).ok_or(SceneError::InstanceNotFound)?;
+            let index = s.instances().iter().position(|i| i.id() == id);
+            Ok(UndoStep::Removed {
+                scene,
+                index: index.unwrap_or(usize::MAX),
+                instance: s.remove_instance(id)?,
+            })
+        })
+    }
+
+    /// Đưa mọi tùy chỉnh của instance về mặc định. Hoàn tác được bằng `undo`.
+    pub fn reset_values(&self, id: &InstanceId) -> Result<(), AppError> {
+        let plugin = self.plugin_of(id)?;
+        self.undoable(|b| {
+            let values = scene_with(b, id)?.reset_values(id, plugin.manifest().settings())?;
+            Ok(UndoStep::Reset { id: *id, values })
+        })
+    }
+
+    /// Như `mutate`, và nhớ việc này để hoàn tác. Ghi nhớ khi còn giữ khóa của `book`:
+    /// không lúc nào instance vừa mất khỏi cảnh mà `can_come_back` lại trả `false`.
+    fn undoable(
+        &self,
+        f: impl FnOnce(&mut SceneBook) -> Result<UndoStep, AppError>,
+    ) -> Result<(), AppError> {
+        let old = {
+            let mut book = self.lock();
+            let mut next = book.clone();
+            let step = f(&mut next)?;
+            self.deps.repo.save(&next)?;
+            *book = next;
+            self.lock_undo().replace(step)
+        };
+        self.expire(old);
+        self.deps.events.publish(DomainEvent::SceneChanged);
         Ok(())
+    }
+
+    /// Hoàn tác việc mới nhất, nếu đó đúng là việc của instance `id`.
+    pub fn undo(&self, id: &InstanceId) -> Result<(), AppError> {
+        let nothing = || AppError::with(AppErrorCode::NothingToUndo, id.to_string());
+        let step = self
+            .lock_undo()
+            .clone()
+            .filter(|s| s.instance_id() == id)
+            .ok_or_else(nothing)?;
+        let unused = match &step {
+            UndoStep::Removed {
+                scene,
+                index,
+                instance,
+            } => {
+                let plugins = self.deps.plugins.plugins();
+                self.mutate(&Self::changed(), |b| {
+                    let s = b.scene_mut(scene).ok_or(SceneError::SceneNotFound)?;
+                    s.put_back(*index, instance.clone());
+                    // Plugin có thể đã bị gỡ hoặc cập nhật trong lúc chờ.
+                    s.reconcile(&plugins);
+                    Ok(Vec::new())
+                })?
+            }
+            UndoStep::Reset { id, values } => {
+                let plugin = self.plugin_of(id)?;
+                self.mutate(&Self::changed(), |b| {
+                    let s = scene_with(b, id)?;
+                    let now = s.put_back_values(id, values, plugin.manifest().settings())?;
+                    Ok(now.user_files())
+                })?
+            }
+        };
+        self.lock_undo().take_if(|s| s.instance_id() == id);
+        // Ảnh chọn sau khi đặt lại mặc định không còn ai dùng.
+        self.delete_unused(id, unused);
+        Ok(())
+    }
+
+    /// Thôi giữ việc hoàn tác được, xóa dữ liệu đang giữ cho nó. Gọi khi app thoát.
+    pub fn forget_undo(&self) {
+        let old = self.lock_undo().take();
+        self.expire(old);
+    }
+
+    /// Xóa file của một việc không hoàn tác được nữa. Gọi khi không giữ khóa nào.
+    fn expire(&self, step: Option<UndoStep>) {
+        match step {
+            None => {}
+            Some(UndoStep::Removed { instance, .. }) => {
+                self.deps.assets.remove_instance(instance.id());
+            }
+            Some(UndoStep::Reset { id, values }) => self.delete_unused(&id, values.user_files()),
+        }
+    }
+
+    /// Xóa các ảnh trong `files` mà instance không còn dùng.
+    fn delete_unused(&self, id: &InstanceId, files: Vec<String>) {
+        let used = {
+            let book = self.lock();
+            book.scenes()
+                .iter()
+                .find_map(|s| s.instance(id))
+                .map(|i| i.values().user_files())
+                .unwrap_or_default()
+        };
+        for f in files.iter().filter(|f| !used.contains(f)) {
+            self.deps.assets.delete(id, f);
+        }
     }
 
     /// Copy ảnh người dùng chọn vào thư mục của instance, đặt cho `key`, xóa ảnh
@@ -502,6 +609,18 @@ impl super::ports::InstanceLookup for SceneService {
     fn plugin_of(&self, id: &InstanceId) -> Option<PluginId> {
         self.instance_owner(id)
     }
+    fn can_come_back(&self, id: &InstanceId) -> bool {
+        matches!(&*self.lock_undo(), Some(UndoStep::Removed { instance, .. }) if instance.id() == id)
+    }
+    fn instances_of(&self, plugin: &PluginId) -> Vec<InstanceId> {
+        self.lock()
+            .scenes()
+            .iter()
+            .flat_map(Scene::instances)
+            .filter(|i| i.plugin_id() == plugin)
+            .map(|i| *i.id())
+            .collect()
+    }
 }
 
 impl super::ports::GlobalSettingsSource for SceneService {
@@ -513,7 +632,7 @@ impl super::ports::GlobalSettingsSource for SceneService {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::application::ports::StorageError;
+    use crate::application::ports::{InstanceLookup, StorageError};
     use crate::domain::catalog::manifest::RawManifest;
     use crate::domain::catalog::plugin::PluginSource;
     use crate::domain::catalog::validator::ManifestValidator;
@@ -756,19 +875,158 @@ mod tests {
     }
 
     #[test]
-    fn remove_instance_deletes_assets_and_storage_dir() {
+    fn removed_instance_loses_its_data_when_it_cannot_come_back() {
         let f = fx();
         let id = f.svc.add_instance(&snow_id()).unwrap();
         f.svc
             .set_instance_image(&id, "flake", Path::new("a.png"))
             .unwrap();
         f.svc.remove_instance(&id).unwrap();
+        assert!(f.svc.can_come_back(&id));
+        assert!(f.assets.removed_dirs.lock().unwrap().is_empty());
+        f.svc.forget_undo();
+        assert!(!f.svc.can_come_back(&id));
         assert!(f.assets.files.lock().unwrap().is_empty());
         assert_eq!(*f.assets.removed_dirs.lock().unwrap(), vec![id]);
+        assert_eq!(
+            f.svc.undo(&id).unwrap_err().code,
+            AppErrorCode::NothingToUndo
+        );
         assert_eq!(
             f.svc.remove_instance(&id).unwrap_err().code,
             AppErrorCode::InstanceNotFound
         );
+    }
+
+    fn order(f: &Fx) -> Vec<InstanceId> {
+        let book = f.svc.snapshot();
+        let s = book.active_scene();
+        s.instances().iter().map(|i| *i.id()).collect()
+    }
+
+    fn n_of(f: &Fx, id: &InstanceId) -> Option<f64> {
+        let book = f.svc.snapshot();
+        let i = book.active_scene().instance(id)?;
+        i.values().get("n").and_then(Value::as_f64)
+    }
+
+    fn set_n(f: &Fx, id: &InstanceId, n: u32) {
+        let patch = json!({ "n": n });
+        f.svc.update_values(id, patch.as_object().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn undo_puts_removed_instance_back_in_place_with_its_data() {
+        let f = fx();
+        let ids: Vec<_> = (0..3)
+            .map(|_| f.svc.add_instance(&snow_id()).unwrap())
+            .collect();
+        set_n(&f, &ids[1], 4);
+        f.svc.set_opacity(&ids[1], 0.5).unwrap();
+        f.svc
+            .set_instance_image(&ids[1], "flake", Path::new("a.png"))
+            .unwrap();
+        f.svc.remove_instance(&ids[1]).unwrap();
+        assert_eq!(order(&f), [ids[0], ids[2]]);
+        f.svc.undo(&ids[1]).unwrap();
+        assert_eq!(order(&f), ids);
+        assert_eq!(n_of(&f, &ids[1]), Some(4.0));
+        let book = f.svc.snapshot();
+        let i = book.active_scene().instance(&ids[1]).unwrap();
+        assert_eq!(i.opacity().get(), 0.5);
+        assert_eq!(f.assets.files.lock().unwrap().len(), 1);
+        // Đã hoàn tác thì không còn gì để hoàn tác, và không ai xóa dữ liệu nữa.
+        assert!(f.svc.undo(&ids[1]).is_err());
+        f.svc.forget_undo();
+        assert!(f.assets.removed_dirs.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn only_the_latest_change_can_be_undone() {
+        let f = fx();
+        let a = f.svc.add_instance(&snow_id()).unwrap();
+        let b = f.svc.add_instance(&snow_id()).unwrap();
+        f.svc.remove_instance(&a).unwrap();
+        f.svc.remove_instance(&b).unwrap();
+        assert_eq!(*f.assets.removed_dirs.lock().unwrap(), vec![a]);
+        assert_eq!(
+            f.svc.undo(&a).unwrap_err().code,
+            AppErrorCode::NothingToUndo
+        );
+        f.svc.undo(&b).unwrap();
+        assert_eq!(order(&f), [b]);
+    }
+
+    #[test]
+    fn failed_remove_keeps_the_earlier_undo() {
+        let f = fx();
+        let a = f.svc.add_instance(&snow_id()).unwrap();
+        let b = f.svc.add_instance(&snow_id()).unwrap();
+        f.svc.remove_instance(&a).unwrap();
+        f.repo.fail.store(true, Ordering::SeqCst);
+        assert!(f.svc.remove_instance(&b).is_err());
+        assert!(f.svc.undo(&a).is_err(), "lưu lỗi");
+        f.repo.fail.store(false, Ordering::SeqCst);
+        f.svc.undo(&a).unwrap();
+        assert_eq!(order(&f), [a, b]);
+    }
+
+    #[test]
+    fn undo_after_its_scene_is_gone_fails() {
+        let f = fx();
+        let s2 = f.svc.create_scene("Đêm").unwrap();
+        f.svc.set_active(&s2).unwrap();
+        let id = f.svc.add_instance(&snow_id()).unwrap();
+        f.svc.remove_instance(&id).unwrap();
+        f.svc.delete_scene(&s2).unwrap();
+        assert_eq!(
+            f.svc.undo(&id).unwrap_err().code,
+            AppErrorCode::SceneNotFound
+        );
+    }
+
+    #[test]
+    fn reset_brings_back_defaults_and_can_be_undone() {
+        let f = fx();
+        let id = f.svc.add_instance(&snow_id()).unwrap();
+        set_n(&f, &id, 4);
+        f.svc.set_opacity(&id, 0.5).unwrap();
+        let mine = f
+            .svc
+            .set_instance_image(&id, "flake", Path::new("a.png"))
+            .unwrap();
+        let image = || {
+            let book = f.svc.snapshot();
+            let i = book.active_scene().instance(&id).unwrap();
+            (i.values().image_ref("flake"), i.opacity().get())
+        };
+        f.svc.reset_values(&id).unwrap();
+        assert_eq!(n_of(&f, &id), Some(1.0));
+        assert_eq!(image(), (Some(AssetRef::Bundled("f.png".into())), 0.5));
+
+        // Chọn ảnh khác rồi mới hoàn tác: ảnh đó không còn ai dùng nên bị xóa.
+        f.svc
+            .set_instance_image(&id, "flake", Path::new("b.png"))
+            .unwrap();
+        f.svc.undo(&id).unwrap();
+        assert_eq!(n_of(&f, &id), Some(4.0));
+        assert_eq!(image(), (Some(mine), 0.5));
+        let files = || f.assets.files.lock().unwrap().clone();
+        assert_eq!(files(), vec![(id, "f1.png".to_owned())]);
+
+        // Không hoàn tác: ảnh cũ bị xóa khi hết hạn, dữ liệu khác của instance còn nguyên.
+        f.svc.reset_values(&id).unwrap();
+        assert_eq!(files().len(), 1);
+        f.svc.forget_undo();
+        assert!(files().is_empty());
+        assert!(f.assets.removed_dirs.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn first_run_is_reported_once() {
+        let f = fx();
+        assert!(f.svc.seed_first_run(&[]));
+        assert!(!f.svc.seed_first_run(&[]));
     }
 
     #[test]
@@ -978,14 +1236,14 @@ mod tests {
     #[test]
     fn counts_instances_in_every_scene() {
         let f = fx();
-        assert_eq!(f.svc.count_instances_of(&snow_id()), 0);
+        assert_eq!(f.svc.instances_of(&snow_id()).len(), 0);
         f.svc.add_instance(&snow_id()).unwrap();
         let other = f.svc.create_scene("Khác").unwrap();
         f.svc.set_active(&other).unwrap();
         f.svc.add_instance(&snow_id()).unwrap();
-        assert_eq!(f.svc.count_instances_of(&snow_id()), 2);
+        assert_eq!(f.svc.instances_of(&snow_id()).len(), 2);
         let none = PluginId::parse("nhat.none").unwrap();
-        assert_eq!(f.svc.count_instances_of(&none), 0);
+        assert_eq!(f.svc.instances_of(&none).len(), 0);
     }
 
     #[derive(Default)]
@@ -1083,7 +1341,7 @@ mod tests {
         let id = f.svc.add_instance(&snow_id()).unwrap();
         f.svc.set_opacity(&id, 0.5).unwrap();
         let night = f.svc.create_scene("Đêm").unwrap();
-        let dto = SceneBookDto::from(&f.svc.snapshot());
+        let dto = SceneBookDto::new(&f.svc.snapshot(), false);
         let names: Vec<&str> = dto.scenes.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(names, vec!["Mặc định", "Đêm"]);
         assert_eq!(dto.scenes[1].id, night.to_string());
@@ -1093,7 +1351,7 @@ mod tests {
         for _ in 0..8 {
             f.svc.add_instance(&snow_id()).unwrap();
         }
-        assert!(SceneBookDto::from(&f.svc.snapshot()).too_many);
+        assert!(SceneBookDto::new(&f.svc.snapshot(), false).too_many);
         // Vùng ngược không lọt qua DTO.
         let bad = LayoutDto::Region {
             from: 0.6,

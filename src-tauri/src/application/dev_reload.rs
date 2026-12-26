@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use super::catalog_service::{CatalogService, PluginSummary};
 use super::errors::AppError;
+use super::instance_storage::InstanceStorage;
 use super::ports::{DevFolderWatch, EventPublisher};
 use super::scene_service::SceneService;
 use crate::domain::events::DomainEvent;
@@ -13,6 +14,7 @@ use crate::domain::shared::ids::PluginId;
 pub struct DevReloader {
     catalog: Arc<CatalogService>,
     scenes: Arc<SceneService>,
+    storage: Arc<InstanceStorage>,
     watcher: Arc<dyn DevFolderWatch>,
     events: Arc<dyn EventPublisher>,
     sync: Mutex<()>,
@@ -22,12 +24,14 @@ impl DevReloader {
     pub fn new(
         catalog: Arc<CatalogService>,
         scenes: Arc<SceneService>,
+        storage: Arc<InstanceStorage>,
         watcher: Arc<dyn DevFolderWatch>,
         events: Arc<dyn EventPublisher>,
     ) -> Self {
         Self {
             catalog,
             scenes,
+            storage,
             watcher,
             events,
             sync: Mutex::new(()),
@@ -39,6 +43,7 @@ impl DevReloader {
         let plugin = self.catalog.register_dev_folder(dir)?;
         // Có thể thay một thư mục khác cùng id, cùng version (URL không đổi).
         if let Ok(id) = PluginId::parse(&plugin.id) {
+            self.storage.allow(&id);
             self.restart(&id);
         }
         Ok(plugin)
@@ -46,12 +51,23 @@ impl DevReloader {
 
     /// Gỡ bản đã cài hoặc thư mục dev. Nếu bản có sẵn hiện ra thay thì chạy lại từ đầu:
     /// nó có thể cùng version, tức cùng URL, và overlay sẽ giữ code cũ.
-    pub fn remove(&self, id: &PluginId) -> Result<(), AppError> {
+    ///
+    /// `erase_data`: xóa luôn những gì plugin đã lưu (tiến trình). Cảnh và tùy chỉnh vẫn còn.
+    /// Xóa **sau khi** gỡ được, để gỡ lỗi thì không mất gì.
+    pub fn remove(&self, id: &PluginId, erase_data: bool) -> Result<(), AppError> {
         self.catalog.remove(id)?;
+        let erased = if erase_data {
+            // Instance vừa gỡ khỏi cảnh cũng có tiến trình riêng.
+            self.scenes.forget_undo();
+            self.storage.erase_plugin(id)
+        } else {
+            Ok(())
+        };
         if self.catalog.get(id).is_some() {
             self.restart(id);
+            self.storage.allow(id);
         }
-        Ok(())
+        erased
     }
 
     /// Theo dõi đúng các thư mục dev đang có trong catalog.

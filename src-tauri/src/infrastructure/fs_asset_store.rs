@@ -41,7 +41,7 @@ impl FsAssetStore {
 }
 
 /// Tên file đơn (không có thư mục, không bắt đầu bằng `.`).
-fn plain_name(name: &str) -> bool {
+pub(crate) fn plain_name(name: &str) -> bool {
     !name.is_empty()
         && !name.starts_with('.')
         && name

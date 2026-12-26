@@ -14,7 +14,7 @@ use crate::presentation::app_state::AppState;
 
 #[tauri::command]
 pub fn get_scene_book(state: State<'_, AppState>) -> SceneBookDto {
-    SceneBookDto::from(&state.scenes.snapshot())
+    SceneBookDto::new(&state.scenes.snapshot(), state.first_run)
 }
 
 /// Thêm plugin lên trên cùng cảnh đang chạy. Trả id instance mới.
@@ -27,6 +27,18 @@ pub fn add_instance(state: State<'_, AppState>, plugin_id: String) -> Result<Str
 #[tauri::command(async)]
 pub fn remove_instance(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
     state.scenes.remove_instance(&InstanceId::parse(&id)?)
+}
+
+/// Đưa mọi tùy chỉnh của instance về mặc định.
+#[tauri::command(async)]
+pub fn reset_instance_values(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
+    state.scenes.reset_values(&InstanceId::parse(&id)?)
+}
+
+/// Hoàn tác `remove_instance` hoặc `reset_instance_values` vừa làm với instance này.
+#[tauri::command(async)]
+pub fn undo_instance_change(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
+    state.scenes.undo(&InstanceId::parse(&id)?)
 }
 
 #[tauri::command(async)]

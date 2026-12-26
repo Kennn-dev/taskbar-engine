@@ -200,7 +200,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     app.manage(Shown::default());
     let model = TrayModel::from(&app.state::<AppState>().scenes.snapshot());
     let mut tray = TrayIconBuilder::with_id(TRAY_ID)
-        .tooltip("Taskbar Decor")
+        .tooltip("Bình Dân Engine Taskbar")
         .menu(&menu(app, &model)?)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, ev| {
