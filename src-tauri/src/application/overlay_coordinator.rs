@@ -50,6 +50,8 @@ struct Last {
     pending: Signal,
     /// Đang không đọc được taskbar (chỉ log một lần mỗi lần mất).
     missing: bool,
+    /// Lần đặt gần nhất chưa gắn được vào taskbar (chỉ log một lần).
+    unattached: bool,
     geometry: Option<OverlayGeometry>,
     shown: Option<bool>,
     state: Option<OverlayState>,
@@ -127,30 +129,49 @@ impl OverlayCoordinator {
         let d = VisibilityPolicy::decide(&snap, &global);
         let state = OverlayState::new(&geometry, d.visible, d.paused, d.overflow_allowed);
 
-        let (place, show, publish) = {
+        let (place, show, shown_again, publish) = {
             let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
             last.missing = false;
             let place = sig.taskbar_recreated || sig.force_place || last.geometry != Some(geometry);
             let show = last.shown != Some(d.visible);
+            // Thoát F11 không đổi foreground, mà shell nâng taskbar lên trên overlay.
+            let shown_again = show && d.visible && last.shown.is_some();
+            // Shell có thể nâng taskbar sau lần làm mới này: đặt lại thêm một lần nữa.
+            last.pending.foreground = shown_again;
             let publish = last.state != Some(state);
             last.geometry = Some(geometry);
             last.shown = Some(d.visible);
             last.state = Some(state);
-            (place, show, publish)
+            (place, show, shown_again, publish)
         };
 
         if place {
-            tracing::info!(?geometry, "đặt overlay");
-            self.surface.place(&geometry);
-        }
-        if sig.taskbar_recreated || sig.foreground {
-            self.surface.reassert_topmost();
+            self.place(&geometry);
         }
         if show {
             self.surface.show(d.visible);
         }
+        if sig.taskbar_recreated || sig.foreground || shown_again {
+            self.surface.reassert_topmost();
+        }
         if publish {
             self.publisher.overlay_state(&state);
+        }
+    }
+
+    /// Đặt overlay; chưa gắn được vào taskbar (Start đang mở) thì hẹn đặt lại ở lần làm
+    /// mới sau (poll 500 ms).
+    fn place(&self, geometry: &OverlayGeometry) {
+        let attached = self.surface.place(geometry);
+        let was_unattached = {
+            let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
+            last.pending.force_place |= !attached;
+            std::mem::replace(&mut last.unattached, !attached)
+        };
+        if !was_unattached {
+            tracing::info!(?geometry, attached, "đặt overlay");
+        } else if attached {
+            tracing::info!("đã gắn overlay vào taskbar");
         }
     }
 
@@ -227,10 +248,11 @@ mod tests {
     }
 
     #[derive(Default)]
-    struct Surface(Mutex<Vec<Call>>);
+    struct Surface(Mutex<Vec<Call>>, std::sync::atomic::AtomicBool);
     impl OverlaySurface for Surface {
-        fn place(&self, g: &OverlayGeometry) {
+        fn place(&self, g: &OverlayGeometry) -> bool {
             self.0.lock().unwrap().push(Call::Place(*g));
+            !self.1.load(std::sync::atomic::Ordering::SeqCst)
         }
         fn set_click_through(&self, _on: bool) {}
         fn reassert_topmost(&self) {
@@ -393,6 +415,48 @@ mod tests {
             ..Signal::REFRESH
         });
         assert_eq!(calls(&f), vec![Call::Topmost]);
+    }
+
+    #[test]
+    fn place_is_retried_until_it_sticks() {
+        // Mở app lúc Start đang mở: chưa gắn được vào taskbar, phải thử lại sau.
+        let f = fx(Some(snap(taskbar(1032, 96))));
+        let failing = &f.surface.1;
+        failing.store(true, std::sync::atomic::Ordering::SeqCst);
+        f.c.refresh();
+        calls(&f);
+        f.c.refresh();
+        assert!(matches!(calls(&f)[..], [Call::Place(_)]));
+        failing.store(false, std::sync::atomic::Ordering::SeqCst);
+        f.c.refresh();
+        assert!(matches!(calls(&f)[..], [Call::Place(_)]));
+        f.c.refresh();
+        assert!(calls(&f).is_empty(), "gắn được rồi thì thôi");
+    }
+
+    #[test]
+    fn shown_again_reasserts_topmost_now_and_on_next_refresh() {
+        // Thoát F11: foreground không đổi, mà shell nâng taskbar lên trên overlay.
+        let f = fx(Some(snap(taskbar(1032, 96))));
+        f.c.refresh();
+        let full = SystemSnapshot {
+            fullscreen: true,
+            ..snap(taskbar(1032, 96))
+        };
+        *f.probe.0.lock().unwrap() = Some(full);
+        f.c.refresh();
+        calls(&f);
+        *f.probe.0.lock().unwrap() = Some(snap(taskbar(1032, 96)));
+        f.c.refresh();
+        assert_eq!(calls(&f), vec![Call::Show(true), Call::Topmost]);
+        f.c.refresh();
+        assert_eq!(
+            calls(&f),
+            vec![Call::Topmost],
+            "shell có thể nâng taskbar trễ"
+        );
+        f.c.refresh();
+        assert!(calls(&f).is_empty());
     }
 
     #[test]

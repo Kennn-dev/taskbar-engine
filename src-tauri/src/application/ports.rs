@@ -222,7 +222,8 @@ pub trait FontCatalog: Send + Sync {
 
 /// Cửa sổ overlay. Chỉ nhận lệnh; mọi quyết định nằm ở domain.
 pub trait OverlaySurface: Send + Sync {
-    fn place(&self, g: &OverlayGeometry);
+    /// `false`: chưa gắn được vào taskbar, gọi lại sau.
+    fn place(&self, g: &OverlayGeometry) -> bool;
     /// `true`: click đi xuyên xuống taskbar.
     fn set_click_through(&self, on: bool);
     fn reassert_topmost(&self);
