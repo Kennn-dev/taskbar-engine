@@ -26,6 +26,8 @@ export class InstanceRuntime {
   private iframe: HTMLIFrameElement | null = null;
   private channel: PluginChannel | null = null;
   private loaded = false;
+  /** Bản đã gửi trong `init`. */
+  private greeted: { inst: ResolvedInstance; geometry: string } | null = null;
   private pauseWhenReady = false;
   private geom: InstanceGeometry;
   private z = 0;
@@ -122,6 +124,7 @@ export class InstanceRuntime {
     // trị làm một và plugin hiện ra ngay, không có đoạn hiện dần.
     if (this.iframe) void getComputedStyle(this.iframe).opacity;
     this.applyOpacity();
+    this.greeted = { inst: this.inst, geometry: JSON.stringify(this.geom.plugin) };
     this.post("init", {
       settings: this.inst.settings,
       geometry: this.geom.plugin,
@@ -136,9 +139,26 @@ export class InstanceRuntime {
   onReady(): void {
     this.expect(["loading"], "nhận ready");
     this._state = "ready";
+    this.catchUp();
     if (this.pauseWhenReady) {
       this.pauseWhenReady = false;
       this.pause();
+    }
+  }
+
+  /** Gửi bù những gì đổi sau `init` mà trước `ready`: lúc đó plugin chưa nghe. */
+  private catchUp(): void {
+    if (!this.greeted) return;
+    const { inst: was, geometry } = this.greeted;
+    const { settings, interactionEnabled, capabilities } = this.inst;
+    const changed = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
+    if (changed(was.settings, settings)) this.post("settingsChanged", { settings });
+    if (was.interactionEnabled !== interactionEnabled) {
+      this.post("interactionChanged", { enabled: interactionEnabled });
+    }
+    if (changed(was.capabilities, capabilities)) this.post("capabilitiesChanged", { capabilities });
+    if (JSON.stringify(this.geom.plugin) !== geometry) {
+      this.post("resize", { geometry: this.geom.plugin });
     }
   }
 

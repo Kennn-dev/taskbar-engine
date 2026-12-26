@@ -41,16 +41,14 @@ impl WebviewAudio {
         .map_err(|e| AppError::with(AppErrorCode::Io, e.to_string()))?;
         Ok(rx)
     }
-
-    /// Tắt tiếng lúc mở app. Gọi được từ main thread vì không chờ.
-    pub fn mute_at_start(&self) {
-        if let Err(e) = self.send(true) {
-            tracing::error!(error = ?e, "không tắt được tiếng của overlay lúc mở app");
-        }
-    }
 }
 
 impl OverlayAudio for WebviewAudio {
+    fn mute_soon(&self) {
+        if let Err(e) = self.send(true) {
+            tracing::error!(error = ?e, "không tắt được tiếng của overlay");
+        }
+    }
     fn set_muted(&self, muted: bool) -> Result<(), AppError> {
         match self.send(muted)?.recv_timeout(TIMEOUT) {
             Ok(Ok(())) => Ok(()),

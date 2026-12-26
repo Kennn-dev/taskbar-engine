@@ -18,6 +18,9 @@ pub const MAX_COVER: usize = 1024 * 1024;
 const COVER_AT_MS: [i64; 5] = [0, 1_000, 2_500, 5_000, 10_000];
 /// Vị trí lệch quá mức này so với dự tính thì coi là người dùng vừa tua.
 const SEEK_SECS: f64 = 1.5;
+/// Lỗi liên tiếp chừng này lượt mới báo `supported: false`. App vừa đóng hay trả lời chậm một
+/// lượt thì giữ gói cũ, để hình không chớp.
+const FAILURES: u32 = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -73,7 +76,9 @@ impl NowPlayingPayload {
             PlayStatus::Playing => (ms - self.updated_at) as f64 / 1000.0,
             _ => 0.0,
         };
-        self.position.map(|p| p + run)
+        // Hết bài thì đứng ở cuối, không trôi tiếp.
+        self.position
+            .map(|p| (p + run).min(self.duration.unwrap_or(f64::MAX)))
     }
 
     /// Plugin có thấy khác gì so với gói `sent` không. Vị trí tự trôi theo thời gian thì không.
@@ -153,6 +158,9 @@ pub struct NowPlayingPoller {
     cover_reads: usize,
     cover: Option<String>,
     status: Option<PlayStatus>,
+    /// Vị trí thô, trạng thái, và lúc thấy cặp đó lần đầu.
+    anchor: Option<(Option<f64>, PlayStatus, i64)>,
+    failures: u32,
     sent: Option<NowPlayingPayload>,
 }
 
@@ -164,14 +172,24 @@ impl NowPlayingPoller {
         source: &mut impl MediaSource,
         send: impl FnOnce(&NowPlayingPayload) -> bool,
     ) {
-        let next = self.build(now_ms, source);
+        let raw = source.read();
+        self.failures = if raw.is_ok() { 0 } else { self.failures + 1 };
+        if self.sent.is_some() && (1..FAILURES).contains(&self.failures) {
+            return;
+        }
+        let next = self.build(now_ms, raw, source);
         if self.sent.as_ref().is_none_or(|s| next.differs_from(s)) && send(&next) {
             self.sent = Some(next);
         }
     }
 
-    fn build(&mut self, now_ms: i64, source: &mut impl MediaSource) -> NowPlayingPayload {
-        let raw = match source.read() {
+    fn build(
+        &mut self,
+        now_ms: i64,
+        raw: Result<Option<RawMedia>, String>,
+        source: &mut impl MediaSource,
+    ) -> NowPlayingPayload {
+        let raw = match raw {
             Ok(r) => r,
             Err(e) => {
                 tracing::debug!(error = %e, "không đọc được bài đang phát");
@@ -196,11 +214,16 @@ impl NowPlayingPoller {
         self.status = Some(status);
         self.follow_cover(now_ms, &raw, source);
         let duration = raw.duration.filter(|d| d.is_finite() && *d > 0.0);
-        // Mốc thời gian vô lý (app không điền, đồng hồ lệch): coi như vừa đọc.
+        let first_seen = match self.anchor {
+            Some((p, s, at)) if p == raw.position && s == status => at,
+            _ => now_ms,
+        };
+        self.anchor = Some((raw.position, status, first_seen));
+        // Mốc thời gian vô lý (app không điền, đồng hồ lệch): tính từ lúc vị trí này xuất hiện.
         let read_at = raw
             .position_at
             .filter(|t| (0..=24 * 3_600_000).contains(&(now_ms - t)))
-            .unwrap_or(now_ms);
+            .unwrap_or(first_seen);
         let position = duration.and(raw.position).map(|p| {
             let run = match status {
                 PlayStatus::Playing => (now_ms - read_at) as f64 / 1000.0,
@@ -228,6 +251,7 @@ impl NowPlayingPoller {
         self.track = None;
         self.cover = None;
         self.status = None;
+        self.anchor = None;
     }
 
     fn follow_cover(&mut self, now_ms: i64, raw: &RawMedia, source: &mut impl MediaSource) {
@@ -237,6 +261,7 @@ impl NowPlayingPoller {
             self.changed_at = now_ms;
             self.cover_reads = 0;
             self.cover = None;
+            self.anchor = None;
         }
         let due = COVER_AT_MS
             .get(self.cover_reads)
@@ -437,9 +462,16 @@ mod tests {
         f.media = Ok(None);
         assert_eq!(poll(&mut p, 1_500, &mut f), None);
         f.media = Err("x".into());
-        assert!(!poll(&mut p, 2_000, &mut f).unwrap().supported);
+        // Lỗi một hai lượt thì giữ gói cũ; lỗi mãi mới báo.
+        assert_eq!(poll(&mut p, 2_000, &mut f), None);
+        assert_eq!(poll(&mut p, 2_500, &mut f), None);
+        assert!(!poll(&mut p, 3_000, &mut f).unwrap().supported);
         f.media = Ok(Some(song("A")));
-        assert!(poll(&mut p, 2_500, &mut f).unwrap().supported);
+        assert!(poll(&mut p, 3_500, &mut f).unwrap().supported);
+        f.media = Err("x".into());
+        assert_eq!(poll(&mut p, 4_000, &mut f), None);
+        let mut fresh = NowPlayingPoller::default();
+        assert!(!poll(&mut fresh, 0, &mut f).unwrap().supported);
     }
 
     #[test]
@@ -449,9 +481,28 @@ mod tests {
         let x = poll(&mut p, 0, &mut f).unwrap();
         assert_eq!((x.position, x.duration), (None, None));
         // Mốc cập nhật vô lý (năm 1601) không làm vị trí nhảy tới cuối bài.
+        let mut p = NowPlayingPoller::default();
         f.song().duration = Some(200.0);
         f.song().position_at = Some(-11_644_473_600_000);
         assert_eq!(poll(&mut p, 500, &mut f).unwrap().position, Some(10.0));
+        for at in (1_000..60_000).step_by(500) {
+            assert_eq!(
+                poll(&mut p, at, &mut f),
+                None,
+                "{at}: không gửi lại mỗi giây"
+            );
+        }
+        f.song().position = Some(90.0);
+        assert_eq!(poll(&mut p, 60_000, &mut f).unwrap().position, Some(90.0));
+    }
+
+    #[test]
+    fn now_playing_stays_quiet_when_the_song_loops_without_a_new_timestamp() {
+        let (mut p, mut f) = (NowPlayingPoller::default(), playing("A"));
+        assert!(poll(&mut p, 0, &mut f).is_some());
+        for at in (500..400_000).step_by(500) {
+            assert_eq!(poll(&mut p, at, &mut f), None, "{at}");
+        }
     }
 
     #[test]
