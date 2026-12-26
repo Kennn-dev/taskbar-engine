@@ -42,15 +42,15 @@ AI chỉ ghi vào đây, **không tự làm**. Nhat chọn mục nào để đư
 - (2026-12-22, review M2 vòng 2) Provider dừng bằng `join` không hạn chờ trên một thread chung `signal-registry`: WMI hoặc lời gọi mở thiết bị âm thanh treo thì các tín hiệu khác không bật/tắt được nữa (UI vẫn chạy). Cân nhắc hạn chờ, hoặc mỗi provider một hàng đợi.
 - (2026-12-22, review M2 vòng 2) `audio` mở lại stream trên cùng thiết bị chỉ dựa vào việc cpal báo lỗi. Nếu QA 15.6 trượt: thêm tiêu chí không phụ thuộc callback (vd. Windows đang có âm lượng mà không nhận mẫu).
 - (2026-12-22, Task 17) Mở gói chia sẻ khi máy đã có đúng version plugin đó thì bị chặn (`VersionNotHigher`), nên không lấy được cấu hình của người gửi. Nên cho "chỉ thêm cấu hình vào cảnh" khi gói có `instance.json` và version bằng nhau.
-- (2026-12-22, Task 17) Bản cập nhật xin thêm quyền: hộp thoại liệt kê đủ quyền nhưng chưa đánh dấu quyền nào là mới so với bản đang cài.
+- (2026-12-22, Task 17) Bản cập nhật xin thêm quyền: hộp thoại liệt kê đủ quyền nhưng chưa đánh dấu quyền nào là mới so với bản đang cài. → **Đã làm** 2026-12-26 (giao diện mới, ADR 0013).
 | 2026-12-23 | Nhat | Phát triển theo hướng có thể thành dự án open source | Chưa công khai repo, chưa chọn giấy phép. **Định hướng ngay từ giờ:** chọn kiến trúc và công nghệ sao cho mở mã được: crate/npm mới phải có giấy phép mở tương thích (MIT/Apache-2.0/BSD/Zlib…, tránh GPL nếu chưa chốt giấy phép); không phụ thuộc dịch vụ đóng hay khóa API; không để bí mật, đường dẫn hay dữ liệu cá nhân trong repo; docs đủ để người ngoài build được |
 - (2026-12-23, ADR 0010) WebView2 cũ hơn 152 chưa hiểu `Connection-Allowlist`, plugin vẫn lọt WebRTC, DNS, preconnect và sang trang plugin khác; app mới chỉ ghi log. Cân nhắc không chạy plugin ngoài khi WebView2 quá cũ, hoặc bộ cài đòi version tối thiểu (Task 20). **Đã chọn (Nhat, 2026-12-23): bộ cài đòi từ 152**, xong ở Task 20. Máy đã cài mà WebView2 bị giữ ở bản cũ thì app vẫn chỉ ghi log.
 - (2026-12-23, ADR 0008) Máy kiểm giấy phép thư viện (vd. `cargo-deny` và một script cho npm) để quy tắc open source không phụ thuộc vào trí nhớ. Là công cụ mới nên cần Nhat đồng ý.
-- (2026-12-23, Task 22) Gỡ bản zip đang che một plugin có sẵn: hộp thoại vẫn nói các chỗ đang dùng "sẽ ngừng hiện", trong khi thật ra chúng quay về bản có sẵn. Nên đổi nút thành "Quay về bản có sẵn".
+- (2026-12-23, Task 22) Gỡ bản zip đang che một plugin có sẵn: hộp thoại vẫn nói các chỗ đang dùng "sẽ ngừng hiện", trong khi thật ra chúng quay về bản có sẵn. Nên đổi nút thành "Quay về bản có sẵn". → **Đã làm** 2026-12-26 (giao diện mới, ADR 0013).
 - (2026-12-23, review Task 22) Bản release còn một chuỗi đường dẫn tuyệt đối tới `src-tauri` của máy build (chưa rõ nguồn, có thể do macro của Tauri). Kiểm trên bản Windows ở Task 20; cần sạch trước khi công khai (ADR 0008). **Xong ở Task 20 (2026-12-24):** bản Windows không còn đường dẫn tới repo; 76 đường dẫn thư mục cargo được rút gọn bằng `--remap-path-prefix` trong workflow phát hành. Build tay không đặt `RUSTFLAGS` thì vẫn còn.
 - (2026-12-23, review Task 18) Overlay tự nạp lại đúng lúc đang sửa một plugin thì mất viền nét đứt tới khi đóng/mở lại form (Rust không nhớ instance đang được viền). Thấp.
 - (2026-12-23, thấy khi làm Task 19) Lỗi JS chưa bắt trong file `.js` riêng của plugin chỉ ghi được `Script error.`, không có nội dung hay số dòng, vì iframe không có origin. Người viết plugin phải tự `try/catch`. Cân nhắc: máy chủ file plugin trả `Access-Control-Allow-Origin` và hướng dẫn dùng `<script crossorigin>`. Cần xem lại với ADR 0010.
-- (2026-12-23, Task 19) Bản phát hành mở lần đầu: taskbar trống và không có cửa sổ nào, người dùng chỉ thấy icon ở khay. Cân nhắc tự mở cài đặt ở lần chạy đầu.
+- (2026-12-23, Task 19) Bản phát hành mở lần đầu: taskbar trống và không có cửa sổ nào, người dùng chỉ thấy icon ở khay. Cân nhắc tự mở cài đặt ở lần chạy đầu. → **Đã làm** 2026-12-26 (giao diện mới, ADR 0013).
 - (2026-12-23, Task 19) Mở app hai lần thì có hai app và hai icon khay cùng ghi một file dữ liệu. Cân nhắc chỉ cho chạy một bản (`tauri-plugin-single-instance`, cần Nhat đồng ý vì là thư viện mới). → **Đã làm** 2026-12-24 (Nhat đồng ý).
 - (2026-12-24, review Task 19) Lưu file đúng lúc app đang giết renderer của plugin treo (tối đa 3 giây): bản mới có thể bị giết theo và bị đánh dấu lỗi. Lưu lại lần nữa, hoặc bấm "Chạy lại", là được. Thấp.
 - (2026-12-23, Nhat) Về sau engine chạy được nhiều loại plugin, kể cả dạng game (ví dụ nuôi trứng gà). **Nhat chọn: chưa làm, chỉ ghi lại.** Bản tổng hợp 9 loại plugin và API cần thêm: https://claude.ai/artifact/VdjNcFs7wwcPEoT6Mhv3aC. Thứ tự đề xuất khi làm: trứng gà bản nhỏ, đĩa than theo bài đang phát, nến hẹn giờ. Đổi spec thì qua `/spec-change`.
@@ -58,10 +58,10 @@ AI chỉ ghi vào đây, **không tự làm**. Nhat chọn mục nào để đư
 - (2026-12-23, bàn về API) **Cân nhắc trước khi phát hành cho người khác**, vì app đã phát hành không học lại được: (1) manifest có `capabilities`/`optionalCapabilities`, thiếu khả năng bắt buộc thì chặn cài và báo cần cập nhật app; (2) `MessageRouter` trả lỗi `unsupported` cho yêu cầu lạ có `id` (nay bỏ qua im lặng); (3) spec ghi rõ khi nào dữ liệu bị xóa, và lưu trong handler `destroy` không kịp vì kênh bị cắt ngay; (4) kiểu `layout` lạ thì báo cần cập nhật app thay vì báo gói hỏng.
 - (2026-12-24, Task 20) Bộ cài mới có tiếng Anh (Tauri không kèm sẵn bản dịch tiếng Việt); riêng thông báo WebView2 quá cũ có cả hai thứ tiếng. Muốn tiếng Việt thì thêm file dịch của Tauri.
 - (2026-12-24, Task 20) Bộ cài chưa ký số nên Windows SmartScreen cảnh báo khi tải từ mạng. Chứng chỉ ký tốn tiền; quyết định trước khi phát hành rộng.
-- (2026-12-24, Task 20) Trang nào cũng xin `favicon.ico` nên mỗi lần mở có một dòng `ERROR asset not found: favicon.ico` trong log. Vô hại, nên thêm `<link rel="icon" href="data:,">`.
+- (2026-12-24, Task 20) Trang nào cũng xin `favicon.ico` nên mỗi lần mở có một dòng `ERROR asset not found: favicon.ico` trong log. Vô hại, nên thêm `<link rel="icon" href="data:,">`. → **Đã làm** 2026-12-26 (giao diện mới, ADR 0013).
 
 Từ plugin thú nuôi ảo (2026-12-25, chưa làm):
-- Dữ liệu chung của plugin không bao giờ tự xóa, kể cả khi gỡ hẳn plugin. Cần nút "Xóa dữ liệu của plugin" ở tab Plugin, và xuất/nhập bản lưu.
+- Dữ liệu chung của plugin không bao giờ tự xóa, kể cả khi gỡ hẳn plugin. Cần nút "Xóa dữ liệu của plugin" ở tab Plugin, và xuất/nhập bản lưu. → **Đã làm** 2026-12-26 (giao diện mới, ADR 0013).
 - Hai chỗ đặt cùng một plugin không được báo khi chỗ kia vừa ghi dữ liệu chung; thú đọc lại mỗi 30 giây. Cân nhắc một tin nhắn báo "dữ liệu chung đã đổi".
 - Đoạn code lặp giữa `virtual-pet` và `white-cat`, nên vào thư viện (ADR 0011): đổi hình học sang pixel vuông nét, báo vùng nhận click, nhận ra cú vuốt bằng chuột, chữ có viền, vòng đời `pause`/`resume`.
 - Đọc rồi ghi `storage.plugin` không phải một bước liền: hai instance làm cùng lúc có thể mất một lần ghi. Cân nhắc "ghi nếu chưa ai đổi" (kèm số phiên bản).
@@ -83,3 +83,11 @@ Từ review cả mốc M3 và Task 20 (2026-12-24, chưa làm):
 - README mới có tiêu đề; cần hướng dẫn build trước khi mở mã nguồn.
 - Chỉ test dùng: `SceneService::update_global`, `CatalogService::{list, pending_previews}`.
 - Thư viện có bản mới, chưa nâng: React 18 → 19 (kèm `@types`), `windows` 0.62 → 0.101; bản vá nhỏ: vite 8.4.5, tokio 1.55, thiserror 2.0.24, uuid 1.30, zip 9.10.1, plist 1.11.
+
+Từ giao diện mới (2026-12-26, chưa làm):
+
+- Hoàn tác "Gỡ khỏi cảnh" và "Đặt lại mặc định" chỉ nhớ việc gần nhất và mất khi thoát app. Xóa cảnh thì không hoàn tác được (có hỏi trước).
+- Sao lưu không gồm plugin nạp từ thư mục; khôi phục xong thì chúng hiện "Chưa cài" tới khi nạp lại thư mục.
+- Chưa hiện CPU và RAM của từng plugin (Nhat không chọn ở đợt này).
+- Cùng một plugin dùng nhiều lần thì đánh số theo thứ tự lớp, nên đổi thứ tự hai bản giống nhau thì số cũng đổi. Muốn số cố định thì phải lưu thêm tên cho từng bản.
+- Logo hiện tại là bản tạm (vẽ trong repo, `src/settings/logo.svg`).

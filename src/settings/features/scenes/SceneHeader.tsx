@@ -1,0 +1,155 @@
+// Đầu cột cảnh: tên cảnh kèm menu, hoặc ô đổi tên.
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import type { SceneBook } from "../../api/client";
+import { t } from "../../i18n";
+import { ChevronIcon } from "../../ui/icons";
+
+const MAX_NAME = 40;
+
+function RenameForm({
+  name,
+  onSave,
+  onClose,
+}: {
+  name: string;
+  onSave(name: string): Promise<boolean>;
+  onClose(): void;
+}) {
+  const [draft, setDraft] = useState(name);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => input.current?.select(), []);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const next = draft.trim();
+    // Lưu không được thì giữ ô và chữ đang gõ.
+    if (!next || next === name || (await onSave(next))) onClose();
+  };
+  return (
+    <form className="rename" data-scene-form onSubmit={(e) => void submit(e)}>
+      <input
+        ref={input}
+        autoFocus
+        className="input"
+        data-scene-name
+        aria-label={t("scene.name")}
+        maxLength={MAX_NAME}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") onClose();
+        }}
+      />
+      <button type="submit" className="btn primary">
+        {t("save")}
+      </button>
+    </form>
+  );
+}
+
+export function SceneHeader({
+  book,
+  renaming,
+  onRenaming,
+  onRename,
+  onAdd,
+  onDelete,
+}: {
+  book: SceneBook;
+  renaming: boolean;
+  onRenaming(on: boolean): void;
+  onRename(name: string): Promise<boolean>;
+  onAdd(): void;
+  onDelete(): void;
+}) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const wasRenaming = useRef(renaming);
+  const last = book.scenes.length < 2;
+
+  useEffect(() => {
+    if (wasRenaming.current && !renaming) button.current?.focus();
+    wasRenaming.current = renaming;
+  }, [renaming]);
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [open]);
+
+  if (renaming) {
+    return (
+      <RenameForm
+        key={book.activeSceneId}
+        name={book.activeSceneName}
+        onSave={onRename}
+        onClose={() => onRenaming(false)}
+      />
+    );
+  }
+  const item = (act: () => void) => () => {
+    setOpen(false);
+    act();
+  };
+  return (
+    <div
+      ref={box}
+      className="scene-header"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !open) return;
+        setOpen(false);
+        button.current?.focus();
+      }}
+      onBlur={(e) => {
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) {
+          setOpen(false);
+        }
+      }}
+    >
+      <button
+        ref={button}
+        type="button"
+        className="scene-title"
+        data-menu
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <span>
+          <strong data-scene-title>{book.activeSceneName}</strong>
+          <small className={book.global.enabled ? "live" : ""}>
+            {t(book.global.enabled ? "scene.live" : "scene.off")}
+          </small>
+        </span>
+        <ChevronIcon />
+      </button>
+      {open && (
+        <div className="menu">
+          <button type="button" data-scene-add onClick={item(onAdd)}>
+            {t("scene.add")}
+          </button>
+          <button
+            type="button"
+            data-scene-rename
+            onClick={item(() => onRenaming(true))}
+          >
+            {t("scene.rename")}
+          </button>
+          <button
+            type="button"
+            className="red"
+            data-scene-delete
+            disabled={last}
+            onClick={item(onDelete)}
+          >
+            {t("scene.delete")}
+          </button>
+          {last && <p>{t("scene.lastOne")}</p>}
+        </div>
+      )}
+    </div>
+  );
+}

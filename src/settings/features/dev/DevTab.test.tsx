@@ -22,6 +22,11 @@ afterEach(() => {
 });
 
 const plugin = (id: string, source: string): Plugin => ({
+  author: null,
+  description: null,
+  icon: null,
+  capabilities: [],
+  hidesBuiltin: false,
   id,
   name: { vi: id, en: id },
   version: "1.0.0",
@@ -94,7 +99,9 @@ describe("DevTab", () => {
     expect(api.copyText).toHaveBeenCalledWith(
       "2026-12-23T00:00:00Z INFO log chung",
     );
-    await waitFor(() => expect(q('[role="status"]')).not.toBeNull());
+    await waitFor(() =>
+      expect(q('[role="status"]').textContent).toBe("Đã copy"),
+    );
   });
 
   it("late_answer_for_another_instance_is_ignored", async () => {

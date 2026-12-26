@@ -24,13 +24,22 @@ vi.mock("../../shared/bindings", () => ({
     deleteScene: vi.fn(async () => null),
     setActiveScene: vi.fn(async () => null),
     updateGlobal: vi.fn(async () => null),
-    getSceneBook: vi.fn(async () => ({ global: { autostart: true } })),
+    resetInstanceValues: vi.fn(async () => null),
+    undoInstanceChange: vi.fn(async () => null),
+    getBackupStatus: vi.fn(async () => ({ canGoBack: true })),
+    takeRestoreOutcome: vi.fn(async () => "restored"),
+    createBackup: vi.fn(async () => null),
+    previewBackup: vi.fn(async () => ({ previewId: "b" })),
+    cancelBackupPreview: vi.fn(async () => null),
+    restoreBackup: vi.fn(async () => null),
+    undoRestore: vi.fn(async () => null),
   },
 }));
 
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { save } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import {
+  tauriBackupApi,
   tauriGlobalApi,
   tauriPluginsApi,
   tauriScenesApi,
@@ -87,15 +96,18 @@ describe("client", () => {
     expect(commands.deleteScene).toHaveBeenCalledWith("s2");
     await tauriGlobalApi.updateGlobal({ autostart: true });
     expect(commands.updateGlobal).toHaveBeenCalledWith({ autostart: true });
-    expect((await tauriGlobalApi.getGlobal()).autostart).toBe(true);
+    await s.resetInstanceValues("a");
+    expect(commands.resetInstanceValues).toHaveBeenCalledWith("a");
+    await s.undoInstanceChange("a");
+    expect(commands.undoInstanceChange).toHaveBeenCalledWith("a");
   });
 
   it("export_asks_where_and_does_nothing_when_cancelled", async () => {
     vi.mocked(save).mockResolvedValueOnce(null);
-    await tauriPluginsApi.exportPlugin("a.b", "a.b-1.zip");
+    expect(await tauriPluginsApi.exportPlugin("a.b", "a.b-1.zip")).toBe(false);
     expect(commands.exportPlugin).not.toHaveBeenCalled();
     vi.mocked(save).mockResolvedValueOnce("C:/x.zip");
-    await tauriPluginsApi.exportPlugin("a.b", "a.b-1.zip");
+    expect(await tauriPluginsApi.exportPlugin("a.b", "a.b-1.zip")).toBe(true);
     expect(vi.mocked(save).mock.lastCall![0]!.defaultPath).toBe("a.b-1.zip");
     expect(commands.exportPlugin).toHaveBeenCalledWith("a.b", "C:/x.zip");
   });
@@ -110,10 +122,12 @@ describe("client", () => {
     vi.mocked(save).mockResolvedValue("C:/x.zip");
     const all = [
       tauriScenesApi.updateInstanceValues("i", { a: 1 }),
-      tauriPluginsApi.confirmImport("p"),
-      tauriPluginsApi.removePlugin("a.b"),
+      tauriPluginsApi.confirmImport("p", true),
+      tauriPluginsApi.removePlugin("a.b", false),
       tauriPluginsApi.exportPlugin("a.b", "f.zip"),
       tauriScenesApi.exportInstance("i", "f.zip"),
+      tauriBackupApi.create("b.zip"),
+      tauriBackupApi.restore("b"),
     ];
     await new Promise((r) => setTimeout(r, 10));
     const later = [
@@ -121,11 +135,35 @@ describe("client", () => {
       commands.removePlugin,
       commands.exportPlugin,
       commands.exportInstance,
+      commands.createBackup,
+      commands.restoreBackup,
     ];
     for (const c of later) expect(c).not.toHaveBeenCalled();
     release();
     await Promise.all(all);
     for (const c of later) expect(c).toHaveBeenCalledTimes(1);
+  });
+
+  it("backup_and_plugin_calls_reach_their_commands", async () => {
+    vi.mocked(open).mockResolvedValueOnce("D:/b.zip");
+    expect(await tauriBackupApi.pick()).toBe("D:/b.zip");
+    expect((await tauriBackupApi.preview("D:/b.zip")).previewId).toBe("b");
+    expect(commands.previewBackup).toHaveBeenCalledWith("D:/b.zip");
+    await tauriBackupApi.cancelPreview("b");
+    expect(commands.cancelBackupPreview).toHaveBeenCalledWith("b");
+    await tauriBackupApi.restore("b");
+    expect(commands.restoreBackup).toHaveBeenCalledWith("b");
+    await tauriBackupApi.goBack();
+    expect(commands.undoRestore).toHaveBeenCalled();
+    expect((await tauriBackupApi.getStatus()).canGoBack).toBe(true);
+    expect(await tauriBackupApi.takeOutcome()).toBe("restored");
+    vi.mocked(save).mockResolvedValueOnce("C:/x.zip");
+    expect(await tauriBackupApi.create("x.zip")).toBe(true);
+    expect(commands.createBackup).toHaveBeenCalledWith("C:/x.zip");
+    await tauriPluginsApi.confirmImport("p", true);
+    expect(commands.confirmImport).toHaveBeenCalledWith("p", true);
+    await tauriPluginsApi.removePlugin("a.b", false);
+    expect(commands.removePlugin).toHaveBeenCalledWith("a.b", false);
   });
 
   it("only_real_drops_are_reported_and_listener_is_removed", async () => {
