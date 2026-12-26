@@ -1,11 +1,13 @@
 import { t } from "../i18n";
+import { Fading } from "./Fading";
 import { CloseIcon } from "./icons";
 import type { Notices } from "./useNotice";
 
 export function NoticeBar({ notices }: { notices: Notices }) {
   const n = notices.notice;
   const bar = n && (
-    <div
+    <Fading
+      key={n.id}
       className={`notice ${n.kind}`}
       onMouseEnter={() => notices.hold(true)}
       onMouseLeave={() => notices.hold(false)}
@@ -35,7 +37,7 @@ export function NoticeBar({ notices }: { notices: Notices }) {
       >
         <CloseIcon />
       </button>
-    </div>
+    </Fading>
   );
   // Hai vùng luôn có mặt trong trang thì trình đọc màn hình mới đọc nội dung mới.
   return (

@@ -30,3 +30,11 @@
 | 26.24 | Kéo thanh tiêu đề; bấm đúp vào nó; kéo lên mép trên và mép bên màn hình; Win + mũi tên; kéo bốn cạnh và góc; ba nút ở góc phải | Cửa sổ dời, phóng to, thu lại, co giãn như cửa sổ thường; nút giữa đổi hình khi đang phóng to; phóng to không che mất taskbar | ___ |
 | 26.25 | Mở một hộp thoại (ví dụ Thông tin plugin) rồi thu nhỏ, mở lại, kéo cửa sổ | Thanh tiêu đề vẫn dùng được, hộp thoại còn nguyên | ___ |
 | 26.26 | Đổi sang English | Mọi chữ đổi ngay, không còn chữ Việt sót (trừ nội dung plugin) | ___ |
+| 26.27 | Đổi qua lại giữa hai cảnh có plugin khác nhau, nhìn taskbar thật | Plugin cũ mờ đi, plugin mới hiện dần, không nháy trắng hay đen; đổi thật nhanh nhiều lần thì không sót plugin của cảnh cũ | ___ |
+| 26.28 | Bật tắt một plugin, rồi bật tắt công tắc chung | Hiện dần và mờ đi; đúng độ rõ đã đặt | ___ |
+| 26.29 | Trong cửa sổ: đổi cảnh lên và xuống, vào Thư viện, mở và đóng Cài đặt, menu, hộp thoại | Chuyển mượt, đúng hướng, không giật | ___ |
+| 26.30 | Windows: Cài đặt → Trợ năng → Hiệu ứng hình ảnh → tắt "Hiệu ứng hoạt hình"; làm lại 26.27 và 26.29 | Mọi thứ đổi ngay, không chuyển động | ___ |
+| 26.31 | Chỉ dùng bàn phím: Tab tới một plugin trong hình taskbar, Enter; thêm plugin từ Thư viện | Tab tiếp đi từ phần chính, không quay lại đầu cửa sổ | ___ |
+| 26.32 | Windows: Trợ năng → Kích thước văn bản, kéo tới 200% trở lên | Không mất nút hay chữ nào; cửa sổ hẹp thì các phần xếp dọc và cuộn được | ___ |
+| 26.33 | Windows: Trợ năng → Chủ đề tương phản, bật một chủ đề | Thấy được công tắc bật hay tắt, cảnh và plugin đang chọn, viền các nút | ___ |
+| 26.34 | Bật Trình tường thuật (Win + Ctrl + Enter), đổi cảnh, mở Cài đặt | Đọc tên cảnh, câu thông báo, tên hộp thoại; không đọc phần bị che | ___ |

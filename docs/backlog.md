@@ -90,6 +90,7 @@ Từ giao diện mới (2026-12-26, chưa làm):
 - Sao lưu không gồm plugin nạp từ thư mục; khôi phục xong thì chúng hiện "Chưa cài" tới khi nạp lại thư mục.
 - (review) Mỗi lần kéo hay gõ, cửa sổ cài đặt đọc lại biểu tượng của mọi plugin từ ổ đĩa. Chưa đo; nếu thấy giật khi có nhiều plugin biểu tượng lớn thì nhớ biểu tượng theo id và version.
 - (review) `PluginId` và `AssetPath` nhận tên Windows không giữ được (`con`, `nul.png`, dấu chấm ở cuối). File sao lưu đã chặn; lúc cài gói thì chưa.
+- Đổi thứ tự lớp bằng phím mũi tên thì hàng nhảy ngay tới chỗ mới, chưa trượt như khi kéo.
 - Chưa hiện CPU và RAM của từng plugin (Nhat không chọn ở đợt này).
 - Cùng một plugin dùng nhiều lần thì đánh số theo thứ tự lớp, nên đổi thứ tự hai bản giống nhau thì số cũng đổi. Muốn số cố định thì phải lưu thêm tên cho từng bản.
 - Logo (`src/settings/logo.png`, hình cái ví pixel) do một người bạn của Nhat vẽ (Nhat cho biết 2026-12-26). Trước khi công khai repo cần người vẽ đồng ý cho phát hành theo giấy phép của dự án, và hỏi họ muốn ghi tên thế nào (ADR 0008).

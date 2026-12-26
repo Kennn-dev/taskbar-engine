@@ -1,11 +1,13 @@
-// Thông báo nổi ở cuối cửa sổ. Tin thường tự tắt sau 10 giây; lỗi nằm đó tới khi đóng.
-import { useCallback, useEffect, useMemo, useState } from "react";
+// Thông báo nổi ở cuối cửa sổ. Tin thường tự tắt sau 10 giây (có nút thì 20); lỗi nằm đó tới khi đóng.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 export interface NoticeAction {
   label: string;
   run(): void;
 }
 export interface Notice {
+  /** Mỗi lần báo một số: hai câu giống nhau vẫn là hai thông báo. */
+  id: number;
   kind: "info" | "error";
   text: string;
   action?: NoticeAction;
@@ -22,6 +24,8 @@ export interface Notices {
 }
 
 export const NOTICE_MS = 10_000;
+/** Có nút để bấm thì chờ lâu hơn, kịp cho người dùng bàn phím. */
+export const NOTICE_ACTION_MS = 20_000;
 
 export function useNotice(): Notices {
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -29,13 +33,17 @@ export function useNotice(): Notices {
 
   useEffect(() => {
     if (notice?.kind !== "info" || held) return;
-    const timer = setTimeout(() => setNotice(null), NOTICE_MS);
+    const timer = setTimeout(
+      () => setNotice(null),
+      notice.action ? NOTICE_ACTION_MS : NOTICE_MS,
+    );
     return () => clearTimeout(timer);
   }, [notice, held]);
 
-  const show = useCallback((n: Notice | null) => {
+  const count = useRef(0);
+  const show = useCallback((n: Omit<Notice, "id"> | null) => {
     hold(false);
-    setNotice(n);
+    setNotice(n && { ...n, id: ++count.current });
   }, []);
   const say = useCallback(
     (text: string, action?: NoticeAction) =>

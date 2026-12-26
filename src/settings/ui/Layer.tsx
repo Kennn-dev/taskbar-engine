@@ -1,8 +1,12 @@
 // Lớp phủ kiểu hộp thoại: đưa focus vào, giữ Tab ở trong, Esc để đóng, đóng xong trả focus.
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useLeave } from "./leave";
 
 const FOCUSABLE =
   "button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href]";
+
+/** Hộp thoại mờ đi cùng tấm nền tối của nó. */
+const withScrim = (el: HTMLElement) => el.closest<HTMLElement>(".scrim") ?? el;
 
 /** Các lớp đang mở, lớp trên cùng ở cuối. */
 const open: HTMLElement[] = [];
@@ -23,12 +27,13 @@ export function Layer({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLElement>(null);
+  useLeave(ref, withScrim);
 
   useLayoutEffect(() => {
     const opener = document.activeElement;
     const first = ref.current?.querySelector<HTMLElement>("[data-first]");
     (first ?? ref.current)?.focus();
-    return () => {
+    const giveBack = () => {
       // Nút đã mở lớp này có thể không còn (mục trong menu): về nút mở menu.
       const back =
         opener instanceof HTMLElement &&
@@ -38,6 +43,8 @@ export function Layer({
           : document.querySelector<HTMLElement>("[data-menu]");
       back?.focus();
     };
+    // Phần bên dưới còn `inert` tới khi React cập nhật xong, chưa nhận focus được.
+    return () => queueMicrotask(giveBack);
   }, []);
 
   // Nút đang focus mà bị tắt (lúc chờ) thì focus rơi về `body`, và phím không tới lớp này

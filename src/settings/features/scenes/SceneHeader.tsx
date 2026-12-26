@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { SceneBook } from "../../api/client";
 import { t } from "../../i18n";
+import { Fading } from "../../ui/Fading";
 import { ChevronIcon } from "../../ui/icons";
 import { AVATAR_TYPES } from "./avatar";
 
@@ -129,7 +130,7 @@ export function SceneHeader({
         onClick={() => setOpen(!open)}
       >
         <span>
-          <strong data-scene-title>{book.activeSceneName}</strong>
+          <strong key={book.activeSceneId} data-scene-title>{book.activeSceneName}</strong>
           <small className={book.global.enabled ? "live" : ""}>
             {t(book.global.enabled ? "scene.live" : "scene.off")}
           </small>
@@ -149,7 +150,7 @@ export function SceneHeader({
         }}
       />
       {open && (
-        <div className="menu">
+        <Fading className="menu">
           <button type="button" data-scene-add onClick={item(onAdd)}>
             {t("scene.add")}
           </button>
@@ -189,7 +190,7 @@ export function SceneHeader({
             {t("scene.delete")}
           </button>
           {last && <p>{t("scene.lastOne")}</p>}
-        </div>
+        </Fading>
       )}
     </div>
   );

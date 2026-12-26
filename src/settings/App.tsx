@@ -29,6 +29,8 @@ import { AskDialog } from "./ui/AskDialog";
 import { GearIcon } from "./ui/icons";
 import { NoticeBar } from "./ui/NoticeBar";
 import { Switch } from "./ui/Switch";
+import { useKeepFocus } from "./ui/useKeepFocus";
+import { useMotion } from "./ui/useMotion";
 import { useNotice } from "./ui/useNotice";
 import { useWindowFocus } from "./ui/useWindowFocus";
 import { useAppData } from "./useAppData";
@@ -39,6 +41,9 @@ type Dialog =
   | null;
 
 const zipName = (p: Plugin) => `${p.id}-${p.version}.zip`;
+
+/** React 18 chưa có kiểu cho `inert`; thuộc tính thì vẫn đưa ra trang. */
+const inertWhen = (on: boolean) => (on ? { inert: "" } : {}) as object;
 
 export function App({ api }: { api: SettingsApi }) {
   const notices = useNotice();
@@ -98,12 +103,13 @@ export function App({ api }: { api: SettingsApi }) {
   };
 
   const switchScene = async (id: string) => {
-    setScreen("scene");
-    if (!book || id === book.activeSceneId) return;
+    if (!book || id === book.activeSceneId) return setScreen("scene");
     const was = { id: book.activeSceneId, name: book.activeSceneName };
     const name = book.scenes.find((s) => s.id === id)?.name ?? "";
-    setPicked(null);
     if (!(await run(() => api.scenes.setActiveScene(id)))) return;
+    // Sau khi đã đổi, để cảnh cũ không kịp nháy sang plugin khác.
+    setPicked(null);
+    setScreen("scene");
     say(t("scene.switched", undefined, { name }), {
       label: t("scene.back", undefined, { name: was.name }),
       run: () => {
@@ -236,6 +242,24 @@ export function App({ api }: { api: SettingsApi }) {
   ).length;
   const about =
     dialog && "pluginId" in dialog ? pluginOf(dialog.pluginId) : undefined;
+  const place = {
+    screen,
+    scene: book?.activeSceneId ?? null,
+    plugin: selected?.id ?? null,
+  };
+  const motion = useMotion(place, book?.scenes.map((s) => s.id) ?? []);
+  useKeepFocus(place.screen, place.scene, place.plugin);
+  // Khay có thể đổi cảnh lúc đang hỏi: câu hỏi cũ không áp cho cảnh mới.
+  const asksDelete =
+    dialog?.kind === "deleteScene" && dialog.sceneId === book?.activeSceneId;
+  /** Có lớp phủ: phần dưới không nhận phím, trình đọc màn hình cũng bỏ qua. */
+  const covered = !!(
+    (page && book) ||
+    about ||
+    asksDelete ||
+    install.preview ||
+    install.bad
+  );
   const isUsed = (id: string) => instances.some((i) => i.pluginId === id);
 
   return (
@@ -247,6 +271,7 @@ export function App({ api }: { api: SettingsApi }) {
         focused={focused}
       />
       <div className="app">
+        <div className="base" data-motion={motion} {...inertWhen(covered)}>
         <SceneRail
           book={book}
           library={screen === "library"}
@@ -280,7 +305,7 @@ export function App({ api }: { api: SettingsApi }) {
                     setDialog({ kind: "deleteScene", sceneId: book.activeSceneId })
                   }
                 />
-                <div className="column-list">
+                <div className="column-list" key={book.activeSceneId}>
                   {book.tooMany && (
                     <p role="status" className="too-many" data-too-many>
                       {t("scene.tooMany", undefined, { count: String(enabled) })}
@@ -439,6 +464,8 @@ export function App({ api }: { api: SettingsApi }) {
           />
         )}
 
+        </div>
+
         {page && book && (
           <SettingsScreen
             page={page}
@@ -496,8 +523,7 @@ export function App({ api }: { api: SettingsApi }) {
             onYes={(erase) => void uninstall(about, erase)}
           />
         )}
-        {/* Khay có thể đổi cảnh lúc đang hỏi: câu hỏi cũ không áp cho cảnh mới. */}
-        {dialog?.kind === "deleteScene" && dialog.sceneId === book?.activeSceneId && (
+        {asksDelete && (
           <AskDialog
             key="deleteScene"
             title={t("scene.deleteAsk", undefined, { name: sceneName })}

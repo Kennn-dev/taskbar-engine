@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup } from "@testing-library/react";
 import { UiError } from "./api/client";
 import { setLang } from "./i18n";
@@ -16,7 +16,8 @@ import {
   show,
   type,
 } from "./testing/page";
-import { NOTICE_MS } from "./ui/useNotice";
+import { MOTION_MS, motionOf } from "./ui/useMotion";
+import { NOTICE_ACTION_MS } from "./ui/useNotice";
 
 afterEach(() => {
   cleanup();
@@ -89,10 +90,10 @@ it("info_notice_closes_itself_but_waits_while_hovered", async () => {
       );
     });
   await hover(true);
-  await wait(NOTICE_MS * 2);
+  await wait(NOTICE_ACTION_MS * 2);
   expect(said()).not.toBeNull();
   await hover(false);
-  await wait(NOTICE_MS - 1);
+  await wait(NOTICE_ACTION_MS - 1);
   expect(said()).not.toBeNull();
   await wait(1);
   expect(said()).toBeNull();
@@ -165,4 +166,76 @@ it("search_box_text_survives_switching_screens", async () => {
   await click('[data-scene="s"]');
   await click("[data-library]");
   expect(q<HTMLInputElement>("[data-search]").value).toBe("abc");
+});
+
+describe("moving between places", () => {
+  const two = () => {
+    const f = fake(2);
+    f.book.scenes.push({ id: "s2", name: "Hai", avatar: null, pluginIds: [] });
+    vi.mocked(f.api.scenes.setActiveScene).mockImplementation(async (id) => {
+      f.book = { ...f.book, activeSceneId: id };
+    });
+    return f;
+  };
+  const motion = () => q(".base").dataset.motion;
+
+  it("motion_names_what_changed_and_which_way", () => {
+    const at = { screen: "scene", scene: "a", plugin: "1" };
+    const go = (to: object) => motionOf(at, { ...at, ...to }, ["a", "b"]);
+    expect(go({ scene: "b", plugin: "9" })).toBe("down");
+    expect(motionOf({ ...at, scene: "b" }, at, ["a", "b"])).toBe("up");
+    expect(go({ plugin: "2" })).toBe("plugin");
+    expect(go({ screen: "library" })).toBe("screen");
+    expect(go({})).toBeNull();
+    // Tải lần đầu, và khay đổi cảnh lúc đang ở Thư viện: đứng yên.
+    expect(motionOf({ ...at, scene: null }, at, ["a"])).toBeNull();
+    const library = { ...at, screen: "library" };
+    expect(motionOf(library, { ...library, scene: "b" }, ["a", "b"])).toBeNull();
+  });
+
+  it("scene_change_is_marked_with_its_direction_then_cleared", async () => {
+    await show(two());
+    expect(motion()).toBeUndefined();
+    vi.useFakeTimers();
+    await click('[data-scene="s2"]');
+    expect(motion()).toBe("down");
+    await act(async () => vi.advanceTimersByTime(MOTION_MS));
+    expect(motion()).toBeUndefined();
+    await click('[data-scene="s"]');
+    expect(motion()).toBe("up");
+  });
+
+  it("scene_opened_from_the_library_moves_once", async () => {
+    await show(two());
+    await click("[data-library]");
+    await click('[data-scene="s2"]');
+    expect(motion()).toBe("screen");
+    expect(q("[data-library-page]")).toBeNull();
+  });
+
+  it("focus_moves_to_the_title_when_its_button_is_gone", async () => {
+    await show(fake(2));
+    q('[data-mark="i0"]').focus();
+    await click('[data-mark="i0"]');
+    expect(document.activeElement).toBe(q(".pane h1"));
+  });
+
+  it("focus_stays_on_a_button_that_is_still_there", async () => {
+    await show(two());
+    q('[data-scene="s2"]').focus();
+    await click('[data-scene="s2"]');
+    expect(document.activeElement).toBe(q('[data-scene="s2"]'));
+  });
+
+  it("covered_part_is_inert_only_while_a_layer_is_open", async () => {
+    await show(fake(1));
+    const inert = () => q(".base").hasAttribute("inert");
+    expect(inert()).toBe(false);
+    for (const open of ["[data-settings]", "[data-info]"]) {
+      await click(open);
+      expect(inert()).toBe(true);
+      await press(".app > :not(.base) button, .scrim button", "Escape");
+      expect(inert()).toBe(false);
+    }
+  });
 });
