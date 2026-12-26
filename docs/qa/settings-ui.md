@@ -24,4 +24,6 @@
 | 26.18 | Xóa một cảnh, đổi vài thứ, rồi "Khôi phục từ file" | Hộp thoại nói đúng số cảnh và plugin; app tự khởi động lại, mở cửa sổ và báo đã khôi phục; mọi thứ như lúc sao lưu | ___ |
 | 26.19 | Bấm "Quay về bản trước" trong thông báo; làm lại từ mục Sao lưu | Về đúng lúc trước khi khôi phục, và đổi lại được | ___ |
 | 26.20 | Chọn một file zip bất kỳ để khôi phục | Báo không phải bản sao lưu, dữ liệu không đổi | ___ |
-| 26.21 | Đổi sang English | Mọi chữ đổi ngay, không còn chữ Việt sót (trừ nội dung plugin) | ___ |
+| 26.21 | Gỡ một plugin có tiến trình khỏi cảnh, thoát app từ khay | Thư mục của nó trong `%APPDATA%\app.decorhost.desktop\instances` đã mất | ___ |
+| 26.22 | Ở bản cũ bật khởi động cùng Windows rồi tắt mục đó trong Task Manager, cài bản mới | App mới không tự chạy khi mở máy | ___ |
+| 26.23 | Đổi sang English | Mọi chữ đổi ngay, không còn chữ Việt sót (trừ nội dung plugin) | ___ |

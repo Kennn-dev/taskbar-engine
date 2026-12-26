@@ -38,10 +38,11 @@ pub enum AppErrorCode {
     BackupNeedsNewerApp,
     BackupTooLarge,
     NothingToUndo,
+    EraseFailed,
 }
 
 impl AppErrorCode {
-    pub const ALL: [AppErrorCode; 26] = [
+    pub const ALL: [AppErrorCode; 27] = [
         Self::ZipUnsafePath,
         Self::ZipTooLarge,
         Self::ZipTooManyFiles,
@@ -68,6 +69,7 @@ impl AppErrorCode {
         Self::BackupNeedsNewerApp,
         Self::BackupTooLarge,
         Self::NothingToUndo,
+        Self::EraseFailed,
     ];
 
     /// Câu báo lỗi cho người dùng. UI settings có bản dịch riêng theo `code`;
@@ -163,6 +165,10 @@ impl AppErrorCode {
             NothingToUndo => (
                 "Không còn hoàn tác được việc này.",
                 "This can no longer be undone.",
+            ),
+            EraseFailed => (
+                "Đã gỡ plugin nhưng chưa xóa hết dữ liệu của nó. Cài lại rồi gỡ lần nữa để xóa nốt.",
+                "The plugin was uninstalled, but some of its data could not be deleted. Install it again and uninstall it once more to finish.",
             ),
         };
         match lang {

@@ -493,6 +493,7 @@ pub enum RestoreOutcomeDto {
     Restored,
     WentBack,
     Failed,
+    Stuck,
 }
 
 impl From<RestoreOutcome> for RestoreOutcomeDto {
@@ -501,6 +502,7 @@ impl From<RestoreOutcome> for RestoreOutcomeDto {
             RestoreOutcome::Restored => Self::Restored,
             RestoreOutcome::WentBack => Self::WentBack,
             RestoreOutcome::Failed => Self::Failed,
+            RestoreOutcome::Stuck => Self::Stuck,
         }
     }
 }

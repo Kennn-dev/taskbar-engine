@@ -80,6 +80,7 @@ export function useBackup(
           });
         } else if (outcome === "wentBack") say(t("backup.wentBack"));
         else if (outcome === "failed") fail(t("backup.failed"));
+        else if (outcome === "stuck") fail(t("backup.stuck"));
       },
       (e: unknown) => fail(toUiError(e).message),
     );

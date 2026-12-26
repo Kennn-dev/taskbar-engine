@@ -447,7 +447,8 @@ impl SceneService {
                 })?
             }
         };
-        self.lock_undo().take_if(|s| s.instance_id() == id);
+        // Đúng việc vừa hoàn tác: trong lúc đó có thể đã có việc mới của cùng instance.
+        self.lock_undo().take_if(|s| *s == step);
         // Ảnh chọn sau khi đặt lại mặc định không còn ai dùng.
         self.delete_unused(id, unused);
         Ok(())
@@ -464,10 +465,17 @@ impl SceneService {
         match step {
             None => {}
             Some(UndoStep::Removed { instance, .. }) => {
-                self.deps.assets.remove_instance(instance.id());
+                // Có thể vừa được hoàn tác ở một thread khác: đang ở trong cảnh thì giữ.
+                if !self.in_a_scene(instance.id()) {
+                    self.deps.assets.remove_instance(instance.id());
+                }
             }
             Some(UndoStep::Reset { id, values }) => self.delete_unused(&id, values.user_files()),
         }
+    }
+
+    fn in_a_scene(&self, id: &InstanceId) -> bool {
+        self.lock().scene_of(id).is_some()
     }
 
     /// Xóa các ảnh trong `files` mà instance không còn dùng.

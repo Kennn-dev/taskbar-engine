@@ -88,6 +88,8 @@ Từ giao diện mới (2026-12-26, chưa làm):
 
 - Hoàn tác "Gỡ khỏi cảnh" và "Đặt lại mặc định" chỉ nhớ việc gần nhất và mất khi thoát app. Xóa cảnh thì không hoàn tác được (có hỏi trước).
 - Sao lưu không gồm plugin nạp từ thư mục; khôi phục xong thì chúng hiện "Chưa cài" tới khi nạp lại thư mục.
+- (review) Mỗi lần kéo hay gõ, cửa sổ cài đặt đọc lại biểu tượng của mọi plugin từ ổ đĩa. Chưa đo; nếu thấy giật khi có nhiều plugin biểu tượng lớn thì nhớ biểu tượng theo id và version.
+- (review) `PluginId` và `AssetPath` nhận tên Windows không giữ được (`con`, `nul.png`, dấu chấm ở cuối). File sao lưu đã chặn; lúc cài gói thì chưa.
 - Chưa hiện CPU và RAM của từng plugin (Nhat không chọn ở đợt này).
 - Cùng một plugin dùng nhiều lần thì đánh số theo thứ tự lớp, nên đổi thứ tự hai bản giống nhau thì số cũng đổi. Muốn số cố định thì phải lưu thêm tên cho từng bản.
 - Logo hiện tại là bản tạm (vẽ trong repo, `src/settings/logo.svg`).

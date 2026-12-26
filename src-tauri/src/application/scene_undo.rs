@@ -8,7 +8,7 @@ use crate::domain::scene::instance::Instance;
 use crate::domain::scene::setting_values::SettingValues;
 use crate::domain::shared::ids::{InstanceId, SceneId};
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum UndoStep {
     Removed {
         scene: SceneId,

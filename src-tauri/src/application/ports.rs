@@ -210,6 +210,8 @@ pub enum RestoreOutcome {
     WentBack,
     /// Không thay được; dữ liệu cũ còn nguyên.
     Failed,
+    /// Không thay được, và dữ liệu cũ chưa về đủ chỗ. Lần mở app sau làm tiếp.
+    Stuck,
 }
 
 /// Sao lưu và khôi phục toàn bộ dữ liệu của app.

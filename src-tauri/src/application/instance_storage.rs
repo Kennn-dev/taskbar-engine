@@ -60,7 +60,8 @@ impl InstanceStorage {
     }
 
     /// Xóa mọi thứ plugin đã lưu: chỗ dùng chung và chỗ riêng của từng instance. Từ đây
-    /// plugin không ghi được gì, tới khi `allow` (nó được cài lại).
+    /// plugin không ghi được gì, tới khi `allow` (nó được cài lại). Một chỗ xóa lỗi thì vẫn
+    /// xóa các chỗ còn lại, rồi báo `EraseFailed`.
     pub fn erase_plugin(&self, plugin: &PluginId) -> Result<(), AppError> {
         let owners = self
             .instances
@@ -70,10 +71,14 @@ impl InstanceStorage {
             .chain([KvOwner::Plugin(plugin.clone())]);
         let mut erased = self.lock();
         erased.insert(plugin.clone());
-        for owner in owners {
-            self.store.erase(&owner)?;
+        let failed: Vec<String> = owners
+            .filter_map(|o| self.store.erase(&o).err())
+            .map(|e| e.to_string())
+            .collect();
+        if failed.is_empty() {
+            return Ok(());
         }
-        Ok(())
+        Err(AppError::with(AppErrorCode::EraseFailed, failed.join("; ")))
     }
 
     /// Plugin được cài lại: cho ghi như thường.
@@ -205,6 +210,7 @@ mod tests {
         saves: Mutex<u32>,
         /// Giả lập instance bị gỡ đúng lúc đang ghi.
         remove_on_save: Option<Arc<Known>>,
+        fail_erase: Option<KvOwner>,
         /// Ghi dở rồi lỗi (đĩa đầy, đổi tên thất bại).
         fail_save: bool,
     }
@@ -234,6 +240,9 @@ mod tests {
             self.data.lock().unwrap().remove(&KvOwner::Instance(*i));
         }
         fn erase(&self, o: &KvOwner) -> Result<(), StorageError> {
+            if self.fail_erase.as_ref() == Some(o) {
+                return Err(StorageError("đang bị khóa".into()));
+            }
             self.data.lock().unwrap().remove(o);
             Ok(())
         }
@@ -455,6 +464,25 @@ mod tests {
         assert!(s.set(Instance, &iid(1), "n", json!(1)).is_err());
         let data = kv.data.lock().unwrap();
         assert!(data.contains_key(&KvOwner::Instance(iid(1))));
+    }
+
+    #[test]
+    fn one_failed_erase_does_not_stop_the_others() {
+        let known = Arc::new(Known(
+            Mutex::new([(iid(1), pid("nhat.pet"))].into()),
+            Mutex::default(),
+        ));
+        let kv = Arc::new(MemKv {
+            fail_erase: Some(KvOwner::Instance(iid(1))),
+            ..MemKv::default()
+        });
+        let s = InstanceStorage::new(kv.clone(), known);
+        s.set(Instance, &iid(1), "n", json!(1)).unwrap();
+        s.set(Plugin, &iid(1), "pet", json!(1)).unwrap();
+        let e = s.erase_plugin(&pid("nhat.pet")).unwrap_err();
+        assert_eq!(e.code, AppErrorCode::EraseFailed);
+        let data = kv.data.lock().unwrap();
+        assert!(!data.contains_key(&KvOwner::Plugin(pid("nhat.pet"))));
     }
 
     #[test]

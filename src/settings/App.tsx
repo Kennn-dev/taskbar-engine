@@ -33,7 +33,7 @@ import { useAppData } from "./useAppData";
 
 type Dialog =
   | { kind: "info" | "uninstall"; pluginId: string }
-  | { kind: "deleteScene" }
+  | { kind: "deleteScene"; sceneId: string }
   | null;
 
 const zipName = (p: Plugin) => `${p.id}-${p.version}.zip`;
@@ -253,7 +253,10 @@ export function App({ api }: { api: SettingsApi }) {
                   run(() => api.scenes.renameScene(book.activeSceneId, name))
                 }
                 onAdd={() => setScreen("library")}
-                onDelete={() => setDialog({ kind: "deleteScene" })}
+                onDelete={() =>
+                  book &&
+                  setDialog({ kind: "deleteScene", sceneId: book.activeSceneId })
+                }
               />
               <div className="column-list">
                 {book.tooMany && (
@@ -471,7 +474,8 @@ export function App({ api }: { api: SettingsApi }) {
           onYes={(erase) => void uninstall(about, erase)}
         />
       )}
-      {dialog?.kind === "deleteScene" && book && (
+      {/* Khay có thể đổi cảnh lúc đang hỏi: câu hỏi cũ không áp cho cảnh mới. */}
+      {dialog?.kind === "deleteScene" && dialog.sceneId === book?.activeSceneId && (
         <AskDialog
           key="deleteScene"
           title={t("scene.deleteAsk", undefined, { name: sceneName })}

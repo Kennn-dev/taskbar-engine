@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup } from "@testing-library/react";
+import { act, cleanup } from "@testing-library/react";
 import { UiError } from "../../api/client";
 import { getLang, setLang } from "../../i18n";
 import { fake } from "../../testing/fakeApi";
@@ -163,5 +163,32 @@ describe("Sao lưu", () => {
     vi.mocked(f.api.backup.takeOutcome).mockResolvedValueOnce("failed");
     await show(f);
     expect(alert()).toContain("unchanged");
+    cleanup();
+    vi.mocked(f.api.backup.takeOutcome).mockResolvedValueOnce("stuck");
+    await show(f);
+    expect(alert()).toContain("not fully back");
+  });
+
+  /** Nút vừa bấm bị tắt thì focus về `body`: phím vẫn phải thuộc về lớp trên cùng. */
+  it("keys_still_reach_the_top_layer_when_focus_was_lost", async () => {
+    await open("backup");
+    const press = async (key: string) => {
+      (document.activeElement as HTMLElement).blur();
+      expect(document.activeElement).toBe(document.body);
+      await act(async () => {
+        document.body.dispatchEvent(
+          new KeyboardEvent("keydown", { key, bubbles: true }),
+        );
+      });
+    };
+    await click("[data-backup-pick]");
+    expect(ask()).not.toBeNull();
+    await press("Tab");
+    expect(ask()!.contains(document.activeElement)).toBe(true);
+    await press("Escape");
+    expect(ask()).toBeNull();
+    expect(q("[data-backup-pick]")).not.toBeNull();
+    await press("Escape");
+    expect(q("[data-backup-pick]")).toBeNull();
   });
 });

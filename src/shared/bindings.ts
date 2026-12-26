@@ -153,7 +153,7 @@ export const tauriEvents = {
 /* Types */
 export type AppError = AppError_Serialize | AppError_Deserialize;
 
-export type AppErrorCode = "ZipUnsafePath" | "ZipTooLarge" | "ZipTooManyFiles" | "ZipInvalid" | "ManifestNotAtRoot" | "ManifestInvalid" | "PluginNeedsNewerApp" | "VersionNotHigher" | "PluginNotFound" | "PluginIdConflict" | "PluginBuiltin" | "PreviewNotFound" | "SceneNotFound" | "InstanceNotFound" | "InvalidValue" | "LastSceneCannotBeDeleted" | "StorageQuotaExceeded" | "OriginPoolExhausted" | "RendererKillFailed" | "Io" | "FileTooLarge" | "AutostartFailed" | "BackupInvalid" | "BackupNeedsNewerApp" | "BackupTooLarge" | "NothingToUndo";
+export type AppErrorCode = "ZipUnsafePath" | "ZipTooLarge" | "ZipTooManyFiles" | "ZipInvalid" | "ManifestNotAtRoot" | "ManifestInvalid" | "PluginNeedsNewerApp" | "VersionNotHigher" | "PluginNotFound" | "PluginIdConflict" | "PluginBuiltin" | "PreviewNotFound" | "SceneNotFound" | "InstanceNotFound" | "InvalidValue" | "LastSceneCannotBeDeleted" | "StorageQuotaExceeded" | "OriginPoolExhausted" | "RendererKillFailed" | "Io" | "FileTooLarge" | "AutostartFailed" | "BackupInvalid" | "BackupNeedsNewerApp" | "BackupTooLarge" | "NothingToUndo" | "EraseFailed";
 
 export type AppError_Deserialize = {
 	code: AppErrorCode,
@@ -435,7 +435,7 @@ export type ResolvedScene = {
 };
 
 /**  App vừa khởi động lại để thay dữ liệu, và kết quả. */
-export type RestoreOutcomeDto = "restored" | "wentBack" | "failed";
+export type RestoreOutcomeDto = "restored" | "wentBack" | "failed" | "stuck";
 
 /**  Mọi cảnh, chi tiết cảnh đang chạy, và cài đặt chung. */
 export type SceneBookDto = {

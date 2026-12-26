@@ -202,7 +202,9 @@ export function InstallDialog({
       added={preview.newCapabilities}
       onClose={() => !busy && onCancel()}
     >
-      {preview.hasPreset && !old && <p>{t("install.preset")}</p>}
+      {preview.hasPreset && (
+        <p>{t(old ? "install.presetDropped" : "install.preset")}</p>
+      )}
       <div className="actions">
         <button
           type="button"

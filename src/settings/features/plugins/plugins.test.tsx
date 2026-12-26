@@ -208,8 +208,10 @@ describe("cài từ file zip", () => {
   it("update_marks_new_permissions_and_does_not_add", async () => {
     const f = await openPreview({
       currentVersion: "1.0.0",
+      hasPreset: true,
       newCapabilities: [{ kind: "network", host: "api.example.com" }],
     });
+    expect(dialog().textContent).toContain("Khi cập nhật thì phần đó được bỏ qua");
     expect(dialog().textContent).toContain("Từ phiên bản 1.0.0 lên 1.1.0");
     expect(
       all(".permissions li").map((l) => l.querySelector(".badge") !== null),

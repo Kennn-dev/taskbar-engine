@@ -1,8 +1,11 @@
 // Lớp phủ kiểu hộp thoại: đưa focus vào, giữ Tab ở trong, Esc để đóng, đóng xong trả focus.
-import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 
 const FOCUSABLE =
   "button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href]";
+
+/** Các lớp đang mở, lớp trên cùng ở cuối. */
+const open: HTMLElement[] = [];
 
 export function Layer({
   role = "dialog",
@@ -34,6 +37,27 @@ export function Layer({
           ? opener
           : document.querySelector<HTMLElement>("[data-menu]");
       back?.focus();
+    };
+  }, []);
+
+  // Nút đang focus mà bị tắt (lúc chờ) thì focus rơi về `body`, và phím không tới lớp này
+  // nữa: Tab sẽ đi vào phần bị che. Bắt lại ở `document`, chỉ với lớp trên cùng.
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    open.push(el);
+    const onLostKey = (e: globalThis.KeyboardEvent) => {
+      const at = document.activeElement;
+      if (open[open.length - 1] !== el || (at && at !== document.body)) return;
+      if (e.key === "Escape") close.current();
+      else if (e.key === "Tab") el.focus(); // trình duyệt đi tiếp từ đây vào mục đầu
+    };
+    document.addEventListener("keydown", onLostKey);
+    return () => {
+      document.removeEventListener("keydown", onLostKey);
+      open.splice(open.indexOf(el), 1);
     };
   }, []);
 

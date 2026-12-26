@@ -551,6 +551,18 @@ describe("cảnh", () => {
     expect(q<HTMLButtonElement>("[data-scene-delete]").disabled).toBe(true);
   });
 
+  /** Đổi cảnh từ khay lúc đang hỏi: không được chuyển sang hỏi xóa cảnh kia. */
+  it("delete_question_closes_when_the_scene_changes_underneath", async () => {
+    const f = two();
+    await show(f);
+    await click("[data-menu]");
+    await click("[data-scene-delete]");
+    expect(ask()).not.toBeNull();
+    f.book.activeSceneId = f.book.scenes.find((s) => s.id !== "s")!.id;
+    await act(async () => f.changed());
+    expect(ask()).toBeNull();
+  });
+
   it("add_button_goes_to_the_library", async () => {
     await show(fake(1));
     await click("[data-add]");

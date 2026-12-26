@@ -93,6 +93,10 @@ const errors: Record<AppErrorCode | "Unknown", [string, string]> = {
     "Không hoàn tác được nữa vì đã có thay đổi khác.",
     "This can no longer be undone because something else changed.",
   ],
+  EraseFailed: [
+    "Đã gỡ plugin nhưng chưa xóa hết dữ liệu của nó. Cài lại rồi gỡ lần nữa để xóa nốt.",
+    "The plugin was uninstalled, but some of its data could not be deleted. Install it again and uninstall it once more to finish.",
+  ],
   Unknown: ["Đã có lỗi không mong đợi.", "Something went wrong."],
 };
 
@@ -318,6 +322,10 @@ const ui: Record<string, [string, string]> = {
     "Tùy chỉnh hiện có được giữ nguyên.",
     "Your current settings are kept.",
   ],
+  "install.presetDropped": [
+    "Gói này kèm tùy chỉnh của người gửi. Khi cập nhật thì phần đó được bỏ qua.",
+    "This package carries the sender's settings. An update leaves them out.",
+  ],
   "install.preset": [
     "Gói này kèm sẵn tùy chỉnh của người gửi. Bấm “Chỉ cài” thì phần đó được bỏ qua.",
     "This package carries the sender's settings. “Install only” leaves them out.",
@@ -479,6 +487,10 @@ const ui: Record<string, [string, string]> = {
   "backup.failed": [
     "Không khôi phục được. Cảnh và dữ liệu của bạn vẫn như cũ.",
     "The restore did not work. Your scenes and data are unchanged.",
+  ],
+  "backup.stuck": [
+    "Không khôi phục được, và dữ liệu cũ của bạn chưa về đủ chỗ. Đừng chỉnh gì: thoát app ở khay hệ thống rồi mở lại để app làm nốt.",
+    "The restore did not work, and your old data is not fully back yet. Do not change anything: quit from the tray and open the app again so it can finish.",
   ],
   "dev.lead": [
     "Nạp một thư mục, plugin chạy thẳng từ đó và tự tải lại khi bạn lưu file.",

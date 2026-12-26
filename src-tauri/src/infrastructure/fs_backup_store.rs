@@ -33,6 +33,12 @@ use crate::infrastructure::zip_package_reader::{walk_files, ZipPackageReader, Zi
 pub const MAX_BACKUP_BYTES: u64 = 1024 * 1024 * 1024;
 pub const MAX_BACKUP_FILES: usize = 100_000;
 
+/// Trần của từng file JSON, kiểm trước khi đọc: JSON nén nhỏ có thể nở ra cả GB trong RAM.
+const MAX_INFO_BYTES: u64 = 64 * 1024;
+const MAX_BOOK_BYTES: u64 = 8 * 1024 * 1024;
+/// Plugin lưu tối đa 1 MB (`STORAGE_QUOTA_BYTES`), cộng phần bọc ngoài.
+const MAX_KV_BYTES: u64 = 2 * 1024 * 1024;
+
 const INFO: &str = "backup.json";
 const KIND: &str = "taskbar-engine-backup";
 const BACKUP_SCHEMA_VERSION: u64 = 1;
@@ -79,10 +85,15 @@ impl FsBackupStore {
         book: &SceneBook,
         info: &Info,
     ) -> Result<Vec<(String, ExtraContent)>, BackupError> {
+        // Lấy từ bộ nhớ: có thể chưa có file nào trên ổ đĩa.
+        let book_json = json_bytes(book)?;
+        // Đừng viết ra file mà sau này chính app từ chối đọc.
+        if matches!(&book_json, ExtraContent::Bytes(b) if b.len() as u64 > MAX_BOOK_BYTES) {
+            return Err(BackupError::TooLarge);
+        }
         let mut out = vec![
             (INFO.to_owned(), json_bytes(info)?),
-            // Lấy từ bộ nhớ: có thể chưa có file nào trên ổ đĩa.
-            (FILE_NAME.to_owned(), json_bytes(book)?),
+            (FILE_NAME.to_owned(), book_json),
         ];
         // Chỉ instance còn trong cảnh: bỏ qua thư mục sót lại của instance đã gỡ.
         let mut dirs: Vec<String> = book
@@ -153,6 +164,7 @@ impl BackupStore for FsBackupStore {
     }
 
     fn schedule_restore(&self, staged: &StagedBackup) -> Result<(), BackupError> {
+        sync_json(&staged.dir).map_err(io_err)?;
         self.swap.schedule(&staged.dir).map_err(io_err)
     }
 
@@ -177,6 +189,12 @@ impl BackupStore for FsBackupStore {
 
 fn check(dir: &Path, files: &HashSet<AssetPath>) -> Result<StagedBackup, BackupError> {
     let not = |why: String| BackupError::NotABackup(why);
+    for f in files {
+        let len = fs::metadata(dir.join(f.as_str())).map_err(io_err)?.len();
+        if max_len(f.as_str()).is_some_and(|max| len > max) {
+            return Err(BackupError::TooLarge);
+        }
+    }
     let info = fs::read(dir.join(INFO)).map_err(io_err)?;
     let info: Info = serde_json::from_slice(&info).map_err(|e| not(e.to_string()))?;
     if info.kind != KIND {
@@ -213,9 +231,53 @@ fn check(dir: &Path, files: &HashSet<AssetPath>) -> Result<StagedBackup, BackupE
     })
 }
 
+/// Trần riêng của file `rel`, nếu app sẽ đọc cả file vào RAM.
+fn max_len(rel: &str) -> Option<u64> {
+    match rel {
+        INFO => Some(MAX_INFO_BYTES),
+        FILE_NAME => Some(MAX_BOOK_BYTES),
+        _ if is_kv(rel) => Some(MAX_KV_BYTES),
+        _ => None,
+    }
+}
+
+fn is_kv(rel: &str) -> bool {
+    rel.starts_with("plugin-data/") || rel.ends_with("/storage/kv.json")
+}
+
+/// Đẩy các file chỉ có một bản (cảnh, tiến trình) xuống ổ đĩa trước khi dữ liệu cũ bị cất đi.
+fn sync_json(dir: &Path) -> io::Result<()> {
+    for rel in walk_files(dir)? {
+        if rel == FILE_NAME || is_kv(&rel) {
+            // Windows đòi quyền ghi mới cho `sync_all`.
+            let file = fs::OpenOptions::new().write(true).open(dir.join(&rel))?;
+            file.sync_all()?;
+        }
+    }
+    Ok(())
+}
+
+/// Windows bỏ dấu chấm và dấu cách ở cuối tên, và hiểu `con`, `nul.png`… là thiết bị: hai mục
+/// có thể đè nhau, hoặc file biến mất.
+fn is_windows_name(part: &str) -> bool {
+    let stem = part.split('.').next().unwrap_or("").trim_end();
+    let stem = stem.to_ascii_lowercase();
+    let device = match stem.as_str() {
+        "con" | "prn" | "aux" | "nul" => true,
+        s => ["com", "lpt"].iter().any(|p| {
+            s.strip_prefix(p)
+                .is_some_and(|n| n.chars().count() == 1 && n != "0")
+        }),
+    };
+    !device && !part.ends_with(['.', ' '])
+}
+
 /// Đường dẫn dữ liệu được phép có trong file sao lưu.
 fn is_backup_path(rel: &str) -> bool {
     let parts: Vec<&str> = rel.split('/').collect();
+    if !parts.iter().all(|p| is_windows_name(p)) {
+        return false;
+    }
     match parts.as_slice() {
         ["instances", id, "files", file] => InstanceId::parse(id).is_ok() && plain_name(file),
         ["instances", id, "storage", "kv.json"] => InstanceId::parse(id).is_ok(),
@@ -413,6 +475,49 @@ mod tests {
         assert!(!dest.exists());
         FsBackupStore::new(&data).write(&book(), &dest).unwrap();
         assert_eq!(small.stage(&dest), Err(BackupError::TooLarge));
+    }
+
+    /// Nén nhỏ nhưng nở to: từ chối theo kích thước, không đọc vào RAM.
+    #[test]
+    fn oversized_json_is_refused_before_reading() {
+        let tmp = TempDir::new("backup-bomb");
+        let store = FsBackupStore::new(&tmp.path().join("data"));
+        let spaces = |n: u64| " ".repeat(usize::try_from(n).unwrap() + 1);
+        let id = "00000000-0000-4000-8000-000000000001";
+        let kv = format!("instances/{id}/storage/kv.json");
+        for (name, max) in [
+            (FILE_NAME, MAX_BOOK_BYTES),
+            ("plugin-data/p_nhat.pet.json", MAX_KV_BYTES),
+            (kv.as_str(), MAX_KV_BYTES),
+        ] {
+            let mut files = vec![(INFO, info(1, KIND)), (name, spaces(max))];
+            if name != FILE_NAME {
+                files.push((FILE_NAME, good_book()));
+            }
+            let got = store.stage(&zip(&tmp, &files));
+            assert_eq!(got, Err(BackupError::TooLarge), "{name}");
+        }
+        let got = store.stage(&zip(&tmp, &[(INFO, spaces(MAX_INFO_BYTES))]));
+        assert_eq!(got, Err(BackupError::TooLarge));
+    }
+
+    #[test]
+    fn names_windows_cannot_keep_are_refused() {
+        for bad in [
+            "plugins/installed/nhat.pet./manifest.json",
+            "plugins/installed/con/manifest.json",
+            "plugins/installed/nhat.pet/art/nul.png",
+            "plugins/installed/nhat.pet/COM1",
+        ] {
+            assert!(!is_backup_path(bad), "{bad}");
+        }
+        for ok in [
+            "plugins/installed/nhat.pet/console.js",
+            "plugins/installed/nhat.pet/com10.js",
+            "plugin-data/p_con.json",
+        ] {
+            assert!(is_backup_path(ok), "{ok}");
+        }
     }
 
     #[test]
