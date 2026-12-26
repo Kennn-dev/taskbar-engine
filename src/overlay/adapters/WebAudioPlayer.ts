@@ -59,9 +59,13 @@ export class WebAudioPlayer implements SoundPlayer {
       };
     });
     source.start();
+    let stopping = false;
     return {
       ended,
       stop: () => {
+        // Gọi lại giữa lúc đang tắt dần sẽ kéo âm lượng về mức đầu.
+        if (stopping) return;
+        stopping = true;
         const now = ctx.currentTime;
         gain.gain.setValueAtTime(s.volume, now);
         gain.gain.linearRampToValueAtTime(0, now + FADE_S);

@@ -91,9 +91,10 @@ const server = await createServer({
         s.middlewares.use((req, res, next) => {
           const slot = /^tdp(\d+)\.localhost(:\d+)?$/.exec(req.headers.host ?? "");
           if (slot) return servePlugin(Number(slot[1]), req.url, res);
-          if (req.url === "/") {
+          const [path, query] = req.url.split("?", 2);
+          if (path === "/") {
             res.statusCode = 302;
-            res.setHeader("Location", "/tools/mock-host/index.html");
+            res.setHeader("Location", "/tools/mock-host/index.html" + (query ? `?${query}` : ""));
             return res.end();
           }
           if (req.url === "/mock-plugins.json") {

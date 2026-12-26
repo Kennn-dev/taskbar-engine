@@ -202,7 +202,7 @@ pub fn run() {
         }
         // Plugin không tự phát tiếng được: chỉ mở trong lúc host phát giúp (`audio.play`).
         #[cfg(windows)]
-        webview_audio.mute_at_start();
+        crate::application::ports::OverlayAudio::mute_soon(&*webview_audio);
         presentation::tray::build(app.handle())?;
         // Bản debug mở sẵn cho tiện.
         if cfg!(debug_assertions) || state.opens_settings_at_start() {
@@ -344,6 +344,7 @@ impl crate::application::ports::MediaController for NoAudio {
 
 #[cfg(not(windows))]
 impl crate::application::ports::OverlayAudio for NoAudio {
+    fn mute_soon(&self) {}
     fn set_muted(&self, _muted: bool) -> Result<(), crate::application::errors::AppError> {
         Ok(())
     }

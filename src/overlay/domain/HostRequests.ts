@@ -2,7 +2,7 @@
 import type { MediaAction } from "../../shared/bindings";
 import type { InstanceRuntime } from "./InstanceRuntime";
 import type { HostBridge } from "./ports";
-import type { SoundBoard } from "./SoundBoard";
+import { sampleCount, type SoundBoard } from "./SoundBoard";
 import { realClock, type Clock } from "./Watchdog";
 
 /** Mã lỗi gửi cho plugin. Chỉ thêm, không đổi nghĩa. */
@@ -29,6 +29,8 @@ export type RequestResult =
 
 /** Số yêu cầu mỗi giây của một instance. */
 export const MAX_PER_SECOND = 30;
+/** Số mẫu âm thanh mỗi giây của một instance: kiểm mẫu chạy trên thread vẽ của mọi plugin. */
+export const MAX_SAMPLES_PER_SECOND = 5_000_000;
 
 const MEDIA_ACTIONS: readonly MediaAction[] = ["toggle", "play", "pause", "next", "previous"];
 
@@ -40,7 +42,10 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 export class HostRequests {
   private readonly handlers: ReadonlyMap<string, Handler>;
   /** Cửa sổ một giây đang đếm của từng instance. */
-  private readonly rates = new WeakMap<InstanceRuntime, { since: number; count: number }>();
+  private readonly rates = new WeakMap<InstanceRuntime, { since: number; count: number; samples: number }>();
+
+  /** App nhạc trả lời chậm thì không dồn thêm lệnh vào host. */
+  private mediaBusy = false;
 
   constructor(
     bridge: HostBridge,
@@ -54,12 +59,27 @@ export class HostRequests {
         async (_rt, args) => {
           const action = MEDIA_ACTIONS.find((a) => a === args.action);
           if (!action) throw new RequestError("invalid", "action");
-          if (!(await bridge.mediaControl(action))) {
-            throw new RequestError("unavailable", "không có app nhạc nào nhận lệnh này");
+          if (this.mediaBusy) throw new RequestError("rateLimited", "lệnh nhạc trước chưa xong");
+          this.mediaBusy = true;
+          try {
+            if (!(await bridge.mediaControl(action))) {
+              throw new RequestError("unavailable", "không có app nhạc nào nhận lệnh này");
+            }
+          } finally {
+            this.mediaBusy = false;
           }
         },
       ],
-      ["audio.play", (rt, args) => sounds.play(rt.id, args, () => rt.can("audio.play"))],
+      [
+        "audio.play",
+        (rt, args) => {
+          const rate = this.rates.get(rt);
+          if (rate && (rate.samples += sampleCount(args)) > MAX_SAMPLES_PER_SECOND) {
+            throw new RequestError("rateLimited", "quá nhiều mẫu âm thanh trong một giây");
+          }
+          return sounds.play(rt.id, args, () => rt.can("audio.play"));
+        },
+      ],
     ]);
   }
 
@@ -94,7 +114,7 @@ export class HostRequests {
     const now = this.clock.now();
     const r = this.rates.get(rt);
     if (!r || now - r.since >= 1000) {
-      this.rates.set(rt, { since: now, count: 1 });
+      this.rates.set(rt, { since: now, count: 1, samples: 0 });
       return false;
     }
     return ++r.count > MAX_PER_SECOND;

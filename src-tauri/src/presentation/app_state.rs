@@ -79,6 +79,7 @@ impl AppState {
     pub fn overlay_page_started(&self) {
         self.hit_regions.replace(Vec::new());
         self.subscriptions.replace(SubscriptionSet::default());
+        self.overlay_audio.mute_soon();
     }
 }
 

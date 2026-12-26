@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
-import { HostRequests, MAX_PER_SECOND } from "./HostRequests";
+import { HostRequests, MAX_PER_SECOND, MAX_SAMPLES_PER_SECOND } from "./HostRequests";
 import { RuntimeManager, TOUCH_GRACE_MS } from "./RuntimeManager";
-import { IDLE_MS, MAX_VOICES, SoundBoard } from "./SoundBoard";
+import { HUSH_MS, IDLE_MS, MAX_VOICES, SoundBoard } from "./SoundBoard";
 import { FakeBridge, FakeChannel, FakeClock, FakePlayer, instance, state } from "./testkit";
 
 const ALL = ["media.control", "audio.play"];
@@ -115,6 +115,18 @@ describe("media.control", () => {
       code: "internal",
       message: "Io: hỏng",
     });
+  });
+
+  it("does_not_pile_up_commands_on_a_slow_player", async () => {
+    let answer = (_: boolean) => {};
+    bridge.mediaControl = () => new Promise<boolean>((r) => (answer = r));
+    const first = ask("media.control", { action: "next" });
+    expect(await code(ask("media.control", { action: "next" }))).toBe("rateLimited");
+    answer(true);
+    expect(await code(first)).toBe("ok");
+    const again = ask("media.control", { action: "next" });
+    answer(true);
+    expect(await code(again)).toBe("ok");
   });
 });
 
@@ -231,5 +243,55 @@ describe("audio.play", () => {
     expect(await code(play())).toBe("internal");
     bridge.setAudible = real;
     expect(await code(play())).toBe("ok");
+  });
+
+  it("limits_the_amount_of_sound_per_second", async () => {
+    const big = () => play({ samples: tone(960_000), sampleRate: 96_000 });
+    for (let i = 0; i < Math.floor(MAX_SAMPLES_PER_SECOND / 960_000); i++) {
+      expect(await code(big())).toBe("ok");
+    }
+    expect(await code(big())).toBe("rateLimited");
+    clock.jump(1000);
+    expect(await code(big())).toBe("ok");
+  });
+
+  it("closes_the_path_after_a_failed_open", async () => {
+    // Host báo hết hạn nhưng lệnh mở vẫn chạy sau đó: phải có lệnh đóng theo sau.
+    const real = bridge.setAudible.bind(bridge);
+    bridge.setAudible = async (on) => {
+      await real(on);
+      if (on) throw new Error("Io: hết hạn");
+    };
+    expect(await code(play())).toBe("internal");
+    await settle();
+    expect(bridge.audible).toEqual([true, false]);
+  });
+
+  it("retries_a_failed_close", async () => {
+    await play();
+    player.playing[0]!.finish();
+    await settle();
+    const real = bridge.setAudible.bind(bridge);
+    bridge.setAudible = () => Promise.reject(new Error("Io"));
+    runTimers();
+    await settle();
+    expect(bridge.audible).toEqual([true]);
+    bridge.setAudible = real;
+    runTimers();
+    await settle();
+    expect(bridge.audible).toEqual([true, false]);
+  });
+
+  it("closes_at_once_when_nobody_may_play_any_more", async () => {
+    // Tiếng của host đã hết, đường còn mở chờ `IDLE_MS`: tắt tiếng thì không chờ nữa.
+    await play();
+    player.playing[0]!.finish();
+    await settle();
+    timers = [];
+    apply(["media.control"]);
+    expect(timers.map((x) => x.ms)).toEqual([HUSH_MS]);
+    runTimers();
+    await settle();
+    expect(bridge.audible).toEqual([true, false]);
   });
 });
