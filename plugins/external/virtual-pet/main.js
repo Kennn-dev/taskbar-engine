@@ -4,7 +4,7 @@
   const Life = globalThis.PetLife;
   const { createDirector, FRAME_W } = globalThis.PetShow;
   const { createSave } = globalThis.PetSave;
-  const { ART, COLORS, layout, poopSpots } = globalThis.PetPanel;
+  const { ART, COLORS, heartStep, layout, atLeast, poopSpots } = globalThis.PetPanel;
 
   /** Dải đất của thú rộng tối đa chừng này ô. */
   const STRIP = 240;
@@ -17,6 +17,14 @@
   const PANEL_MS = 5000;
   const SAY_MS = 1800;
   const HIT_EVERY = 100;
+  /** Canvas rộng hơn dải của thú chừng này mỗi bên (CSS px), để bảng luôn có chỗ mở cạnh thú. */
+  const PANEL_ROOM = 260;
+  /** Vùng bấm nhỏ nhất, chữ nhỏ nhất, và tên dài tối đa (CSS px). */
+  const MIN_TARGET = 24;
+  const MIN_TEXT = 12;
+  const NAME_SIZE = 13;
+  const NAME_MAX = 110;
+  const FONT = '"Segoe UI", system-ui, sans-serif';
   /** Vuốt: mỗi lượt rê dài ít nhất chừng này ô, đổi chiều đủ số lần. */
   const STROKE = 4;
   const STROKES = 2;
@@ -25,8 +33,8 @@
   const KEEP_IMAGES = 6;
 
   const TEXT = {
-    vi: { touch: "Chạm vào trứng", off: "Bật cho phép click", full: "No rồi!", happy: "Vui lắm rồi!", newer: "Cần bản plugin mới hơn", unsaved: "Chưa lưu được!", nameless: "Bé cưng" },
-    en: { touch: "Touch the egg", off: "Turn on clicks", full: "I'm full!", happy: "So happy!", newer: "Needs a newer plugin", unsaved: "Couldn't save!", nameless: "Little one" },
+    vi: { touch: "Chạm vào trứng", hatching: "Đang ấp…", off: "Bật cho phép click", full: "No rồi!", happy: "Vui lắm rồi!", newer: "Cần bản plugin mới hơn", unsaved: "Chưa lưu được!", nameless: "Bé cưng" },
+    en: { touch: "Touch the egg", hatching: "Hatching…", off: "Turn on clicks", full: "I'm full!", happy: "So happy!", newer: "Needs a newer plugin", unsaved: "Couldn't save!", nameless: "Little one" },
   };
 
   /** Nửa bề ngang và chiều cao của thú (ô), để vùng nhận click ôm sát hình. */
@@ -45,6 +53,7 @@
   let synced = -Infinity;
   let scale = 1; // pixel màn hình cho mỗi ô
   let left = 0; // mép trái của dải trong instance, pixel màn hình
+  let inset = 0; // dải của thú bắt đầu ở đâu trong canvas, pixel màn hình
   let W = STRIP;
   let state = { ready: false, pet: null };
   let frame = null;
@@ -101,7 +110,10 @@
     // Nhiều chuyện xảy ra lúc app tắt thì chỉ diễn chuyện sau cùng.
     const big = events.filter((e) => e.type !== "sick").at(-1);
     if (big) director.happen(big, v);
-    if (done?.act === "begin" && done.ok) panelLeft = 0;
+    if (done?.act === "begin" && done.ok) {
+      panelLeft = 0;
+      nudge();
+    }
     // Hết tim vui thì cũng vuốt được khi đang vui: thú vẫn thích, chỉ là không thêm tim.
     if (done && (done.ok || done.act === "stroke") && DONE[done.act] && v.phase === "alive" && !big) {
       director.happen({ type: DONE[done.act] }, v);
@@ -160,50 +172,73 @@
     const at = PLACES[settings.place] ?? PLACES.left;
     const want = at * full - (at === 0.5 ? w / 2 : at > 0.5 ? w : 0);
     left = Math.round(Math.min(Math.max(0, want), full - w));
+    // Đất bên phải của chỗ ở "phải" là khay hệ thống: bảng không mở sang đó.
+    const room = Math.round(PANEL_ROOM * dpr());
+    const from = Math.max(0, left - room);
+    const to = settings.place === "right" ? left + w : Math.min(full, left + w + room);
+    inset = left - from;
     // Gán kích thước là xóa trắng canvas: chỉ làm khi thật sự đổi.
-    if (canvas.width !== w) canvas.width = w;
+    if (canvas.width !== to - from) canvas.width = to - from;
     if (canvas.height !== h) canvas.height = h;
-    canvas.style.left = `${left / dpr()}px`;
-    canvas.style.width = `${w / dpr()}px`;
+    canvas.style.left = `${from / dpr()}px`;
+    canvas.style.width = `${(to - from) / dpr()}px`;
     canvas.style.height = `${h / dpr()}px`;
     director.resize(W);
     redraw();
   }
 
-  function sprite(name, x, y) {
+  /** Vẽ hình với góc trên trái ở (x, y), mỗi điểm `k` pixel màn hình. */
+  function sprite(name, x, y, k = scale) {
     ART[name].forEach((row, j) => {
       for (let i = 0; i < row.length; i++) {
         if (row[i] === ".") continue;
         ctx.fillStyle = COLORS[row[i]];
-        ctx.fillRect((x + i) * scale, y + j * scale, scale, scale);
+        ctx.fillRect(x + i * k, y + j * k, k, k);
       }
     });
   }
 
-  function box(x, y, w, h, color) {
+  /** Ô màu góc bo `r` pixel màn hình. */
+  function box(x, y, w, h, r, color) {
     ctx.fillStyle = color;
-    // Góc bo một ô.
-    ctx.fillRect((x + 1) * scale, y, (w - 2) * scale, h * scale);
-    ctx.fillRect(x * scale, y + scale, w * scale, (h - 2) * scale);
+    ctx.fillRect(x + r, y, w - 2 * r, h);
+    ctx.fillRect(x, y + r, w, h - 2 * r);
   }
 
-  function label(text, x, y, size, maxW) {
-    ctx.font = `600 ${size * scale}px "Segoe UI", system-ui, sans-serif`;
-    ctx.textBaseline = "top";
+  const setFont = (size) => (ctx.font = `600 ${size * dpr()}px ${FONT}`);
+
+  /** Bề ngang chữ, CSS px. */
+  function widthOf(text, size) {
+    setFont(size);
+    return ctx.measureText(text).width / dpr();
+  }
+
+  /** Chữ dài quá thì cắt bớt, không bóp méo. */
+  function shorten(text, size, max) {
+    if (widthOf(text, size) <= max) return text;
+    const letters = [...text];
+    while (letters.length > 1 && widthOf(`${letters.join("")}…`, size) > max) letters.pop();
+    return `${letters.join("")}…`;
+  }
+
+  /** Chữ có viền, `y` là giữa dòng; toạ độ là pixel màn hình, cỡ chữ là CSS px. */
+  function label(text, x, y, size) {
+    setFont(size);
+    ctx.textBaseline = "middle";
     ctx.lineJoin = "round";
-    ctx.lineWidth = Math.max(2, 2 * scale);
+    ctx.lineWidth = 2 * dpr();
     ctx.strokeStyle = COLORS.k;
-    ctx.strokeText(text, x * scale, y, maxW && maxW * scale);
+    ctx.strokeText(text, x, y);
     ctx.fillStyle = COLORS.w;
-    ctx.fillText(text, x * scale, y, maxW && maxW * scale);
+    ctx.fillText(text, x, y);
   }
 
   /** Chữ cạnh thú: bên phải, hết chỗ thì sang trái. */
   function beside(text, half) {
-    ctx.font = `600 ${9 * scale}px "Segoe UI", system-ui, sans-serif`;
-    const w = ctx.measureText(text).width / scale;
-    const x = frame.x + half + 6;
-    label(text, x + w + 2 <= W ? x : Math.max(1, frame.x - half - 6 - w), ground() - 24 * scale, 9);
+    const w = widthOf(text, NAME_SIZE) * dpr();
+    const x = inset + (frame.x + half + 6) * scale;
+    const fits = x + w + 2 <= canvas.width;
+    label(text, fits ? x : Math.max(1, inset + (frame.x - half - 6) * scale - w), ground() - (geo.taskbarHeight * dpr()) / 2, NAME_SIZE);
   }
 
   const dates = (pet) => {
@@ -212,28 +247,68 @@
   };
 
   const petName = () => ownName() || state.pet?.name || t("nameless");
-  const panelFor = (v) => (panelLeft > 0 && state.pet && v.phase !== "egg" ? layout({ x: frame.x, width: W, view: v }) : null);
+
+  /** Phần chữ của bảng: tên thú, hoặc hai dòng tên và ngày trên bia. */
+  function panelText(v) {
+    const lines = [shorten(petName(), NAME_SIZE, NAME_MAX)];
+    if (v.phase === "dead") lines.push(dates(state.pet));
+    return lines;
+  }
+
+  /** Bảng đang mở, theo CSS px tính từ mép trái canvas. */
+  function panelFor(v) {
+    if (panelLeft <= 0 || !state.pet || v.phase === "egg") return null;
+    const k = scale / dpr();
+    const lines = panelText(v);
+    return {
+      ...layout({
+        x: inset / dpr() + frame.x * k,
+        width: canvas.width / dpr(),
+        bar: geo.taskbarHeight,
+        unit: Math.max(1, Math.round(2 * dpr())) / dpr(),
+        nameW: Math.ceil(Math.max(widthOf(lines[0], NAME_SIZE), lines[1] ? widthOf(lines[1], MIN_TEXT) : 0)),
+        view: v,
+        clear: (body(v)[0] + 4) * k,
+      }),
+      lines,
+    };
+  }
 
   function drawPanel(p, v) {
-    const y = (up, h) => ground() - (up + h) * scale;
-    box(p.left, y(p.up, p.h), p.w, p.h, "rgba(25, 22, 35, 0.88)");
-    label(petName(), p.left + 4, y(p.up + p.h - 11, 9), 8, p.w - 8);
-    if (!p.info) {
-      // Dải hẹp: chỉ còn nút.
-    } else if (v.phase === "dead") label(dates(state.pet), p.left + 4, y(p.up + 5, 9), 7, 46);
-    else {
-      [[v.food, 11], [v.fun, 3]].forEach(([n, up]) => {
-        for (let i = 0; i < Life.FULL; i++) sprite(i < n ? "heart" : "empty", p.left + 11 + i * 6, y(p.up + up, 5));
-      });
-      // Ô màu trước mỗi hàng khớp với màu hình trên nút: cam là no, vàng là vui.
-      box(p.left + 4, y(p.up + 11, 5), 5, 5, COLORS.o);
-      box(p.left + 4, y(p.up + 3, 5), 5, 5, COLORS.y);
+    // Làm tròn về pixel màn hình để hình luôn nét.
+    const px = (n) => Math.round(n * dpr());
+    const y = (up) => ground() - px(up);
+    const round = Math.max(1, px(1.5));
+    const middle = y(p.up + p.h / 2);
+    box(px(p.left), y(p.up + p.h), px(p.w), px(p.h), round, "rgba(25, 22, 35, 0.94)");
+    if (said.left > 0 && (p.name || p.hearts)) {
+      // Lời thú nói thay chỗ tên và tim, để nút không xê dịch.
+      const x = (p.name ?? p.hearts).x;
+      label(shorten(said.text, MIN_TEXT, p.buttons[0].x - x - 2), px(x), middle, MIN_TEXT);
+    } else {
+      if (p.name) {
+        if (p.lines.length === 1) label(p.lines[0], px(p.name.x), middle, NAME_SIZE);
+        else {
+          label(p.lines[0], px(p.name.x), middle - px(7), NAME_SIZE);
+          label(p.lines[1], px(p.name.x), middle + px(7), MIN_TEXT);
+        }
+      }
+      if (p.hearts) {
+        const k = Math.max(1, Math.round(2 * dpr()));
+        // Ô màu trước mỗi hàng khớp với màu hình trên nút: cam là no, vàng là vui.
+        [[v.food, COLORS.o, middle - px(1.5) - 5 * k], [v.fun, COLORS.y, middle + px(1.5)]].forEach(([n, color, top]) => {
+          box(px(p.hearts.x), top, 4 * k, 5 * k, k, color);
+          for (let i = 0; i < Life.FULL; i++) sprite(i < n ? "heart" : "empty", px(p.hearts.x) + 4 * k + px(3) + i * px(heartStep(k / dpr())), top, k);
+        });
+      }
     }
     const icon = { feed: "food", stroke: "smile", cure: "pill", begin: "egg" };
     for (const b of p.buttons) {
-      box(b.x, y(b.up, b.h), b.w, b.h, hover === b.act ? "#5b5678" : "#393550");
+      const [bx, by, size] = [px(b.x), y(b.up + b.h), px(b.w)];
+      box(bx, by, size, size, round, hover === b.act ? "#6a6490" : "#393550");
       const art = ART[icon[b.act]];
-      sprite(icon[b.act], b.x + Math.floor((b.w - art[0].length) / 2), y(b.up, b.h) + Math.floor((b.h - art.length) / 2) * scale);
+      const k = Math.max(1, Math.floor((size * 0.8) / 9));
+      sprite(icon[b.act], bx + Math.floor((size - art[0].length * k) / 2), by + Math.floor((size - art.length * k) / 2), k);
     }
   }
 
@@ -254,14 +329,17 @@
     const p = panelFor(v);
     const wiggle = v.poops ? Math.floor(performance.now() / 350) % 2 : 0;
     const text = hint(v);
-    const key = JSON.stringify([frame.species, frame.scene, frame.frame, frame.left, frame.flip, v, p, hover, text, wiggle, settings.name]);
+    const key = JSON.stringify([frame.species, frame.scene, frame.frame, frame.left, frame.flip, v, p, hover, text, wiggle]);
     if (key === drawn) return;
     drawn = key;
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    // Thú và bãi phân vẽ theo ô, tính từ mép trái dải.
+    ctx.save();
+    ctx.translate(inset, 0);
     for (const s of piles(v)) {
       if (s.drawn) continue;
-      sprite("poop", s.x, ground() - s.h * scale);
+      sprite("poop", s.x * scale, ground() - s.h * scale);
       ctx.fillStyle = "#96be6e";
       for (let i = 0; i < 3; i++) ctx.fillRect((s.x + 2 + i * 2) * scale, ground() - (s.h + 3 + ((i + wiggle) % 2)) * scale, scale, 2 * scale);
     }
@@ -275,9 +353,10 @@
     ctx.restore();
     if (v.critical) {
       const x = Math.round(Math.min(frame.x + 14, W - 12));
-      box(x - 2, ground() - 43 * scale, 11, 11, COLORS.r);
-      sprite("skull", x, ground() - 41 * scale);
+      box((x - 2) * scale, ground() - 43 * scale, 11 * scale, 11 * scale, scale, COLORS.r);
+      sprite("skull", x * scale, ground() - 41 * scale);
     }
+    ctx.restore();
     if (p) drawPanel(p, v);
     else if (text) beside(text, body(v)[0]);
   }
@@ -303,29 +382,35 @@
 
   const body = (v) => BODY[v.phase === "dead" ? "stone" : v.stage];
 
-  /** Các vùng bấm được, theo ô: x từ mép trái dải, up là độ cao của đáy vùng. */
+  /** Các vùng bấm được, theo CSS px của instance; vùng đứng trước được ưu tiên. */
   function targets() {
     const v = view();
     if (!frame || !state.ready || state.newer) return [];
+    const k = scale / dpr();
+    const from = left / dpr();
+    const bottom = geo.taskbarTop + geo.taskbarHeight;
+    const room = { left: from, right: from + W * k, bottom };
+    const strip = (act, x, w, h) => ({ act, ...atLeast({ x: from + x * k, y: bottom - h * k, w: w * k, h: h * k }, MIN_TARGET, room) });
     const [half, h] = body(v);
-    // Trứng đang ấp thì bấm không được gì: không chặn click của taskbar.
-    const list = state.pet && v.phase === "egg" ? [] : [{ act: "pet", x: frame.x - half, up: 0, w: half * 2, h }];
-    if (v.phase === "alive") for (const s of piles(v)) list.unshift({ act: "clean", x: s.x, up: 0, w: s.w, h: s.h + 2 });
+    const list = [strip("pet", frame.x - half, half * 2, h)];
+    if (v.phase === "alive") for (const s of piles(v)) list.unshift(strip("clean", s.x, s.w, s.h + 2));
     const p = panelFor(v);
-    if (p) list.unshift(...p.buttons, { act: "panel", x: p.left, up: p.up, w: p.w, h: p.h });
+    if (p) {
+      const origin = (left - inset) / dpr();
+      const place = (act, r) => ({ act, x: origin + (r.x ?? r.left), y: bottom - r.up - r.h, w: r.w, h: r.h });
+      list.unshift(...p.buttons.map((b) => place(b.act, b)), place("panel", p));
+    }
     return list;
   }
 
-  const thingAt = ({ x, up }) => targets().find((r) => x >= r.x && x < r.x + r.w && up >= r.up && up <= r.up + r.h)?.act ?? null;
+  const thingAt = (e) => targets().find((r) => e.clientX >= r.x && e.clientX < r.x + r.w && e.clientY >= r.y && e.clientY <= r.y + r.h)?.act ?? null;
 
   function reportHits(now, force) {
     if (!force && now - hitsAt < HIT_EVERY) return;
-    const k = scale / dpr();
-    const bottom = geo.taskbarTop + geo.taskbarHeight;
     const rects = interactive
       ? targets()
           .filter((r) => r.act === "pet" || r.act === "clean" || r.act === "panel")
-          .map((r) => ({ x: left / dpr() + r.x * k, y: bottom - (r.up + r.h) * k, w: r.w * k, h: r.h * k }))
+          .map(({ x, y, w, h }) => ({ x, y, w, h }))
       : [];
     const key = JSON.stringify(rects);
     if (key === hits) return;
@@ -341,18 +426,24 @@
     director.settle(ms > 0);
   }
 
+  /** Trứng chưa có gì để chăm, nhưng bấm vào phải có trả lời. */
+  function nudge() {
+    say(t("hatching"));
+    director.happen({ type: "nudged" }, view());
+    redraw();
+  }
+
   function begin() {
     save.change("begin", { species: wanted(), seed: Math.floor(Math.random() * 4294967296) });
   }
 
-  const cell = (e) => ({ x: (e.clientX * dpr() - left) / scale, up: (ground() - e.clientY * dpr()) / scale });
-
   canvas.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || !frame || !geo || !running || !interactive) return;
-    const act = thingAt(cell(e));
+    const act = thingAt(e);
     if (!act) return;
     if (act === "pet") {
       if (!state.pet) begin();
+      else if (view().phase === "egg") nudge();
       else openPanel(panelLeft > 0 ? 0 : PANEL_MS);
     } else if (act === "panel") openPanel(PANEL_MS);
     else {
@@ -386,8 +477,7 @@
 
   canvas.addEventListener("pointermove", (e) => {
     if (!frame || !geo || !running || !interactive) return;
-    const at = cell(e);
-    const act = thingAt(at);
+    const act = thingAt(e);
     canvas.style.cursor = act && act !== "panel" ? "pointer" : "";
     if (act !== hover) {
       hover = act;
@@ -396,7 +486,7 @@
     const v = view();
     // Đang diễn cảnh vuốt ve thì thôi, đừng bắt diễn lại từ đầu.
     const free = v.phase === "alive" && !frame.scene.endsWith("-pet");
-    if (feelHand(at.x, act === "pet" && free, performance.now())) save.change("stroke");
+    if (feelHand((e.clientX * dpr() - left) / scale, act === "pet" && free, performance.now())) save.change("stroke");
   });
   canvas.addEventListener("pointerleave", () => {
     hover = null;

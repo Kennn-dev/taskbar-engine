@@ -14,6 +14,7 @@ const drawnFrom = [];
 let store = {};
 let online = true;
 let canvas;
+let measure = 5;
 
 function host(kind, data, source = window, id) {
   window.dispatchEvent(new MessageEvent("message", { data: { td: 1, kind, data, id }, source }));
@@ -31,7 +32,7 @@ beforeAll(async () => {
   document.body.innerHTML = '<canvas id="c"></canvas>';
   canvas = document.getElementById("c");
   const ctx = new Proxy(
-    { measureText: (s) => ({ width: s.length * 5 }), fillText: (s) => words.push(s), drawImage: (img) => drawnFrom.push(img.src) },
+    { measureText: (s) => ({ width: s.length * measure }), fillText: (s) => words.push(s), drawImage: (img) => drawnFrom.push(img.src) },
     { get: (t, k) => t[k] ?? (() => {}), set: () => true },
   );
   canvas.getContext = () => ctx;
@@ -59,7 +60,7 @@ afterAll(() => {
   vi.useRealTimers();
 });
 
-async function open(pet, { interactive = true, settings = SETTINGS, at = NOON } = {}) {
+async function open(pet, { interactive = true, settings = SETTINGS, at = NOON, geometry = GEO } = {}) {
   host("pause");
   host("interactionChanged", { enabled: false });
   // Bỏ việc còn treo của test trước (host không trả lời sau 5 giây thì plugin tự bỏ).
@@ -67,7 +68,7 @@ async function open(pet, { interactive = true, settings = SETTINGS, at = NOON } 
   store = pet ? { pet } : {};
   vi.setSystemTime(Math.max(at, Date.now() + 10_000));
   words.length = sent.length = drawnFrom.length = 0;
-  host("init", { settings, geometry: GEO, locale: "vi", signals: [], interactive });
+  host("init", { settings, geometry, locale: "vi", signals: [], interactive });
   // Cảnh đứng yên chạy nhịp 500 ms, nên chờ hơn hai nhịp.
   await vi.advanceTimersByTimeAsync(1200);
 }
@@ -107,8 +108,13 @@ it("shows an egg of the chosen species, saves nothing until it is touched", asyn
   click();
   await settle();
   expect(store.pet).toMatchObject({ species: "dog", stage: "egg" });
-  // Trứng đang ấp: bấm không được gì, nên không chặn click của taskbar.
-  expect(last("hitRegions").data).toEqual([]);
+  // Trứng đang ấp vẫn trả lời khi được bấm, nhưng không đổi gì trong bản lưu.
+  const before = structuredClone(store.pet);
+  words.length = 0;
+  click();
+  await settle();
+  expect(words).toContain("Đang ấp…");
+  expect(store.pet).toEqual(before);
   // Đổi loài khi đang nuôi: con hiện tại không đổi.
   host("settingsChanged", { settings: { ...SETTINGS, species: "sea" } });
   await settle();
@@ -141,8 +147,8 @@ it("opens the panel on a click and feeds from it, saving at once", async () => {
   await settle();
   expect(words).toContain("Mun");
   const panel = last("hitRegions").data[0];
-  // Hai nút nằm sát mép phải bảng: ăn rồi vuốt ve.
-  canvas.dispatchEvent(new MouseEvent("pointerdown", { button: 0, clientX: panel.x + panel.w - 27, clientY: 96 - 13 }));
+  // Hai nút 40 px nằm sát mép phải bảng: ăn rồi vuốt ve.
+  canvas.dispatchEvent(new MouseEvent("pointerdown", { button: 0, clientX: panel.x + panel.w - 65, clientY: 96 - 24 }));
   await settle();
   expect(store.pet.food).toBeCloseTo(2.5, 1);
   expect(drawnFrom.at(-1)).toBe("art/cat/baby-eat.webp");
@@ -181,7 +187,7 @@ it("asks for a click on the stone before starting over", async () => {
   await settle();
   expect(store.pet.dead).not.toBeNull();
   const panel = last("hitRegions").data[0];
-  canvas.dispatchEvent(new MouseEvent("pointerdown", { button: 0, clientX: panel.x + panel.w - 10, clientY: 96 - 13 }));
+  canvas.dispatchEvent(new MouseEvent("pointerdown", { button: 0, clientX: panel.x + panel.w - 20, clientY: 96 - 24 }));
   await settle();
   expect(store.pet).toMatchObject({ species: "dog", stage: "egg", dead: null });
 });
@@ -209,7 +215,8 @@ it("counts the mess that is part of the scene, and drops that scene once all is 
   await vi.advanceTimersByTimeAsync(20_000); // hết các cảnh của test trước
   expect(drawnFrom.at(-1)).toBe("art/cat/teen-dirty.webp");
   const [a, b, pet] = last("hitRegions").data;
-  expect([a, b].some((r) => r.x > pet.x + pet.w && r.x < pet.x + pet.w + 20)).toBe(true); // bãi ngay cạnh thú
+  const middle = (r) => r.x + r.w / 2; // vùng bấm được nới rộng, giữa vẫn là bãi phân
+  expect([a, b].some((r) => middle(r) > pet.x + pet.w && middle(r) < pet.x + pet.w + 20)).toBe(true); // bãi ngay cạnh thú
   click(0);
   await settle();
   click(0);
@@ -218,4 +225,62 @@ it("counts the mess that is part of the scene, and drops that scene once all is 
   await settle();
   expect(drawnFrom.at(-1)).not.toBe("art/cat/teen-dirty.webp");
   expect(last("hitRegions").data).toHaveLength(1);
+});
+
+const press = (x, y) => canvas.dispatchEvent(new MouseEvent("pointerdown", { button: 0, clientX: x, clientY: y }));
+/** Taskbar thấp 32 px như trên máy thật, ở các mức scale của Windows. */
+const small = (dpr) => ({ width: 1920, height: 48, taskbarTop: 16, taskbarHeight: 32, overflowAllowed: false, dpr });
+
+it.each([1, 1.25, 1.5, 2])("keeps the panel in a 32 px taskbar with buttons of 28 px at scale %s", async (dpr) => {
+  await open(grown({ food: 1.5 }), { geometry: small(dpr) });
+  click();
+  await settle();
+  const panel = last("hitRegions").data[0];
+  expect(panel.y).toBeGreaterThanOrEqual(16);
+  expect(panel.y + panel.h).toBeLessThanOrEqual(48);
+  // Mép trái của nút cho ăn, cách mép phải bảng hai nút.
+  press(panel.x + panel.w - 2 * 28, 18 + 3);
+  await settle();
+  expect(store.pet.food).toBeCloseTo(2.5, 1);
+});
+
+it.each(["left", "center", "right"])("opens the whole panel beside the pet when it lives at the %s", async (place) => {
+  await open(grown({ sickFor: 1000 }), { geometry: small(1), settings: { ...SETTINGS, place } });
+  click();
+  await settle();
+  const [panel, pet] = last("hitRegions").data;
+  expect(panel.w).toBeGreaterThan(170);
+  expect(panel.x >= pet.x + pet.w || panel.x + panel.w <= pet.x).toBe(true);
+  if (place === "right") expect(panel.x + panel.w).toBeLessThanOrEqual(1920 * 0.81 + 1); // chừa khay hệ thống
+});
+
+it("says the pet is full while the panel is open", async () => {
+  await open(grown({ food: 4 }), { geometry: small(1) });
+  click();
+  await settle();
+  const panel = last("hitRegions").data[0];
+  words.length = 0;
+  press(panel.x + panel.w - 2 * 28, 32);
+  await settle();
+  expect(words).toContain("No rồi!");
+});
+
+it("makes a small mess easy to hit", async () => {
+  await open(grown({ poops: 1 }), { geometry: small(1) });
+  const [mess] = last("hitRegions").data;
+  expect(mess.w).toBeGreaterThanOrEqual(24);
+  expect(mess.h).toBeGreaterThanOrEqual(24);
+  press(mess.x + 1, mess.y + 1);
+  await settle();
+  expect(store.pet.poops).toBe(0);
+});
+
+it("shortens a long name instead of squeezing it", async () => {
+  await open(grown(), { geometry: small(1), settings: { ...SETTINGS, name: "W".repeat(20) } });
+  measure = 10;
+  click();
+  await settle();
+  measure = 5;
+  expect(words.some((w) => /^W+…$/.test(w))).toBe(true);
+  expect(words).not.toContain("W".repeat(20));
 });

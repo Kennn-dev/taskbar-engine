@@ -2,10 +2,22 @@
 
 ## Trạng thái hiện tại
 - **Mốc:** M3 ⏸ code xong, chờ Nhat kiểm tay rồi merge (M2 đã merge, PR #3) · **Task kế tiếp:** không còn trong plan; xem `docs/backlog.md` · **Nhánh:** `m3` (đi từ `main` @670f624)
-- **Cần Nhat:** QA giao diện mới, sao lưu và bộ cài tên mới (docs/qa/settings-ui.md): 26.1–26.34. QA plugin không mất khi mở Start (docs/qa/overlay-start-menu.md): 25.1–25.9. QA thú nuôi ảo (docs/qa/virtual-pet.md): 24.1–24.15. Tên công cụ đã tạo bảng mẫu hình thú (nguồn và giấy phép, ADR 0008). Báo session plugin: spec đổi — chỗ lưu chung cho cả plugin (`scope: "plugin"`), loại *thêm*, ngày 2026-12-25. Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. Báo session plugin: spec đổi — tên dành riêng `instance.json`/`instance-files/`, file bị bỏ khi xuất (file ẩn, `node_modules`, `.zip`), giới hạn manifest/`instance.json` 1 MB, chuỗi 32 000 ký tự, `default` 32 tầng; loại *làm rõ (siết)*, ngày 2026-12-23. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 (click/kéo) và 15.5–15.7 (âm thanh) mới. QA M3 (docs/qa/M3.md): 17.1–17.6, 18.1–18.7. Báo session plugin: spec đổi — tín hiệu mới `mic` `{ supported, active, level }`, loại *thêm*, ngày 2026-12-23. QA mèo trắng (docs/qa/white-cat.md): 21.1–21.18 (22.2–22.5 đã đạt), 22.1 kỳ vọng mới. QA tuyết rơi (docs/qa/weather-fall.md): 23.1–23.11. Báo session plugin: spec đổi — mục 11, plugin Tuyết rơi viết trong repo app, đọng ở đáy taskbar, mưa làm sau; loại *làm rõ*, ngày 2026-12-24.
+- **Cần Nhat:** QA giao diện mới, sao lưu và bộ cài tên mới (docs/qa/settings-ui.md): 26.1–26.34. QA plugin không mất khi mở Start (docs/qa/overlay-start-menu.md): 25.1–25.9. QA thú nuôi ảo (docs/qa/virtual-pet.md): 24.1–24.19. Tên công cụ đã tạo bảng mẫu hình thú (nguồn và giấy phép, ADR 0008). Báo session plugin: spec đổi — chỗ lưu chung cho cả plugin (`scope: "plugin"`), loại *thêm*, ngày 2026-12-25. Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. Báo session plugin: spec đổi — tên dành riêng `instance.json`/`instance-files/`, file bị bỏ khi xuất (file ẩn, `node_modules`, `.zip`), giới hạn manifest/`instance.json` 1 MB, chuỗi 32 000 ký tự, `default` 32 tầng; loại *làm rõ (siết)*, ngày 2026-12-23. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 (click/kéo) và 15.5–15.7 (âm thanh) mới. QA M3 (docs/qa/M3.md): 17.1–17.6, 18.1–18.7. Báo session plugin: spec đổi — tín hiệu mới `mic` `{ supported, active, level }`, loại *thêm*, ngày 2026-12-23. QA mèo trắng (docs/qa/white-cat.md): 21.1–21.18 (22.2–22.5 đã đạt), 22.1 kỳ vọng mới. QA tuyết rơi (docs/qa/weather-fall.md): 23.1–23.11. Báo session plugin: spec đổi — mục 11, plugin Tuyết rơi viết trong repo app, đọng ở đáy taskbar, mưa làm sau; loại *làm rõ*, ngày 2026-12-24.
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
+
+### 2026-12-26 · Thú nuôi ảo 1.1.1: bấm trứng đang ấp có phản hồi · ⏸ chờ QA tay
+- Nhat bấm vào trứng mà không thấy gì: trứng đang ấp (1 giờ) bỏ qua mọi cú bấm. Nay trứng lắc và hiện "Đang ấp…", cả ở cú chạm đầu tiên. Bản lưu không đổi. Test đỏ trước.
+- Làm trên nhánh của PR 16 (bảng to hơn), vì cùng sửa một file.
+- Cần Nhat: docs/qa/virtual-pet.md 24.2.
+
+### 2026-12-26 · Bảng chăm sóc thú to hơn (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
+- Đã làm: bảng của `plugins/external/virtual-pet` có cỡ riêng theo chiều cao taskbar (nút 28 px ở taskbar 32 px, 40 px ở 48 px; trước là 15 px), nằm gọn trong taskbar (Nhat chọn). Vùng bấm nhỏ nhất 24 px, chữ nhỏ nhất 12 px. Lời "No rồi!" nay hiện cả khi bảng đang mở. Version 1.1.0. Không đụng engine hay spec.
+- Đã chạy: Chromium với host giả, taskbar 32 và 48 px, scale 100/125/150/200%. Chưa chạy trên taskbar thật.
+- Review: không cần — rủi ro thấp (chỉ hình và chỗ bấm trong một plugin).
+- Cần Nhat: docs/qa/virtual-pet.md, nhất là 24.16–24.19.
+- Session sau bắt đầu từ: góp ý QA của Nhat.
 
 ### 2026-12-26 · Giao diện mới, sao lưu, đổi tên app (Nhat duyệt thiết kế, ngoài plan) · ⏸ chờ QA tay
 - Đã làm: cửa sổ cài đặt viết lại theo bản thiết kế 3.1 (cột cảnh, cột plugin, hình vị trí kéo được, Thư viện, Cài đặt toàn màn hình), có tiếng Anh và dùng được bằng bàn phím. App tên là "Bình Dân Engine Taskbar"; `identifier` giữ nguyên nên dữ liệu cũ còn.

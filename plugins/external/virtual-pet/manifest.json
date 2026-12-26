@@ -1,7 +1,7 @@
 {
   "id": "nhat.virtual-pet",
   "name": { "vi": "Thú nuôi ảo", "en": "Virtual pet" },
-  "version": "1.0.0",
+  "version": "1.1.1",
   "apiVersion": 1,
   "author": "Nhat",
   "description": {

@@ -145,6 +145,8 @@
           fed: () => one(v, "eat", e),
           stroked: () => one(v, "pet", e),
           cured: () => one(v, "pet", e),
+          // Chỉ đoạn trứng đang lắc.
+          nudged: () => ({ species: v.species, ...(v.cracked ? { scene: "egg-crack", from: 6, to: 20 } : { scene: "egg", from: 30, to: 44 }), ...e }),
         }[event.type];
         if (!scene) return;
         queue = [scene()];

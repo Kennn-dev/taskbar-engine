@@ -12,7 +12,7 @@ Mỗi thư mục trong `builtin/` là một plugin đi kèm app: HTML/JS/CSS th�
 **Plugin trong `external/`:** `id` dạng `tácgiả.tên`, không dùng tiền tố `builtin.`. Khi viết thì nạp thẳng thư mục ở tab Dev. Đóng gói sau khi commit:
 
 ```
-git archive --format=zip -o thu-nuoi-ao-1.0.0.zip HEAD:plugins/external/virtual-pet
+git archive --format=zip -o thu-nuoi-ao-1.1.1.zip HEAD:plugins/external/virtual-pet
 ```
 
 **Cách viết** (ADR 0011): tách file nói chuyện với host khỏi logic và hình (mẫu: `white-cat`), để sau này thay bằng thư viện. Có tiến trình thì lưu ngay sau mỗi thay đổi. API thiếu gì, đoạn nào lặp lại giữa các plugin thì ghi vào `docs/backlog.md`.
