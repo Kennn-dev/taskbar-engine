@@ -1,5 +1,6 @@
 // Bảng chăm sóc và các hình nhỏ quanh thú (tim, nút, bãi phân, đầu lâu). Tự vẽ cho dự án.
-// Chỉ tính chỗ và vẽ theo ô; không biết gì về host.
+// Chỉ tính chỗ; không biết gì về host. Bảng có cỡ riêng (CSS px, theo chiều cao taskbar),
+// không theo cỡ ô của thú: thú phải thu nhỏ cho vừa taskbar, còn nút thì phải dễ bấm.
 (function () {
   "use strict";
 
@@ -20,32 +21,56 @@
     skull: [".wwwww.", "wwwwwww", "wkkwkkw", "wkkwkkw", "wwwkwww", ".wwwww.", ".wkwkw."],
   };
 
-  const H = 30;
-  const BUTTON = 15;
-  const HEARTS_W = 40;
+  /** Cỡ nút: gần kín chiều cao taskbar, trong khoảng này (CSS px). */
+  const BUTTON = [24, 40];
+  const GAP = 3;
+  const PAD = 7;
+
+  const heartStep = (unit) => 5 * unit + 1;
 
   /**
-   * Bảng cho thú ở ô `x`, trong dải rộng `width`: bên phải thú, hết chỗ thì bên trái.
-   * `clear`: nửa bề ngang của thú. Dải hẹp thì bỏ phần tim (`info`), rồi bỏ bớt nút,
-   * giữ nút cần nhất.
+   * Bảng cho thú ở `x`, trong khoảng rộng `width`: bên phải thú, hết chỗ thì bên trái.
+   * Mọi số là CSS px. `clear`: nửa bề ngang của thú; `bar`: chiều cao taskbar; `unit`: cỡ một
+   * điểm của hình tim; `nameW`: bề ngang phần chữ. Hẹp thì bỏ tên, rồi bỏ tim, rồi bỏ bớt
+   * nút, giữ nút cần nhất. `up` là độ cao so với đáy taskbar.
    */
-  function layout({ x, width, view, clear = 20 }) {
+  function layout({ x, width, bar, unit, nameW, view, clear = 20 }) {
+    const size = Math.max(BUTTON[0], Math.min(BUTTON[1], Math.floor(bar) - 4));
+    const h = size + 4;
+    const up = Math.max(0, (bar - h) / 2);
+    const heartsW = 4 * unit + 3 + 4 * heartStep(unit);
     let buttons = view.phase === "dead" ? ["begin"] : ["feed", "stroke", ...(view.sick ? ["cure"] : [])];
-    const row = () => buttons.length * (BUTTON + 2) + 3;
-    const infoW = view.phase === "dead" ? 52 : HEARTS_W;
-    const info = infoW + row() <= width;
-    while (row() > width && buttons.length > 1) buttons = buttons.filter((b) => b !== (buttons.includes("stroke") ? "stroke" : "feed"));
-    const w = (info ? infoW : 0) + row();
+    let name = nameW > 0;
+    let hearts = view.phase !== "dead";
+    const total = () => (name ? PAD + nameW : 0) + (hearts ? PAD + heartsW : 0) + (name || hearts ? PAD : 2) + buttons.length * (size + GAP) - 1;
+    if (total() > width) name = false;
+    if (total() > width) hearts = false;
+    while (total() > width && buttons.length > 1) buttons = buttons.filter((b) => b !== (buttons.includes("stroke") ? "stroke" : "feed"));
+    const w = total();
     let left = x + clear;
     if (left + w > width) left = x - clear - w;
-    left = Math.round(Math.max(0, Math.min(left, width - w)));
+    left = Math.max(0, Math.min(left, width - w));
+    const nameX = left + PAD;
     return {
       left,
       w,
-      info,
-      h: H,
-      up: 4, // bảng nằm cách mặt đất chừng này
-      buttons: buttons.map((act, i) => ({ act, x: left + w - (buttons.length - i) * (BUTTON + 2) - 1, up: 6, w: BUTTON, h: BUTTON })),
+      h,
+      up,
+      name: name ? { x: nameX, w: nameW } : null,
+      hearts: hearts ? { x: name ? nameX + nameW + PAD : nameX, w: heartsW } : null,
+      buttons: buttons.map((act, i) => ({ act, x: left + w - 2 - size - (buttons.length - 1 - i) * (size + GAP), up: up + 2, w: size, h: size })),
+    };
+  }
+
+  /** Nới vùng bấm nhỏ ra ít nhất `min` mỗi chiều, quanh chính nó, đáy giữ trong khoảng cho phép. */
+  function atLeast(r, min, { left, right, bottom }) {
+    const w = Math.max(min, r.w);
+    const h = Math.max(min, r.h);
+    return {
+      x: Math.max(left, Math.min(r.x - (w - r.w) / 2, right - w)),
+      y: Math.min(r.y - (h - r.h) / 2, bottom - h),
+      w,
+      h,
     };
   }
 
@@ -57,5 +82,5 @@
     return fit.map((x) => ({ x, w: 8, h: 7 }));
   }
 
-  globalThis.PetPanel = { ART, COLORS, H, BUTTON, layout, poopSpots };
+  globalThis.PetPanel = { ART, COLORS, heartStep, layout, atLeast, poopSpots };
 })();
