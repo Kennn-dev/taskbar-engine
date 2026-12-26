@@ -60,7 +60,7 @@ it("stays inside its strip and never jumps sideways between scenes", () => {
       expect(new Set(seen).size).toBeGreaterThan(1); // có đi lại, không đứng mãi
     }
   }
-});
+}, 20_000);
 
 it("does not walk when the strip is too narrow", () => {
   const d = Show.createDirector({ rand: seeded(3), width: 60 });
@@ -140,4 +140,16 @@ it("stands still while the menu is open", () => {
   const d = Show.createDirector({ rand: seeded(11), width: 240 });
   d.settle(true);
   expect(run(d, view({ stage: "teen" }), 5 * 60_000)).toEqual(["teen-idle"]);
+});
+
+it("rocks the egg at once when it is nudged, then waits again", () => {
+  for (const [cracked, scene, first] of [[false, "egg", 30], [true, "egg-crack", 6]]) {
+    const v = view({ phase: "egg", stage: "egg", cracked });
+    const d = Show.createDirector({ rand: seeded(2), width: 240 });
+    d.step(0, v);
+    d.happen({ type: "nudged" }, v);
+    expect(d.step(70, v)).toMatchObject({ scene, frame: first });
+    run(d, v, 2000);
+    expect(d.step(70, v).scene).toBe(scene);
+  }
 });

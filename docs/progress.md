@@ -7,6 +7,11 @@
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
 
+### 2026-12-26 · Thú nuôi ảo 1.1.1: bấm trứng đang ấp có phản hồi · ⏸ chờ QA tay
+- Nhat bấm vào trứng mà không thấy gì: trứng đang ấp (1 giờ) bỏ qua mọi cú bấm. Nay trứng lắc và hiện "Đang ấp…", cả ở cú chạm đầu tiên. Bản lưu không đổi. Test đỏ trước.
+- Làm trên nhánh của PR 16 (bảng to hơn), vì cùng sửa một file.
+- Cần Nhat: docs/qa/virtual-pet.md 24.2.
+
 ### 2026-12-26 · Bảng chăm sóc thú to hơn (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
 - Đã làm: bảng của `plugins/external/virtual-pet` có cỡ riêng theo chiều cao taskbar (nút 28 px ở taskbar 32 px, 40 px ở 48 px; trước là 15 px), nằm gọn trong taskbar (Nhat chọn). Vùng bấm nhỏ nhất 24 px, chữ nhỏ nhất 12 px. Lời "No rồi!" nay hiện cả khi bảng đang mở. Version 1.1.0. Không đụng engine hay spec.
 - Đã chạy: Chromium với host giả, taskbar 32 và 48 px, scale 100/125/150/200%. Chưa chạy trên taskbar thật.

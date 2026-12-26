@@ -33,8 +33,8 @@
   const KEEP_IMAGES = 6;
 
   const TEXT = {
-    vi: { touch: "Chạm vào trứng", off: "Bật cho phép click", full: "No rồi!", happy: "Vui lắm rồi!", newer: "Cần bản plugin mới hơn", unsaved: "Chưa lưu được!", nameless: "Bé cưng" },
-    en: { touch: "Touch the egg", off: "Turn on clicks", full: "I'm full!", happy: "So happy!", newer: "Needs a newer plugin", unsaved: "Couldn't save!", nameless: "Little one" },
+    vi: { touch: "Chạm vào trứng", hatching: "Đang ấp…", off: "Bật cho phép click", full: "No rồi!", happy: "Vui lắm rồi!", newer: "Cần bản plugin mới hơn", unsaved: "Chưa lưu được!", nameless: "Bé cưng" },
+    en: { touch: "Touch the egg", hatching: "Hatching…", off: "Turn on clicks", full: "I'm full!", happy: "So happy!", newer: "Needs a newer plugin", unsaved: "Couldn't save!", nameless: "Little one" },
   };
 
   /** Nửa bề ngang và chiều cao của thú (ô), để vùng nhận click ôm sát hình. */
@@ -110,7 +110,10 @@
     // Nhiều chuyện xảy ra lúc app tắt thì chỉ diễn chuyện sau cùng.
     const big = events.filter((e) => e.type !== "sick").at(-1);
     if (big) director.happen(big, v);
-    if (done?.act === "begin" && done.ok) panelLeft = 0;
+    if (done?.act === "begin" && done.ok) {
+      panelLeft = 0;
+      nudge();
+    }
     // Hết tim vui thì cũng vuốt được khi đang vui: thú vẫn thích, chỉ là không thêm tim.
     if (done && (done.ok || done.act === "stroke") && DONE[done.act] && v.phase === "alive" && !big) {
       director.happen({ type: DONE[done.act] }, v);
@@ -389,8 +392,7 @@
     const room = { left: from, right: from + W * k, bottom };
     const strip = (act, x, w, h) => ({ act, ...atLeast({ x: from + x * k, y: bottom - h * k, w: w * k, h: h * k }, MIN_TARGET, room) });
     const [half, h] = body(v);
-    // Trứng đang ấp thì bấm không được gì: không chặn click của taskbar.
-    const list = state.pet && v.phase === "egg" ? [] : [strip("pet", frame.x - half, half * 2, h)];
+    const list = [strip("pet", frame.x - half, half * 2, h)];
     if (v.phase === "alive") for (const s of piles(v)) list.unshift(strip("clean", s.x, s.w, s.h + 2));
     const p = panelFor(v);
     if (p) {
@@ -424,6 +426,13 @@
     director.settle(ms > 0);
   }
 
+  /** Trứng chưa có gì để chăm, nhưng bấm vào phải có trả lời. */
+  function nudge() {
+    say(t("hatching"));
+    director.happen({ type: "nudged" }, view());
+    redraw();
+  }
+
   function begin() {
     save.change("begin", { species: wanted(), seed: Math.floor(Math.random() * 4294967296) });
   }
@@ -434,6 +443,7 @@
     if (!act) return;
     if (act === "pet") {
       if (!state.pet) begin();
+      else if (view().phase === "egg") nudge();
       else openPanel(panelLeft > 0 ? 0 : PANEL_MS);
     } else if (act === "panel") openPanel(PANEL_MS);
     else {

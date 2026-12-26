@@ -108,8 +108,13 @@ it("shows an egg of the chosen species, saves nothing until it is touched", asyn
   click();
   await settle();
   expect(store.pet).toMatchObject({ species: "dog", stage: "egg" });
-  // Trứng đang ấp: bấm không được gì, nên không chặn click của taskbar.
-  expect(last("hitRegions").data).toEqual([]);
+  // Trứng đang ấp vẫn trả lời khi được bấm, nhưng không đổi gì trong bản lưu.
+  const before = structuredClone(store.pet);
+  words.length = 0;
+  click();
+  await settle();
+  expect(words).toContain("Đang ấp…");
+  expect(store.pet).toEqual(before);
   // Đổi loài khi đang nuôi: con hiện tại không đổi.
   host("settingsChanged", { settings: { ...SETTINGS, species: "sea" } });
   await settle();
