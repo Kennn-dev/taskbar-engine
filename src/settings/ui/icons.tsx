@@ -1,5 +1,6 @@
 // Biểu tượng vẽ tay của cửa sổ cài đặt. Đều là hình trang trí: nút tự có nhãn chữ.
 import type { SVGProps } from "react";
+import logo from "../logo.png";
 
 const stroke: SVGProps<SVGSVGElement> = {
   fill: "none",
@@ -10,17 +11,10 @@ const stroke: SVGProps<SVGSVGElement> = {
   "aria-hidden": true,
 };
 
-export function LogoIcon() {
-  return (
-    <svg width="48" height="48" viewBox="0 0 32 32" aria-hidden="true">
-      <rect width="32" height="32" rx="9" fill="#2f6ce0" />
-      <g {...stroke} stroke="#fff" strokeWidth={2.8}>
-        <path d="M12 6.5h5a3.6 3.6 0 0 1 0 7.2h-5zM12 13.7h5.8a3.6 3.6 0 0 1 0 7.2H12zM12 6.5v14.4" />
-        <path d="M7.5 25.6h17" />
-      </g>
-    </svg>
-  );
-}
+/** Logo app. Hình pixel 52×52, nên để đúng cỡ đó thì nét. */
+export const LogoIcon = () => (
+  <img className="logo" alt="" src={logo} width="52" height="52" />
+);
 
 export const GearIcon = () => (
   <svg width="22" height="22" viewBox="0 0 24 24" {...stroke} strokeWidth={2}>

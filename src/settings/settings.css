@@ -136,7 +136,7 @@ input[type="range"] { accent-color: #5b93f5; height: 24px; margin: 0; width: 100
 .title-bar { flex: none; height: 36px; position: relative; display: flex; justify-content: flex-end; user-select: none; color: var(--text); }
 .title-now { position: absolute; inset: 0 144px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; font-weight: 600; }
 .title-now > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.title-now svg { flex: none; width: 18px; height: 18px; }
+.title-now .logo { flex: none; width: 18px; height: 18px; }
 .title-now .tile { flex: none; width: 18px; height: 18px; border-radius: 5px; font-size: 8px; background: var(--scene); }
 .title-bar.idle { color: var(--muted); }
 .title-buttons { position: relative; display: flex; }
@@ -157,6 +157,7 @@ input[type="range"] { accent-color: #5b93f5; height: 24px; margin: 0; width: 100
   overflow: auto;
   scrollbar-width: none;
 }
+.rail .logo { image-rendering: pixelated; }
 .rail hr { flex: none; width: 36px; height: 2px; margin: 0; border: 0; border-radius: 1px; background: var(--neutral); }
 .rail-item { flex: none; width: 84px; position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--muted); border-radius: 8px; }
 .rail-item:focus-visible { outline-offset: -2px; }
