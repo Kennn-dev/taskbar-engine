@@ -192,6 +192,23 @@ describe("InstanceRuntime", () => {
     expect(channel.kinds()).toEqual(["init", "resize"]);
   });
 
+  it("sends_what_changed_between_init_and_ready", () => {
+    const rt = runtime();
+    iframe().dispatchEvent(new Event("load"));
+    rt.setCapabilities(["audio.play"]);
+    rt.updateSettings({ size: 9 } as never);
+    rt.setInteraction(!instance("a").interactionEnabled);
+    rt.resize(state({ overlay: { width: 500, height: 80 } }));
+    expect(channel.kinds()).toEqual(["init"]);
+    rt.onReady();
+    expect(channel.kinds().slice(1).sort()).toEqual([
+      "capabilitiesChanged",
+      "interactionChanged",
+      "resize",
+      "settingsChanged",
+    ]);
+  });
+
   it("fail_reports_and_removes_iframe", () => {
     const rt = runtime();
     load(rt);

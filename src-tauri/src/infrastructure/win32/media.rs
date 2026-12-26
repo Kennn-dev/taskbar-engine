@@ -15,7 +15,8 @@ use crate::application::errors::{AppError, AppErrorCode};
 use crate::application::ports::{MediaAction, MediaController};
 use crate::infrastructure::signals::now_playing::{MediaSource, RawMedia, RawStatus, MAX_COVER};
 
-/// Chờ một thao tác của app nhạc tối đa chừng này: app treo không được giữ thread mãi.
+/// Một lượt đọc hay một lệnh chờ app nhạc tối đa chừng này (chung cho mọi bước): app treo không
+/// được giữ thread mãi.
 const TIMEOUT: Duration = Duration::from_secs(1);
 const STEP: Duration = Duration::from_millis(5);
 /// Từ 1601 (mốc của `DateTime`) tới 1970, mili giây.
@@ -29,12 +30,11 @@ fn error(text: &str) -> Error {
 /// Chờ thao tác WinRT xong, có hạn. Macro vì kiểu `IAsyncOperation` nằm ở crate không khai báo
 /// trực tiếp.
 macro_rules! wait {
-    ($op:expr) => {{
+    ($deadline:expr, $op:expr) => {{
         let op = $op?;
-        let deadline = Instant::now() + TIMEOUT;
         loop {
             match op.Status()?.0 {
-                0 if Instant::now() < deadline => std::thread::sleep(STEP),
+                0 if Instant::now() < $deadline => std::thread::sleep(STEP),
                 0 => {
                     let _ = op.Cancel();
                     break Err(error("app nhạc không trả lời kịp"));
@@ -59,24 +59,29 @@ pub struct SystemMedia {
 }
 
 impl SystemMedia {
-    fn session(&mut self) -> Result<Option<Session>> {
+    fn session(&mut self, deadline: Instant) -> Result<Option<Session>> {
         if self.manager.is_none() {
-            self.manager = Some(wait!(Manager::RequestAsync())?);
+            self.manager = Some(wait!(deadline, Manager::RequestAsync())?);
         }
-        // Không có app nhạc nào thì Windows trả con trỏ rỗng, `windows` coi là lỗi rỗng.
-        Ok(self
-            .manager
-            .as_ref()
-            .and_then(|m| m.GetCurrentSession().ok()))
+        let Some(manager) = &self.manager else {
+            return Ok(None);
+        };
+        match manager.GetCurrentSession() {
+            Ok(s) => Ok(Some(s)),
+            // Không có app nhạc nào: Windows trả con trỏ rỗng, `windows` coi là lỗi mang mã S_OK.
+            Err(e) if e.code().is_ok() => Ok(None),
+            Err(e) => Err(e),
+        }
     }
 
     fn try_read(&mut self) -> Result<Option<RawMedia>> {
-        let Some(s) = self.session()? else {
+        let deadline = Instant::now() + TIMEOUT;
+        let Some(s) = self.session(deadline)? else {
             return Ok(None);
         };
         let info = s.GetPlaybackInfo()?;
         let controls = info.Controls()?;
-        let props = wait!(s.TryGetMediaPropertiesAsync())?;
+        let props = wait!(deadline, s.TryGetMediaPropertiesAsync())?;
         let time = s.GetTimelineProperties().ok();
         let secs = |t: Result<windows::Foundation::TimeSpan>| {
             t.ok().map(|t| t.Duration as f64 / 10_000_000.0)
@@ -116,15 +121,18 @@ impl SystemMedia {
     }
 
     fn try_cover(&mut self) -> Result<Vec<u8>> {
-        let s = self.session()?.ok_or_else(|| error("không có app nhạc"))?;
-        let props = wait!(s.TryGetMediaPropertiesAsync())?;
-        let stream = wait!(props.Thumbnail()?.OpenReadAsync())?;
+        let deadline = Instant::now() + TIMEOUT;
+        let s = self
+            .session(deadline)?
+            .ok_or_else(|| error("không có app nhạc"))?;
+        let props = wait!(deadline, s.TryGetMediaPropertiesAsync())?;
+        let stream = wait!(deadline, props.Thumbnail()?.OpenReadAsync())?;
         let size = stream.Size()?;
         if size == 0 || size > MAX_COVER as u64 {
             return Err(error("ảnh bìa rỗng hoặc quá lớn"));
         }
         let reader = DataReader::CreateDataReader(&stream)?;
-        let got = wait!(reader.LoadAsync(size as u32))?;
+        let got = wait!(deadline, reader.LoadAsync(size as u32))?;
         let mut bytes = vec![0; got as usize];
         reader.ReadBytes(&mut bytes)?;
         Ok(bytes)
@@ -150,16 +158,29 @@ impl MediaSource for SystemMedia {
 pub struct SystemMediaController;
 
 impl SystemMediaController {
+    /// App chỉ có nút Phát hoặc Dừng riêng thì `toggle` đổi thành nút hợp với lúc này.
+    fn supported(s: &Session, action: MediaAction) -> Result<MediaAction> {
+        let info = s.GetPlaybackInfo()?;
+        if action != MediaAction::Toggle || info.Controls()?.IsPlayPauseToggleEnabled()? {
+            return Ok(action);
+        }
+        Ok(match info.PlaybackStatus()? {
+            Status::Playing => MediaAction::Pause,
+            _ => MediaAction::Play,
+        })
+    }
+
     fn send(action: MediaAction) -> Result<bool> {
-        let Some(s) = SystemMedia::default().session()? else {
+        let deadline = Instant::now() + TIMEOUT;
+        let Some(s) = SystemMedia::default().session(deadline)? else {
             return Ok(false);
         };
-        match action {
-            MediaAction::Toggle => wait!(s.TryTogglePlayPauseAsync()),
-            MediaAction::Play => wait!(s.TryPlayAsync()),
-            MediaAction::Pause => wait!(s.TryPauseAsync()),
-            MediaAction::Next => wait!(s.TrySkipNextAsync()),
-            MediaAction::Previous => wait!(s.TrySkipPreviousAsync()),
+        match Self::supported(&s, action)? {
+            MediaAction::Toggle => wait!(deadline, s.TryTogglePlayPauseAsync()),
+            MediaAction::Play => wait!(deadline, s.TryPlayAsync()),
+            MediaAction::Pause => wait!(deadline, s.TryPauseAsync()),
+            MediaAction::Next => wait!(deadline, s.TrySkipNextAsync()),
+            MediaAction::Previous => wait!(deadline, s.TrySkipPreviousAsync()),
         }
     }
 }

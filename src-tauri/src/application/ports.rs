@@ -390,6 +390,8 @@ pub trait MediaController: Send + Sync {
 pub trait OverlayAudio: Send + Sync {
     /// Xong mới trả về. Không gọi trên main thread.
     fn set_muted(&self, muted: bool) -> Result<(), AppError>;
+    /// Tắt tiếng, không chờ xong. Gọi được trên main thread.
+    fn mute_soon(&self);
 }
 
 /// Hàm nhận thư mục dev vừa đổi (đã gom các lần ghi liên tiếp).

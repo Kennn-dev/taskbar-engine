@@ -387,6 +387,7 @@ mod tests {
         }
     }
     impl crate::application::ports::OverlayAudio for NoAudio {
+        fn mute_soon(&self) {}
         fn set_muted(&self, _muted: bool) -> Result<(), AppError> {
             Ok(())
         }
