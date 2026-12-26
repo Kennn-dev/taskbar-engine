@@ -7,6 +7,10 @@
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
 
+### 2026-12-27 · Plugin ngoài: bưu điện ống hơi (Nhat giao làm đêm, ngoài plan) · ⏸ chờ QA tay
+- `plugins/external/tube-post`, cài bằng zip, không đụng engine hay spec. Mới chạy trên taskbar giả lập.
+- Cần Nhat: docs/qa/tube-post.md.
+
 ### 2026-12-26 · Thú nuôi ảo 1.1.1: bấm trứng đang ấp có phản hồi · ⏸ chờ QA tay
 - Nhat bấm vào trứng mà không thấy gì: trứng đang ấp (1 giờ) bỏ qua mọi cú bấm. Nay trứng lắc và hiện "Đang ấp…", cả ở cú chạm đầu tiên. Bản lưu không đổi. Test đỏ trước.
 - Làm trên nhánh của PR 16 (bảng to hơn), vì cùng sửa một file.
