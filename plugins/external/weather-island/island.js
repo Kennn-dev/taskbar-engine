@@ -297,7 +297,7 @@
       const dull = 1 - 0.55 * scene.cloud * (scene.rain > 0 || scene.storm ? 1 : 0.6);
       let sun = mix([0.16, 0.2, 0.34], [0.72, 0.68, 0.6], day);
       sun = mix(sun, [0.95, 0.5, 0.28], gold * 0.6).map((v) => v * dull);
-      const ambient = mix([0.32, 0.37, 0.58], [0.5, 0.54, 0.6], day).map((v) => v * (1 + white * 0.1) + flash * 0.5);
+      const ambient = mix([0.38, 0.44, 0.66], [0.5, 0.54, 0.6], day).map((v) => v * (1 + white * 0.1) + flash * 0.5);
       const x = (scene.path - 0.5) * 1.7;
       const y = 0.45 + 0.5 * Math.abs(up);
       const l = Math.hypot(x, y, 0.75);
