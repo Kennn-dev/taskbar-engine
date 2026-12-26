@@ -15,6 +15,8 @@ Mỗi thư mục trong `builtin/` là một plugin đi kèm app: HTML/JS/CSS th�
 git archive --format=zip -o thu-nuoi-ao-1.1.1.zip HEAD:plugins/external/virtual-pet
 ```
 
+**Thử không cần Windows:** `npm run mock -- plugins/external/<tên>` (xem `tools/mock-host/README.md`).
+
 **Cách viết** (ADR 0011): tách file nói chuyện với host khỏi logic và hình (mẫu: `white-cat`), để sau này thay bằng thư viện. Có tiến trình thì lưu ngay sau mỗi thay đổi. API thiếu gì, đoạn nào lặp lại giữa các plugin thì ghi vào `docs/backlog.md`.
 
 - **Sửa plugin:** sửa file trong `builtin/<tên>/`, tăng `version` trong `manifest.json`, thêm test ở `tests/`, chạy `npx vitest run plugins/`. Khi chạy `npm run tauri dev`, app đọc thẳng thư mục này: mở lại app là thấy bản mới.

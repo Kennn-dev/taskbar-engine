@@ -118,6 +118,19 @@ pub fn run() {
         let surface: Arc<dyn crate::application::ports::OverlaySurface> = overlay.clone();
         #[cfg(not(windows))]
         let surface: Arc<dyn crate::application::ports::OverlaySurface> = Arc::new(NoSurface);
+        #[cfg(windows)]
+        let webview_audio = Arc::new(
+            crate::infrastructure::win32::webview_audio::WebviewAudio::new(app.handle().clone()),
+        );
+        #[cfg(windows)]
+        let overlay_audio: Arc<dyn crate::application::ports::OverlayAudio> = webview_audio.clone();
+        #[cfg(windows)]
+        let media: Arc<dyn crate::application::ports::MediaController> =
+            Arc::new(crate::infrastructure::win32::media::SystemMediaController);
+        #[cfg(not(windows))]
+        let overlay_audio: Arc<dyn crate::application::ports::OverlayAudio> = Arc::new(NoAudio);
+        #[cfg(not(windows))]
+        let media: Arc<dyn crate::application::ports::MediaController> = Arc::new(NoAudio);
         let adapters = composition::Adapters::on_disk(
             &data_dir,
             composition::builtin_plugins_dir(app.path().resource_dir().ok()),
@@ -138,6 +151,8 @@ pub fn run() {
                 logs: Arc::new(crate::infrastructure::log_files::FsLogFiles::new(
                     log_dir.clone(),
                 )),
+                media,
+                overlay_audio,
             },
         )?;
         app.manage(composition::build(adapters));
@@ -185,6 +200,9 @@ pub fn run() {
             Some(Err(e)) => tracing::warn!(error = %e, "không lấy được HWND overlay"),
             None => tracing::warn!("không có cửa sổ overlay"),
         }
+        // Plugin không tự phát tiếng được: chỉ mở trong lúc host phát giúp (`audio.play`).
+        #[cfg(windows)]
+        webview_audio.mute_at_start();
         presentation::tray::build(app.handle())?;
         // Bản debug mở sẵn cho tiện.
         if cfg!(debug_assertions) || state.opens_settings_at_start() {
@@ -308,5 +326,25 @@ impl crate::application::ports::PluginProcessControl for NoProcesses {
             killed: Vec::new(),
             skipped_shared: false,
         })
+    }
+}
+
+#[cfg(not(windows))]
+struct NoAudio;
+
+#[cfg(not(windows))]
+impl crate::application::ports::MediaController for NoAudio {
+    fn control(
+        &self,
+        _action: crate::application::ports::MediaAction,
+    ) -> Result<bool, crate::application::errors::AppError> {
+        Ok(false)
+    }
+}
+
+#[cfg(not(windows))]
+impl crate::application::ports::OverlayAudio for NoAudio {
+    fn set_muted(&self, _muted: bool) -> Result<(), crate::application::errors::AppError> {
+        Ok(())
     }
 }

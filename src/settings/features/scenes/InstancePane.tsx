@@ -23,6 +23,7 @@ export interface InstanceActions {
   onLayout(inst: Instance, layout: Layout): Promise<unknown>;
   onOpacity(inst: Instance, v: number): Promise<unknown>;
   onInteractive(inst: Instance, on: boolean): void;
+  onSound(inst: Instance, on: boolean): void;
   onValue(inst: Instance, key: string, value: unknown): Promise<unknown>;
   onPickImage(inst: Instance, key: string): void;
 }
@@ -152,6 +153,7 @@ export function InstancePane({
               plugin={plugin}
               layout={layout}
               clicksOn={book.global.allowClicks}
+              soundOn={book.global.allowSound}
               onKind={(kind) =>
                 change(({ heightRatio }) =>
                   kind === "region"
@@ -168,6 +170,7 @@ export function InstancePane({
               }
               onOpacity={(v) => on.onOpacity(inst, v)}
               onInteractive={(v) => on.onInteractive(inst, v)}
+              onSound={(v) => on.onSound(inst, v)}
               onOpenClicks={on.onOpenClicks}
             />
             <section className="card">
