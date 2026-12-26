@@ -59,6 +59,7 @@ Lưu ý về `sys.load`: `cpu` là phần trăm của **cả máy** (1 = mọi n
 - `sampleRate`: 8000–96000. `volume`: 0–1, mặc định 1.
 - `voice`: chuỗi tối đa 64 ký tự. Tiếng mới cùng `voice` thay tiếng cũ (ví dụ gảy lại cùng một dây). Không có `voice` thì các tiếng chồng lên nhau, tối đa 16 tiếng mỗi instance; quá thì tiếng cũ nhất dừng.
 - Tối đa 30 yêu cầu mỗi giây (tính chung mọi hành động của một instance).
+- Trình duyệt chỉ cho phát tiếng sau khi người dùng đã **bấm** vào một plugin ít nhất một lần từ lúc mở app. Trước đó (mới rê chuột) thì trả `unavailable`.
 - Host dừng mọi tiếng khi `pause`, khi người dùng tắt tiếng, và khi gỡ instance.
 - Tự dựng tiếng bằng JS, hoặc dùng `OfflineAudioContext` (tổng hợp, hay giải mã file mp3/ogg trong gói) rồi gửi kết quả. **Đừng phát thẳng** bằng `AudioContext` hay `<audio>`: host tắt tiếng những đường đó, và người dùng không chỉnh được.
 
