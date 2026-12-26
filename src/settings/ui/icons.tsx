@@ -46,6 +46,32 @@ export const ChevronIcon = () => (
   </svg>
 );
 
+const thin = { ...stroke, strokeWidth: 1, strokeLinecap: "square" as const };
+
+export const MinimizeIcon = () => (
+  <svg width="12" height="12" viewBox="0 0 12 12" {...thin}>
+    <path d="M1.5 6.5h9" />
+  </svg>
+);
+
+export const MaximizeIcon = () => (
+  <svg width="12" height="12" viewBox="0 0 12 12" {...thin}>
+    <rect x="1.5" y="1.5" width="9" height="9" />
+  </svg>
+);
+
+export const RestoreIcon = () => (
+  <svg width="12" height="12" viewBox="0 0 12 12" {...thin}>
+    <path d="M1.5 3.5h7v7h-7zM3.5 3.5v-2h7v7h-2" />
+  </svg>
+);
+
+export const ThinCloseIcon = () => (
+  <svg width="12" height="12" viewBox="0 0 12 12" {...thin}>
+    <path d="M1.5 1.5l9 9M10.5 1.5l-9 9" />
+  </svg>
+);
+
 export const InfoIcon = () => (
   <svg width="20" height="20" viewBox="0 0 20 20" {...stroke} strokeWidth={2}>
     <circle cx="10" cy="10" r="7.5" />

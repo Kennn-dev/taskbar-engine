@@ -23,7 +23,7 @@ import {
 import { middleSquare, toAvatar } from "./avatar";
 import { orderAfterMove } from "./instances";
 import { shift } from "./layout";
-import { initials } from "./SceneRail";
+import { initials } from "./SceneTile";
 
 // jsdom không có canvas và createImageBitmap.
 vi.mock("./avatar", async (original) => ({

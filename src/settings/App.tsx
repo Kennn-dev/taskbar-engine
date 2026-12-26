@@ -23,6 +23,7 @@ import { LayerList } from "./features/scenes/LayerList";
 import { toAvatar } from "./features/scenes/avatar";
 import { SceneHeader } from "./features/scenes/SceneHeader";
 import { SceneRail } from "./features/scenes/SceneRail";
+import { TitleBar } from "./features/window/TitleBar";
 import { getLang, pick, t } from "./i18n";
 import { AskDialog } from "./ui/AskDialog";
 import { GearIcon } from "./ui/icons";
@@ -238,302 +239,310 @@ export function App({ api }: { api: SettingsApi }) {
   const isUsed = (id: string) => instances.some((i) => i.pluginId === id);
 
   return (
-    <div className="app">
-      <SceneRail
+    <div className="window">
+      <TitleBar
+        api={api.window}
         book={book}
-        library={screen === "library"}
-        onLibrary={() => setScreen("library")}
-        onScene={(id) => void switchScene(id)}
-        onNew={() => void newScene()}
+        place={page ? "settings" : screen}
+        focused={focused}
       />
+      <div className="app">
+        <SceneRail
+          book={book}
+          library={screen === "library"}
+          onLibrary={() => setScreen("library")}
+          onScene={(id) => void switchScene(id)}
+          onNew={() => void newScene()}
+        />
 
-      <aside className="column">
+        <aside className="column">
+          {screen === "library" ? (
+            <LibraryFilters
+              plugins={plugins}
+              book={book}
+              filter={filter}
+              onFilter={setFilter}
+            />
+          ) : (
+            book && (
+              <>
+                <SceneHeader
+                  book={book}
+                  renaming={renaming === book.activeSceneId}
+                  onRenaming={(on) => setRenaming(on ? book.activeSceneId : null)}
+                  onRename={(name) =>
+                    run(() => api.scenes.renameScene(book.activeSceneId, name))
+                  }
+                  onAvatar={(id, file) => void setAvatar(id, file)}
+                  onAdd={() => setScreen("library")}
+                  onDelete={() =>
+                    book &&
+                    setDialog({ kind: "deleteScene", sceneId: book.activeSceneId })
+                  }
+                />
+                <div className="column-list">
+                  {book.tooMany && (
+                    <p role="status" className="too-many" data-too-many>
+                      {t("scene.tooMany", undefined, { count: String(enabled) })}
+                    </p>
+                  )}
+                  <div className="list-title">
+                    <span>{t("scene.plugins")}</span>
+                    <button
+                      type="button"
+                      data-add
+                      aria-label={t("scene.addHere")}
+                      onClick={() => setScreen("library")}
+                    >
+                      +
+                    </button>
+                  </div>
+                  {instances.length === 0 && (
+                    <p className="list-note">{t("scene.none")}</p>
+                  )}
+                  <LayerList
+                    instances={instances}
+                    pluginOf={pluginOf}
+                    names={names}
+                    masterOn={masterOn}
+                    selected={selected?.id ?? null}
+                    onSelect={setPicked}
+                    onToggle={(id, on) =>
+                      void run(() => api.scenes.setInstanceEnabled(id, on))
+                    }
+                    onOrder={(ids) => {
+                      setOrder(ids);
+                      void run(() => api.scenes.reorderInstances(ids))
+                        // Đã đổi tiếp thì thứ tự mới hơn vẫn đang chờ, đừng bỏ.
+                        .finally(() => setOrder((o) => (o === ids ? null : o)));
+                    }}
+                  />
+                  {instances.length > 1 && (
+                    <p className="list-note small">{t("scene.layerHint")}</p>
+                  )}
+                </div>
+              </>
+            )
+          )}
+          <div className="column-foot">
+            <Switch
+              data-master
+              aria-label={t("master.label")}
+              checked={masterOn}
+              disabled={!book}
+              onChange={(on) =>
+                void run(() => api.global.updateGlobal({ enabled: on }))
+              }
+            />
+            <div>
+              <strong>{t(masterOn ? "master.on" : "master.off")}</strong>
+              <small>
+                {!masterOn
+                  ? t("master.offText")
+                  : running
+                    ? t("master.running", undefined, { count: String(running) })
+                    : t("master.nothing")}
+              </small>
+            </div>
+            <button
+              type="button"
+              className="gear"
+              data-settings
+              aria-label={t("settings.title")}
+              title={t("settings.title")}
+              onClick={() => setPage("general")}
+            >
+              <GearIcon />
+            </button>
+          </div>
+        </aside>
+
         {screen === "library" ? (
-          <LibraryFilters
+          <Library
             plugins={plugins}
             book={book}
             filter={filter}
-            onFilter={setFilter}
+            query={query}
+            busy={install.busy}
+            onQuery={setQuery}
+            onShowAll={() => {
+              setQuery("");
+              setFilter("all");
+            }}
+            onInstall={() => void install.pickPackage()}
+            onAdd={(p) => void add(p)}
+            onEdit={(p) => edit(p.id)}
+            onInfo={(p) => setDialog({ kind: "info", pluginId: p.id })}
+          />
+        ) : !book ? (
+          <main className="pane">
+            <p role="status" className="loading">
+              {t("loading")}
+            </p>
+          </main>
+        ) : selected ? (
+          <InstancePane
+            key={selected.id}
+            inst={selected}
+            plugin={pluginOf(selected.pluginId)}
+            book={book}
+            instances={instances}
+            pluginOf={pluginOf}
+            names={names}
+            fonts={data.fonts}
+            on={{
+              onSelect: setPicked,
+              onInfo: (p) => setDialog({ kind: "info", pluginId: p.id }),
+              onShare: (i, p) =>
+                void share(p, "plugin.sharedSetup", () =>
+                  api.scenes.exportInstance(i.id, zipName(p)),
+                ),
+              onRemove: (i) => {
+                const at = instances.indexOf(i);
+                const next = instances[at - 1] ?? instances[at + 1];
+                const name = names.get(i.id) ?? "";
+                void run(() => api.scenes.removeInstance(i.id)).then((ok) => {
+                  if (!ok) return;
+                  setPicked(next?.id ?? null);
+                  say(t("plugin.takenOut", undefined, { name }), undo(i.id));
+                });
+              },
+              onRetry: (i) => void run(() => api.scenes.retryInstance(i.id)),
+              onReset: (i) => {
+                const name = names.get(i.id) ?? "";
+                void run(() => api.scenes.resetInstanceValues(i.id)).then(
+                  (ok) => {
+                    if (ok) say(t("form.wasReset", undefined, { name }), undo(i.id));
+                  },
+                );
+              },
+              onInstall: () => void install.pickPackage(),
+              onOpenClicks: () => setPage("taskbar"),
+              onLayout: (i, l) =>
+                run(() => api.scenes.setInstanceLayout(i.id, l)),
+              onOpacity: (i, v) =>
+                run(() => api.scenes.setInstanceOpacity(i.id, v)),
+              onInteractive: (i, v) =>
+                void run(() => api.scenes.setInstanceInteractive(i.id, v)),
+              onValue: (i, key, value) =>
+                run(() => api.scenes.updateInstanceValues(i.id, { [key]: value })),
+              onPickImage: (i, key) =>
+                void run(() => api.scenes.pickAndSetImage(i.id, key)),
+            }}
           />
         ) : (
-          book && (
-            <>
-              <SceneHeader
-                book={book}
-                renaming={renaming === book.activeSceneId}
-                onRenaming={(on) => setRenaming(on ? book.activeSceneId : null)}
-                onRename={(name) =>
-                  run(() => api.scenes.renameScene(book.activeSceneId, name))
-                }
-                onAvatar={(id, file) => void setAvatar(id, file)}
-                onAdd={() => setScreen("library")}
-                onDelete={() =>
-                  book &&
-                  setDialog({ kind: "deleteScene", sceneId: book.activeSceneId })
-                }
-              />
-              <div className="column-list">
-                {book.tooMany && (
-                  <p role="status" className="too-many" data-too-many>
-                    {t("scene.tooMany", undefined, { count: String(enabled) })}
-                  </p>
-                )}
-                <div className="list-title">
-                  <span>{t("scene.plugins")}</span>
-                  <button
-                    type="button"
-                    data-add
-                    aria-label={t("scene.addHere")}
-                    onClick={() => setScreen("library")}
-                  >
-                    +
-                  </button>
-                </div>
-                {instances.length === 0 && (
-                  <p className="list-note">{t("scene.none")}</p>
-                )}
-                <LayerList
-                  instances={instances}
-                  pluginOf={pluginOf}
-                  names={names}
-                  masterOn={masterOn}
-                  selected={selected?.id ?? null}
-                  onSelect={setPicked}
-                  onToggle={(id, on) =>
-                    void run(() => api.scenes.setInstanceEnabled(id, on))
-                  }
-                  onOrder={(ids) => {
-                    setOrder(ids);
-                    void run(() => api.scenes.reorderInstances(ids))
-                      // Đã đổi tiếp thì thứ tự mới hơn vẫn đang chờ, đừng bỏ.
-                      .finally(() => setOrder((o) => (o === ids ? null : o)));
-                  }}
-                />
-                {instances.length > 1 && (
-                  <p className="list-note small">{t("scene.layerHint")}</p>
-                )}
-              </div>
-            </>
-          )
+          <EmptyScene
+            book={book}
+            plugins={plugins}
+            onAdd={(p) => void add(p)}
+            onLibrary={() => setScreen("library")}
+          />
         )}
-        <div className="column-foot">
-          <Switch
-            data-master
-            aria-label={t("master.label")}
-            checked={masterOn}
-            disabled={!book}
-            onChange={(on) =>
-              void run(() => api.global.updateGlobal({ enabled: on }))
+
+        {page && book && (
+          <SettingsScreen
+            page={page}
+            onPage={setPage}
+            onClose={() => setPage(null)}
+          >
+            {page === "general" && (
+              <GeneralPage
+                settings={book.global}
+                onUpdate={(p) => run(() => api.global.updateGlobal(p))}
+              />
+            )}
+            {page === "taskbar" && (
+              <TaskbarPage
+                settings={book.global}
+                onUpdate={(p) => run(() => api.global.updateGlobal(p))}
+              />
+            )}
+            {page === "backup" && <BackupPage backup={backup} />}
+            {page === "dev" && <DevTab api={api.dev} visible />}
+          </SettingsScreen>
+        )}
+
+        {dialog?.kind === "info" && about && (
+          <InfoDialog
+            key="info"
+            plugin={about}
+            signals={data.signals}
+            sceneName={sceneName}
+            inScene={isUsed(about.id)}
+            onClose={closeDialog}
+            onAdd={() => void add(about)}
+            onEdit={() => edit(about.id)}
+            onShare={() => {
+              closeDialog();
+              void share(about, "plugin.sharedRaw", () =>
+                api.plugins.exportPlugin(about.id, zipName(about)),
+              );
+            }}
+            onUninstall={() =>
+              setDialog({ kind: "uninstall", pluginId: about.id })
             }
           />
-          <div>
-            <strong>{t(masterOn ? "master.on" : "master.off")}</strong>
-            <small>
-              {!masterOn
-                ? t("master.offText")
-                : running
-                  ? t("master.running", undefined, { count: String(running) })
-                  : t("master.nothing")}
-            </small>
-          </div>
-          <button
-            type="button"
-            className="gear"
-            data-settings
-            aria-label={t("settings.title")}
-            title={t("settings.title")}
-            onClick={() => setPage("general")}
+        )}
+        {dialog?.kind === "uninstall" && about && (
+          <UninstallDialog
+            key="uninstall"
+            plugin={about}
+            uses={
+              book?.scenes.flatMap((s) => s.pluginIds).filter((p) => p === about.id)
+                .length ?? 0
+            }
+            busy={erasing}
+            onNo={closeDialog}
+            onYes={(erase) => void uninstall(about, erase)}
+          />
+        )}
+        {/* Khay có thể đổi cảnh lúc đang hỏi: câu hỏi cũ không áp cho cảnh mới. */}
+        {dialog?.kind === "deleteScene" && dialog.sceneId === book?.activeSceneId && (
+          <AskDialog
+            key="deleteScene"
+            title={t("scene.deleteAsk", undefined, { name: sceneName })}
+            no={t("cancel")}
+            yes={t("scene.deleteYes")}
+            danger
+            onNo={closeDialog}
+            onYes={() => void deleteScene()}
           >
-            <GearIcon />
-          </button>
-        </div>
-      </aside>
+            <p>
+              {t("scene.deleteText", undefined, {
+                count: String(instances.length),
+              })}
+            </p>
+          </AskDialog>
+        )}
+        {install.preview && (
+          <InstallDialog
+            key={install.preview.previewId}
+            preview={install.preview}
+            signals={data.signals}
+            sceneName={sceneName}
+            inScene={isUsed(install.preview.pluginId)}
+            busy={install.busy}
+            onCancel={() => void install.cancel()}
+            onConfirm={(addToScene) => void confirmInstall(addToScene)}
+          />
+        )}
+        {install.bad && (
+          <AskDialog
+            key="bad"
+            title={t("install.badTitle")}
+            file={install.bad.file}
+            no={t("close")}
+            yes={t("install.pickOther")}
+            busy={install.busy}
+            onNo={() => void install.cancel()}
+            onYes={() => void install.pickPackage()}
+          >
+            <p>{install.bad.message}</p>
+          </AskDialog>
+        )}
 
-      {screen === "library" ? (
-        <Library
-          plugins={plugins}
-          book={book}
-          filter={filter}
-          query={query}
-          busy={install.busy}
-          onQuery={setQuery}
-          onShowAll={() => {
-            setQuery("");
-            setFilter("all");
-          }}
-          onInstall={() => void install.pickPackage()}
-          onAdd={(p) => void add(p)}
-          onEdit={(p) => edit(p.id)}
-          onInfo={(p) => setDialog({ kind: "info", pluginId: p.id })}
-        />
-      ) : !book ? (
-        <main className="pane">
-          <p role="status" className="loading">
-            {t("loading")}
-          </p>
-        </main>
-      ) : selected ? (
-        <InstancePane
-          key={selected.id}
-          inst={selected}
-          plugin={pluginOf(selected.pluginId)}
-          book={book}
-          instances={instances}
-          pluginOf={pluginOf}
-          names={names}
-          fonts={data.fonts}
-          on={{
-            onSelect: setPicked,
-            onInfo: (p) => setDialog({ kind: "info", pluginId: p.id }),
-            onShare: (i, p) =>
-              void share(p, "plugin.sharedSetup", () =>
-                api.scenes.exportInstance(i.id, zipName(p)),
-              ),
-            onRemove: (i) => {
-              const at = instances.indexOf(i);
-              const next = instances[at - 1] ?? instances[at + 1];
-              const name = names.get(i.id) ?? "";
-              void run(() => api.scenes.removeInstance(i.id)).then((ok) => {
-                if (!ok) return;
-                setPicked(next?.id ?? null);
-                say(t("plugin.takenOut", undefined, { name }), undo(i.id));
-              });
-            },
-            onRetry: (i) => void run(() => api.scenes.retryInstance(i.id)),
-            onReset: (i) => {
-              const name = names.get(i.id) ?? "";
-              void run(() => api.scenes.resetInstanceValues(i.id)).then(
-                (ok) => {
-                  if (ok) say(t("form.wasReset", undefined, { name }), undo(i.id));
-                },
-              );
-            },
-            onInstall: () => void install.pickPackage(),
-            onOpenClicks: () => setPage("taskbar"),
-            onLayout: (i, l) =>
-              run(() => api.scenes.setInstanceLayout(i.id, l)),
-            onOpacity: (i, v) =>
-              run(() => api.scenes.setInstanceOpacity(i.id, v)),
-            onInteractive: (i, v) =>
-              void run(() => api.scenes.setInstanceInteractive(i.id, v)),
-            onValue: (i, key, value) =>
-              run(() => api.scenes.updateInstanceValues(i.id, { [key]: value })),
-            onPickImage: (i, key) =>
-              void run(() => api.scenes.pickAndSetImage(i.id, key)),
-          }}
-        />
-      ) : (
-        <EmptyScene
-          book={book}
-          plugins={plugins}
-          onAdd={(p) => void add(p)}
-          onLibrary={() => setScreen("library")}
-        />
-      )}
-
-      {page && book && (
-        <SettingsScreen
-          page={page}
-          onPage={setPage}
-          onClose={() => setPage(null)}
-        >
-          {page === "general" && (
-            <GeneralPage
-              settings={book.global}
-              onUpdate={(p) => run(() => api.global.updateGlobal(p))}
-            />
-          )}
-          {page === "taskbar" && (
-            <TaskbarPage
-              settings={book.global}
-              onUpdate={(p) => run(() => api.global.updateGlobal(p))}
-            />
-          )}
-          {page === "backup" && <BackupPage backup={backup} />}
-          {page === "dev" && <DevTab api={api.dev} visible />}
-        </SettingsScreen>
-      )}
-
-      {dialog?.kind === "info" && about && (
-        <InfoDialog
-          key="info"
-          plugin={about}
-          signals={data.signals}
-          sceneName={sceneName}
-          inScene={isUsed(about.id)}
-          onClose={closeDialog}
-          onAdd={() => void add(about)}
-          onEdit={() => edit(about.id)}
-          onShare={() => {
-            closeDialog();
-            void share(about, "plugin.sharedRaw", () =>
-              api.plugins.exportPlugin(about.id, zipName(about)),
-            );
-          }}
-          onUninstall={() =>
-            setDialog({ kind: "uninstall", pluginId: about.id })
-          }
-        />
-      )}
-      {dialog?.kind === "uninstall" && about && (
-        <UninstallDialog
-          key="uninstall"
-          plugin={about}
-          uses={
-            book?.scenes.flatMap((s) => s.pluginIds).filter((p) => p === about.id)
-              .length ?? 0
-          }
-          busy={erasing}
-          onNo={closeDialog}
-          onYes={(erase) => void uninstall(about, erase)}
-        />
-      )}
-      {/* Khay có thể đổi cảnh lúc đang hỏi: câu hỏi cũ không áp cho cảnh mới. */}
-      {dialog?.kind === "deleteScene" && dialog.sceneId === book?.activeSceneId && (
-        <AskDialog
-          key="deleteScene"
-          title={t("scene.deleteAsk", undefined, { name: sceneName })}
-          no={t("cancel")}
-          yes={t("scene.deleteYes")}
-          danger
-          onNo={closeDialog}
-          onYes={() => void deleteScene()}
-        >
-          <p>
-            {t("scene.deleteText", undefined, {
-              count: String(instances.length),
-            })}
-          </p>
-        </AskDialog>
-      )}
-      {install.preview && (
-        <InstallDialog
-          key={install.preview.previewId}
-          preview={install.preview}
-          signals={data.signals}
-          sceneName={sceneName}
-          inScene={isUsed(install.preview.pluginId)}
-          busy={install.busy}
-          onCancel={() => void install.cancel()}
-          onConfirm={(addToScene) => void confirmInstall(addToScene)}
-        />
-      )}
-      {install.bad && (
-        <AskDialog
-          key="bad"
-          title={t("install.badTitle")}
-          file={install.bad.file}
-          no={t("close")}
-          yes={t("install.pickOther")}
-          busy={install.busy}
-          onNo={() => void install.cancel()}
-          onYes={() => void install.pickPackage()}
-        >
-          <p>{install.bad.message}</p>
-        </AskDialog>
-      )}
-
-      <NoticeBar notices={notices} />
+        <NoticeBar notices={notices} />
+      </div>
     </div>
   );
 }

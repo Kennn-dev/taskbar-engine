@@ -1,6 +1,7 @@
 // Cửa duy nhất để settings gọi Rust (luật `settings-via-client`). Lỗi luôn là `UiError`.
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import {
   commands,
@@ -330,7 +331,23 @@ export interface SettingsApi {
   global: GlobalApi;
   backup: BackupApi;
   dev: DevApi;
+  window: WindowApi;
 }
+
+/** Chính cửa sổ cài đặt: nó tự vẽ thanh tiêu đề. */
+export interface WindowApi {
+  minimize(): Promise<void>;
+  toggleMaximize(): Promise<void>;
+  isMaximized(): Promise<boolean>;
+  close(): Promise<void>;
+}
+
+export const tauriWindowApi: WindowApi = {
+  minimize: () => getCurrentWindow().minimize(),
+  toggleMaximize: () => getCurrentWindow().toggleMaximize(),
+  isMaximized: () => getCurrentWindow().isMaximized(),
+  close: () => getCurrentWindow().close(),
+};
 
 export const tauriApi: SettingsApi = {
   scenes: tauriScenesApi,
@@ -338,4 +355,5 @@ export const tauriApi: SettingsApi = {
   global: tauriGlobalApi,
   backup: tauriBackupApi,
   dev: tauriDevApi,
+  window: tauriWindowApi,
 };

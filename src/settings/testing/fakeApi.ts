@@ -11,6 +11,7 @@ import type {
   SceneBook,
   ScenesApi,
   SettingsApi,
+  WindowApi,
 } from "../api/client";
 
 export const debug: Plugin = {
@@ -95,6 +96,7 @@ export interface Fake {
     global: GlobalApi;
     backup: BackupApi;
     dev: DevApi;
+    window: WindowApi;
   };
   /** Dữ liệu "phía Rust"; sửa rồi gọi `changed()` để giao diện tải lại. */
   book: SceneBook;
@@ -200,6 +202,12 @@ export function fake(n = 0): Fake {
         cancelPreview: nothing(),
         restore: nothing(),
         goBack: nothing(),
+      },
+      window: {
+        minimize: nothing(),
+        toggleMaximize: nothing(),
+        isMaximized: vi.fn(async () => false),
+        close: nothing(),
       },
       dev: {
         getSceneBook: vi.fn(async () => structuredClone(f.book)),

@@ -2,16 +2,7 @@
 import type { SceneBook } from "../../api/client";
 import { t } from "../../i18n";
 import { LogoIcon } from "../../ui/icons";
-
-const COLORS = 6;
-
-/** Chữ trên ô cảnh: số ở cuối tên, không có thì hai chữ cái đầu. */
-export function initials(name: string): string {
-  const number = /\d+$/.exec(name.trim())?.[0];
-  if (number) return number.slice(-3);
-  const words = name.split(/\s+/).filter(Boolean).slice(0, 2);
-  return words.map((w) => [...w][0]!.toUpperCase()).join("");
-}
+import { SceneTile } from "./SceneTile";
 
 export function SceneRail({
   book,
@@ -49,19 +40,18 @@ export function SceneRail({
           <button
             key={s.id}
             type="button"
-            className={`rail-item scene c${i % COLORS}${live ? " live" : ""}`}
+            className={`rail-item scene${live ? " live" : ""}`}
             data-scene={s.id}
             aria-current={live && !library ? "page" : undefined}
             aria-label={hint}
             title={hint}
             onClick={() => onScene(s.id)}
           >
-            <span className="tile" aria-hidden="true">
-              {s.avatar ? <img alt="" src={s.avatar} /> : initials(s.name)}
+            <SceneTile scene={s} index={i}>
               {live && (
                 <span className={`dot ${book.global.enabled ? "running" : ""}`} />
               )}
-            </span>
+            </SceneTile>
             <span className="rail-name">{s.name}</span>
           </button>
         );

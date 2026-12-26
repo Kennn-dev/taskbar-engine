@@ -31,9 +31,10 @@
         "url": "src/settings/index.html",
         "title": "Bình Dân Engine Taskbar",
         "width": 1200,
-        "height": 760,
+        "height": 796,
         "minWidth": 960,
-        "minHeight": 640,
+        "minHeight": 676,
+        "decorations": false,
         "visible": false
       }
     ],
