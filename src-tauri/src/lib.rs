@@ -279,7 +279,9 @@ struct NoSurface;
 
 #[cfg(not(windows))]
 impl crate::application::ports::OverlaySurface for NoSurface {
-    fn place(&self, _g: &crate::domain::display::geometry::OverlayGeometry) {}
+    fn place(&self, _g: &crate::domain::display::geometry::OverlayGeometry) -> bool {
+        true
+    }
     fn set_click_through(&self, _on: bool) {}
     fn reassert_topmost(&self) {}
     fn show(&self, _visible: bool) {}

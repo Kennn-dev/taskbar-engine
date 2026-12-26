@@ -187,7 +187,7 @@ struct VisibilityPolicy; impl VisibilityPolicy { fn decide(s: &SystemSnapshot, g
 struct InteractionPolicy;impl InteractionPolicy { fn pick_target(p, regions, button_down, current) -> Option<InstanceId>; }
 
 trait SystemProbe   { fn snapshot(&self) -> Option<SystemSnapshot>; }   // adapter: Win32
-trait OverlaySurface { fn place(&self, g: &OverlayGeometry); fn set_click_through(&self, on: bool); fn reassert_topmost(&self); }
+trait OverlaySurface { fn place(&self, g: &OverlayGeometry) -> bool; fn set_click_through(&self, on: bool); fn reassert_topmost(&self); }
 ```
 
 ### 3.5 Plugin Runtime (overlay, TypeScript, OOP bằng class)

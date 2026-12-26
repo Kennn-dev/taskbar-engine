@@ -228,7 +228,9 @@ mod tests {
         }
     }
     impl OverlaySurface for Log {
-        fn place(&self, _g: &OverlayGeometry) {}
+        fn place(&self, _g: &OverlayGeometry) -> bool {
+            true
+        }
         fn set_click_through(&self, on: bool) {
             self.0.lock().unwrap().push(Call::ClickThrough(on));
         }
