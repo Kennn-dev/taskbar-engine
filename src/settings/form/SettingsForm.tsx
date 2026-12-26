@@ -12,6 +12,22 @@ export interface SettingsFormProps {
   onPickImage(key: string): void;
 }
 
+/** Có tùy chỉnh nào khác mặc định không (để hiện nút "Đặt lại mặc định"). */
+export function isChanged(defs: SettingDef[], values: Values): boolean {
+  return defs.some(({ key, kind }) => {
+    const v = values[key];
+    if (v === undefined || v === null || kind.type === "unsupported") {
+      return false;
+    }
+    // Ảnh lưu dạng `{ kind: "bundled" | "userFile", path }`.
+    if (typeof v === "object") {
+      const image = v as { kind?: unknown; path?: unknown };
+      return image.kind !== "bundled" || image.path !== kind.default;
+    }
+    return v !== kind.default;
+  });
+}
+
 export function SettingsForm({
   defs,
   values,

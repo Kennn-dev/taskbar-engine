@@ -12,6 +12,8 @@
           "get_scene_book",
           "add_instance",
           "remove_instance",
+          "reset_instance_values",
+          "undo_instance_change",
           "set_instance_enabled",
           "update_instance_values",
           "set_instance_image",
@@ -23,6 +25,7 @@
           "highlight_instance",
           "create_scene",
           "rename_scene",
+          "set_scene_avatar",
           "delete_scene",
           "set_active_scene",
           "update_global",
@@ -34,9 +37,15 @@
           "confirm_import",
           "cancel_import",
           "remove_plugin",
-          "count_plugin_instances",
           "export_plugin",
-          "export_instance"
+          "export_instance",
+          "get_backup_status",
+          "take_restore_outcome",
+          "create_backup",
+          "preview_backup",
+          "cancel_backup_preview",
+          "restore_backup",
+          "undo_restore"
         ]
       }
     }

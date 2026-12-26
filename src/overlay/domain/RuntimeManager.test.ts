@@ -335,3 +335,27 @@ describe("RuntimeManager latest signal", () => {
     expect(signals("b")).toEqual([]);
   });
 });
+
+describe("RuntimeManager scene change", () => {
+  it("old_scene_fades_out_while_the_new_one_loads_and_can_come_back", () => {
+    const timers: Array<() => void> = [];
+    const m = new RuntimeManager(container, bridge, () => new FakeChannel(), (fn) => timers.push(fn));
+    m.apply(scene(instance("a", { interactionEnabled: true })), state());
+    frame("a").dispatchEvent(new Event("load"));
+    m.ready(m.get("a")!);
+    const old = frame("a");
+    m.apply(scene(instance("b")), state());
+    expect(m.get("a")).toBeUndefined();
+    expect(container.contains(old)).toBe(true);
+    expect(old.style.opacity).toBe("0");
+    expect(m.subscriptions()).toEqual(["cursor"]);
+
+    // Đổi về ngay lúc cảnh cũ còn đang mờ: có khung mới, khung cũ vẫn bị gỡ.
+    m.apply(scene(instance("a")), state());
+    const back = m.get("a")!.element!;
+    expect(back).not.toBe(old);
+    timers.forEach((t) => t());
+    expect(container.contains(old)).toBe(false);
+    expect(container.contains(back)).toBe(true);
+  });
+});

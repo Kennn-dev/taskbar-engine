@@ -7,9 +7,11 @@ use serde_json::{Map, Value};
 use thiserror::Error;
 
 use super::asset_ref::AssetRef;
+use super::avatar::SceneAvatar;
 use super::instance::{Instance, InstanceStatus, Opacity};
 use super::layout::Layout;
 use super::preset::InstancePresetData;
+use super::setting_values::SettingValues;
 use crate::domain::catalog::plugin::Plugin;
 use crate::domain::catalog::setting_schema::{SchemaError, SettingSchema};
 use crate::domain::shared::errors::ParseError;
@@ -78,6 +80,12 @@ impl From<SceneName> for String {
 pub struct Scene {
     id: SceneId,
     name: SceneName,
+    #[serde(
+        default,
+        deserialize_with = "SceneAvatar::lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
+    avatar: Option<SceneAvatar>,
     #[serde(default)]
     instances: Vec<Instance>,
 }
@@ -87,6 +95,7 @@ impl Scene {
         Self {
             id,
             name,
+            avatar: None,
             instances: Vec::new(),
         }
     }
@@ -97,6 +106,9 @@ impl Scene {
     pub fn name(&self) -> &SceneName {
         &self.name
     }
+    pub fn avatar(&self) -> Option<&SceneAvatar> {
+        self.avatar.as_ref()
+    }
     pub fn instances(&self) -> &[Instance] {
         &self.instances
     }
@@ -106,6 +118,10 @@ impl Scene {
 
     pub(super) fn rename(&mut self, name: SceneName) {
         self.name = name;
+    }
+
+    pub(super) fn set_avatar(&mut self, avatar: Option<SceneAvatar>) {
+        self.avatar = avatar;
     }
 
     fn get_mut(&mut self, id: &InstanceId) -> Result<&mut Instance, SceneError> {
@@ -216,6 +232,36 @@ impl Scene {
             .position(|i| i.id() == id)
             .ok_or(SceneError::InstanceNotFound)?;
         Ok(self.instances.remove(pos))
+    }
+
+    /// Đặt lại instance vừa gỡ vào đúng lớp cũ (danh sách đã ngắn đi thì lên trên cùng).
+    /// Id đã có trong cảnh thì không thêm lần nữa.
+    pub fn put_back(&mut self, index: usize, inst: Instance) {
+        if self.instance(inst.id()).is_none() {
+            self.instances.insert(index.min(self.instances.len()), inst);
+        }
+    }
+
+    /// Đưa mọi tùy chỉnh về mặc định của plugin, trả giá trị cũ. Vị trí, độ rõ, bật/tắt
+    /// không đổi.
+    pub fn reset_values(
+        &mut self,
+        id: &InstanceId,
+        schema: &SettingSchema,
+    ) -> Result<SettingValues, SceneError> {
+        let values = self.get_mut(id)?.values_mut();
+        Ok(std::mem::replace(values, SettingValues::defaults(schema)))
+    }
+
+    /// Đặt lại bộ giá trị cũ (hoàn tác `reset_values`), theo schema hiện tại. Trả bộ bị thay.
+    pub fn put_back_values(
+        &mut self,
+        id: &InstanceId,
+        old: &SettingValues,
+        schema: &SettingSchema,
+    ) -> Result<SettingValues, SceneError> {
+        let values = self.get_mut(id)?.values_mut();
+        Ok(std::mem::replace(values, old.migrate(schema)))
     }
 
     /// Đồng bộ với catalog: plugin mất thì `Missing`, có lại thì `Ok`; giá trị theo

@@ -3,7 +3,7 @@
 use serde::Serialize;
 use thiserror::Error;
 
-use super::ports::{AssetError, PackageError, StorageError};
+use super::ports::{AssetError, BackupError, PackageError, StorageError};
 use crate::domain::catalog::manifest::ManifestError;
 use crate::domain::catalog::plugin::CatalogError;
 use crate::domain::scene::scene::SceneError;
@@ -34,10 +34,15 @@ pub enum AppErrorCode {
     Io,
     FileTooLarge,
     AutostartFailed,
+    BackupInvalid,
+    BackupNeedsNewerApp,
+    BackupTooLarge,
+    NothingToUndo,
+    EraseFailed,
 }
 
 impl AppErrorCode {
-    pub const ALL: [AppErrorCode; 22] = [
+    pub const ALL: [AppErrorCode; 27] = [
         Self::ZipUnsafePath,
         Self::ZipTooLarge,
         Self::ZipTooManyFiles,
@@ -60,6 +65,11 @@ impl AppErrorCode {
         Self::Io,
         Self::FileTooLarge,
         Self::AutostartFailed,
+        Self::BackupInvalid,
+        Self::BackupNeedsNewerApp,
+        Self::BackupTooLarge,
+        Self::NothingToUndo,
+        Self::EraseFailed,
     ];
 
     /// Câu báo lỗi cho người dùng. UI settings có bản dịch riêng theo `code`;
@@ -139,6 +149,26 @@ impl AppErrorCode {
             AutostartFailed => (
                 "Không đổi được việc khởi động cùng Windows.",
                 "Could not change the start with Windows setting.",
+            ),
+            BackupInvalid => (
+                "File này không phải file sao lưu của app, hoặc đã bị hỏng.",
+                "This is not a backup made by the app, or it is damaged.",
+            ),
+            BackupNeedsNewerApp => (
+                "File sao lưu này do bản app mới hơn tạo. Hãy cập nhật app rồi thử lại.",
+                "This backup was made by a newer version of the app. Update the app and try again.",
+            ),
+            BackupTooLarge => (
+                "Dữ liệu quá lớn để sao lưu (tối đa 1 GB).",
+                "The data is too large to back up (1 GB max).",
+            ),
+            NothingToUndo => (
+                "Không còn hoàn tác được việc này.",
+                "This can no longer be undone.",
+            ),
+            EraseFailed => (
+                "Đã gỡ plugin nhưng chưa xóa hết dữ liệu của nó. Cài lại rồi gỡ lần nữa để xóa nốt.",
+                "The plugin was uninstalled, but some of its data could not be deleted. Install it again and uninstall it once more to finish.",
             ),
         };
         match lang {
@@ -262,6 +292,19 @@ impl From<crate::application::ports::ImportError> for AppError {
             ImportError::TooLarge { .. } => Self::with(AppErrorCode::FileTooLarge, e.to_string()),
             ImportError::Storage(s) => s.into(),
         }
+    }
+}
+
+impl From<BackupError> for AppError {
+    fn from(e: BackupError) -> Self {
+        let code = match &e {
+            BackupError::NotABackup(_) => AppErrorCode::BackupInvalid,
+            BackupError::NewerFormat => AppErrorCode::BackupNeedsNewerApp,
+            BackupError::TooLarge => AppErrorCode::BackupTooLarge,
+            BackupError::NoPrevious => AppErrorCode::NothingToUndo,
+            BackupError::Io(_) => AppErrorCode::Io,
+        };
+        Self::with(code, e.to_string())
     }
 }
 

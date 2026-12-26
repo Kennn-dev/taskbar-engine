@@ -55,7 +55,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: Taskbar Decor ${{ github.ref_name }}
+          releaseName: Bình Dân Engine Taskbar ${{ github.ref_name }}
           releaseBody: Bộ cài cho Windows 11 (chưa ký số nên Windows SmartScreen có thể cảnh báo).
           releaseDraft: true
 

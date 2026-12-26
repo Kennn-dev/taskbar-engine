@@ -1,4 +1,4 @@
-# Taskbar Decor — Kiến trúc phần mềm
+# Bình Dân Engine Taskbar — Kiến trúc phần mềm
 
 _Ngày: 2026-12-18 · Trạng thái: chờ duyệt · Đi kèm: `superpowers/specs/*`, `superpowers/plans/*`_
 
@@ -269,7 +269,7 @@ src-tauri/src/
     win32/   {system_probe.rs, overlay_surface.rs, win_events.rs, fonts.rs, webview_processes.rs}
     signals/ {cursor.rs, time.rs, system.rs, audio.rs, brightness.rs, mic.rs}
   presentation/
-    commands/ {catalog.rs, scenes.rs, global.rs, overlay.rs, dev.rs}
+    commands/ {catalog.rs, scenes.rs, global.rs, overlay.rs, dev.rs, backup.rs}
     tray.rs
 src/
   shared/bindings.ts          # SINH TỰ ĐỘNG từ Rust (tauri-specta), không sửa tay

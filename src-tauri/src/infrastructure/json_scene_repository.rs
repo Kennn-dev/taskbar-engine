@@ -51,7 +51,7 @@ impl JsonSceneRepository {
     }
 
     /// Đọc và nâng cấp; trả kèm phiên bản gốc của dữ liệu.
-    fn parse(bytes: &[u8]) -> Result<(u64, SceneBook), String> {
+    pub(crate) fn parse(bytes: &[u8]) -> Result<(u64, SceneBook), String> {
         let raw: serde_json::Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
         let from = migrations::version_of(&raw).map_err(|e| e.to_string())?;
         let migrated = migrations::migrate(raw).map_err(|e| e.to_string())?;

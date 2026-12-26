@@ -285,6 +285,12 @@ impl PluginRepository for FsPluginRepository {
         }
     }
 
+    fn read_small_file(&self, dir: &Path, file: &AssetPath, max_bytes: u64) -> Option<Vec<u8>> {
+        let path = dir.join(file.as_str());
+        let len = fs::metadata(&path).ok().filter(|m| m.is_file())?.len();
+        (len <= max_bytes).then(|| fs::read(&path).ok())?
+    }
+
     fn purge_trash(&self) {
         let Ok(rd) = fs::read_dir(&self.installed) else {
             return;

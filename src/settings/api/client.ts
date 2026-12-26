@@ -1,10 +1,13 @@
 // Cửa duy nhất để settings gọi Rust (luật `settings-via-client`). Lỗi luôn là `UiError`.
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import {
   commands,
   type AppErrorCode,
+  type BackupPreviewDto,
+  type BackupStatusDto_Serialize,
   type CapabilityDto,
   type GlobalDto,
   type GlobalPatchDto,
@@ -14,6 +17,7 @@ import {
   type LayoutDto,
   type LogLine,
   type PluginDto_Serialize,
+  type RestoreOutcomeDto,
   type SceneBookDto,
   type SettingDefDto_Serialize,
   type SettingKindDto_Serialize,
@@ -31,6 +35,9 @@ export type ImportPreview = ImportPreviewDto_Serialize;
 export type ImportDone = ImportDoneDto_Serialize;
 export type Signal = SignalDescriptorDto_Serialize;
 export type Layout = LayoutDto;
+export type BackupPreview = BackupPreviewDto;
+export type BackupStatus = BackupStatusDto_Serialize;
+export type RestoreOutcome = RestoreOutcomeDto;
 export type { LogLine };
 export type GlobalSettings = GlobalDto;
 export type GlobalPatch = Partial<GlobalPatchDto>;
@@ -93,13 +100,27 @@ async function write(op: () => Promise<unknown>): Promise<void> {
 
 const ZIP_FILTER = [{ name: "Zip", extensions: ["zip"] }];
 
-/** Hỏi nơi lưu rồi ghi. Chờ các lệnh ghi trước xong để gói có giá trị vừa sửa. */
+/**
+ * Hỏi nơi lưu rồi ghi; `false` khi người dùng hủy. Chờ các lệnh ghi trước xong để file có
+ * giá trị vừa sửa.
+ */
 async function saveZip(
   fileName: string,
   write: (dest: string) => Promise<unknown>,
-): Promise<void> {
+): Promise<boolean> {
   const dest = await save({ defaultPath: fileName, filters: ZIP_FILTER });
   if (dest) await serial(() => call(write(dest)));
+  return dest !== null;
+}
+
+/** Mở hộp thoại chọn một file zip; `null` khi người dùng hủy. */
+async function pickZip(): Promise<string | null> {
+  const path = await open({
+    multiple: false,
+    directory: false,
+    filters: ZIP_FILTER,
+  });
+  return typeof path === "string" ? path : null;
 }
 
 function onChanged(cb: () => void): () => void {
@@ -109,19 +130,23 @@ function onChanged(cb: () => void): () => void {
   };
 }
 
-/** Những gì tab Cảnh cần; test thay bằng bản giả. */
+/** Cảnh và các plugin trong cảnh; test thay bằng bản giả. */
 export interface ScenesApi {
   getSceneBook(): Promise<SceneBook>;
   listPlugins(): Promise<Plugin[]>;
   listSystemFonts(): Promise<string[]>;
   addInstance(pluginId: string): Promise<string>;
   removeInstance(id: string): Promise<void>;
+  /** Đưa mọi tùy chỉnh về mặc định. */
+  resetInstanceValues(id: string): Promise<void>;
+  /** Hoàn tác `removeInstance` hoặc `resetInstanceValues` vừa làm. */
+  undoInstanceChange(id: string): Promise<void>;
   setInstanceEnabled(id: string, enabled: boolean): Promise<void>;
   updateInstanceValues(id: string, patch: Values): Promise<void>;
   /** Mở hộp thoại chọn ảnh; người dùng hủy thì không làm gì. */
   pickAndSetImage(id: string, key: string): Promise<void>;
-  /** Hỏi nơi lưu rồi đóng gói plugin kèm cấu hình của instance; hủy thì không làm gì. */
-  exportInstance(id: string, fileName: string): Promise<void>;
+  /** Hỏi nơi lưu rồi đóng gói plugin kèm tùy chỉnh của instance; `false` khi hủy. */
+  exportInstance(id: string, fileName: string): Promise<boolean>;
   /** Thứ tự lớp mới, phần tử cuối nằm trên cùng. */
   reorderInstances(ids: string[]): Promise<void>;
   setInstanceLayout(id: string, layout: Layout): Promise<void>;
@@ -133,6 +158,8 @@ export interface ScenesApi {
   /** Trả id cảnh mới; chưa chuyển sang cảnh đó. */
   createScene(name: string): Promise<string>;
   renameScene(id: string, name: string): Promise<void>;
+  /** `data:` URL nhỏ, hoặc `null` để bỏ ảnh. */
+  setSceneAvatar(id: string, avatar: string | null): Promise<void>;
   deleteScene(id: string): Promise<void>;
   setActiveScene(id: string): Promise<void>;
   /** Gọi `cb` khi cảnh hoặc catalog đổi. Trả hàm hủy. */
@@ -147,6 +174,8 @@ export const tauriScenesApi: ScenesApi = {
   removeInstance: async (id) => {
     await serial(() => call(commands.removeInstance(id)));
   },
+  resetInstanceValues: (id) => write(() => commands.resetInstanceValues(id)),
+  undoInstanceChange: (id) => write(() => commands.undoInstanceChange(id)),
   setInstanceEnabled: async (id, enabled) => {
     await serial(() => call(commands.setInstanceEnabled(id, enabled)));
   },
@@ -178,26 +207,24 @@ export const tauriScenesApi: ScenesApi = {
   },
   createScene: (name) => serial(() => call(commands.createScene(name))),
   renameScene: (id, name) => write(() => commands.renameScene(id, name)),
+  setSceneAvatar: (id, avatar) =>
+    write(() => commands.setSceneAvatar(id, avatar)),
   deleteScene: (id) => write(() => commands.deleteScene(id)),
   setActiveScene: (id) => write(() => commands.setActiveScene(id)),
   onChanged,
 };
 
-/** Những gì tab Cài đặt chung cần; test thay bằng bản giả. */
+/** Cài đặt chung; đọc thì lấy từ `SceneBook.global`. */
 export interface GlobalApi {
-  getGlobal(): Promise<GlobalSettings>;
   /** Chỉ đổi các mục có trong `patch`. */
   updateGlobal(patch: GlobalPatch): Promise<void>;
-  onChanged(cb: () => void): () => void;
 }
 
 export const tauriGlobalApi: GlobalApi = {
-  getGlobal: async () => (await call(commands.getSceneBook())).global,
   updateGlobal: (patch) => write(() => commands.updateGlobal(patch)),
-  onChanged,
 };
 
-/** Những gì tab Dev cần; test thay bằng bản giả. */
+/** Những gì mục Viết plugin cần; test thay bằng bản giả. */
 export interface DevApi {
   getSceneBook(): Promise<SceneBook>;
   listPlugins(): Promise<Plugin[]>;
@@ -232,53 +259,101 @@ export const tauriDevApi: DevApi = {
   onChanged,
 };
 
-/** Những gì tab Plugin cần; test thay bằng bản giả. */
+/** Cài, gỡ, chia sẻ plugin; test thay bằng bản giả. */
 export interface PluginsApi {
-  getLanguage(): Promise<Lang>;
-  listPlugins(): Promise<Plugin[]>;
   listSignals(): Promise<Signal[]>;
   /** Mở hộp thoại chọn file zip; `null` khi người dùng hủy. */
   pickPackage(): Promise<string | null>;
   previewImport(path: string): Promise<ImportPreview>;
-  confirmImport(previewId: string): Promise<ImportDone>;
+  /** Cài gói đã xem trước; `addToScene` thì thêm luôn vào cảnh đang dùng. */
+  confirmImport(previewId: string, addToScene: boolean): Promise<ImportDone>;
   cancelImport(previewId: string): Promise<void>;
-  removePlugin(id: string): Promise<void>;
-  /** Số instance (mọi cảnh) đang dùng plugin. */
-  countInstances(id: string): Promise<number>;
-  /** Hỏi nơi lưu rồi đóng gói plugin; hủy thì không làm gì. */
-  exportPlugin(id: string, fileName: string): Promise<void>;
-  onChanged(cb: () => void): () => void;
+  /** `eraseData`: xóa luôn những gì plugin đã lưu. */
+  removePlugin(id: string, eraseData: boolean): Promise<void>;
+  /** Hỏi nơi lưu rồi đóng gói plugin; `false` khi hủy. */
+  exportPlugin(id: string, fileName: string): Promise<boolean>;
   /** Gọi `cb` với đường dẫn các file được thả vào cửa sổ. Trả hàm hủy. */
   onFilesDropped(cb: (paths: string[]) => void): () => void;
 }
 
 export const tauriPluginsApi: PluginsApi = {
-  getLanguage: async () =>
-    (await call(commands.getSceneBook())).language === "en" ? "en" : "vi",
-  listPlugins: () => call(commands.listPlugins()),
   listSignals: () => call(commands.listSignalDescriptors()),
-  pickPackage: async () => {
-    const path = await open({
-      multiple: false,
-      directory: false,
-      filters: ZIP_FILTER,
-    });
-    return typeof path === "string" ? path : null;
-  },
+  pickPackage: pickZip,
   previewImport: (path) => call(commands.previewImport(path)),
-  confirmImport: (id) => serial(() => call(commands.confirmImport(id))),
+  confirmImport: (id, addToScene) =>
+    serial(() => call(commands.confirmImport(id, addToScene))),
   cancelImport: (id) => call(commands.cancelImport(id)),
-  removePlugin: async (id) => {
-    await serial(() => call(commands.removePlugin(id)));
-  },
-  countInstances: (id) => call(commands.countPluginInstances(id)),
+  removePlugin: (id, eraseData) =>
+    write(() => commands.removePlugin(id, eraseData)),
   exportPlugin: (id, fileName) =>
     saveZip(fileName, (dest) => commands.exportPlugin(id, dest)),
-  onChanged,
   onFilesDropped: (cb) => {
     const off = getCurrentWebview().onDragDropEvent((e) => {
       if (e.payload.type === "drop") cb(e.payload.paths);
     });
     return () => void off.then((f) => f());
   },
+};
+
+/** Sao lưu và khôi phục; test thay bằng bản giả. */
+export interface BackupApi {
+  getStatus(): Promise<BackupStatus>;
+  /** Kết quả của lần khôi phục vừa làm app khởi động lại; chỉ trả một lần. */
+  takeOutcome(): Promise<RestoreOutcome | null>;
+  /** Hỏi nơi lưu rồi ghi file sao lưu; `false` khi hủy. */
+  create(fileName: string): Promise<boolean>;
+  /** Mở hộp thoại chọn file sao lưu; `null` khi người dùng hủy. */
+  pick(): Promise<string | null>;
+  preview(path: string): Promise<BackupPreview>;
+  cancelPreview(previewId: string): Promise<void>;
+  /** Thay mọi dữ liệu rồi khởi động lại app. */
+  restore(previewId: string): Promise<void>;
+  /** Quay về dữ liệu trước lần khôi phục gần nhất rồi khởi động lại app. */
+  goBack(): Promise<void>;
+}
+
+export const tauriBackupApi: BackupApi = {
+  getStatus: () => call(commands.getBackupStatus()),
+  takeOutcome: () => call(commands.takeRestoreOutcome()),
+  create: (fileName) =>
+    saveZip(fileName, (dest) => commands.createBackup(dest)),
+  pick: pickZip,
+  preview: (path) => call(commands.previewBackup(path)),
+  cancelPreview: (id) => call(commands.cancelBackupPreview(id)),
+  restore: (id) => write(() => commands.restoreBackup(id)),
+  goBack: () => write(() => commands.undoRestore()),
+};
+
+/** Mọi thứ cửa sổ cài đặt gọi được. */
+export interface SettingsApi {
+  scenes: ScenesApi;
+  plugins: PluginsApi;
+  global: GlobalApi;
+  backup: BackupApi;
+  dev: DevApi;
+  window: WindowApi;
+}
+
+/** Chính cửa sổ cài đặt: nó tự vẽ thanh tiêu đề. */
+export interface WindowApi {
+  minimize(): Promise<void>;
+  toggleMaximize(): Promise<void>;
+  isMaximized(): Promise<boolean>;
+  close(): Promise<void>;
+}
+
+export const tauriWindowApi: WindowApi = {
+  minimize: () => getCurrentWindow().minimize(),
+  toggleMaximize: () => getCurrentWindow().toggleMaximize(),
+  isMaximized: () => getCurrentWindow().isMaximized(),
+  close: () => getCurrentWindow().close(),
+};
+
+export const tauriApi: SettingsApi = {
+  scenes: tauriScenesApi,
+  plugins: tauriPluginsApi,
+  global: tauriGlobalApi,
+  backup: tauriBackupApi,
+  dev: tauriDevApi,
+  window: tauriWindowApi,
 };
