@@ -1,0 +1,36 @@
+{
+  "id": "nhat.neon-street",
+  "name": { "vi": "Phố neon", "en": "Neon street" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Nhat",
+  "description": {
+    "vi": "Một con phố đêm kiểu synthwave thập niên 80. Máy phát nhạc thì nhà nhún từng tầng, biển neon đổi hình, xe nhún nhảy và người ra đường nhảy theo nhịp. Lúc yên tĩnh phố vẫn sống chậm rãi",
+    "en": "A night street in 80s synthwave style. When music plays, buildings bounce floor by floor, neon signs change pose, cars hop and people dance to the beat. In silence the street carries on at an easy pace"
+  },
+  "entry": "index.html",
+  "icon": "icon.png",
+  "layout": {
+    "default": "region",
+    "allowed": ["region", "full"],
+    "defaultRegion": { "from": 0, "to": 0.28 }
+  },
+  "signals": ["audio"],
+  "permissions": { "network": [] },
+  "settings": [
+    { "key": "palette", "type": "select", "label": { "vi": "Bảng màu", "en": "Colors" }, "default": "miami",
+      "options": [
+        { "value": "miami", "label": { "vi": "Miami (hồng, xanh lơ)", "en": "Miami (pink, cyan)" } },
+        { "value": "sunset", "label": { "vi": "Hoàng hôn (cam, đỏ)", "en": "Sunset (orange, red)" } },
+        { "value": "arcade", "label": { "vi": "Máy game (xanh lá, tím)", "en": "Arcade (green, purple)" } }
+      ] },
+    { "key": "sign", "type": "text", "label": { "vi": "Chữ trên biển rạp phim", "en": "Words on the cinema sign" }, "default": "NEON", "maxLength": 12,
+      "description": { "vi": "Để trống thì rạp không có chữ", "en": "Leave empty for a blank sign" } },
+    { "key": "sensitivity", "type": "range", "label": { "vi": "Độ nhạy với nhạc", "en": "Sensitivity to music" }, "default": 5, "min": 1, "max": 10, "step": 1 },
+    { "key": "traffic", "type": "range", "label": { "vi": "Xe trên phố", "en": "Traffic" }, "default": 2, "min": 0, "max": 5, "step": 1,
+      "description": { "vi": "Đặt 0 thì phố không có xe", "en": "At 0 no cars drive by" } },
+    { "key": "people", "type": "boolean", "label": { "vi": "Có người trên phố", "en": "People on the street" }, "default": true },
+    { "key": "backdrop", "type": "boolean", "label": { "vi": "Nền trời đêm", "en": "Night sky behind the street" }, "default": true,
+      "description": { "vi": "Tắt đi thì thấy taskbar ở giữa các tòa nhà", "en": "Turn off to see the taskbar between the buildings" } }
+  ]
+}
