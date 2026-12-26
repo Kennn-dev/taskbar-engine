@@ -3,6 +3,7 @@
 //! Port của các task sau (ví dụ `PluginProcessControl`) được thêm vào đây ở đúng task
 //! dùng tới chúng, khi đã có kiểu domain mà chúng nhận và trả.
 
+use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -364,6 +365,31 @@ pub trait CaptureTargetPublisher: Send + Sync {
 /// Báo trang overlay vẽ viền quanh instance đang được sửa (event `highlight-instance`).
 pub trait HighlightPublisher: Send + Sync {
     fn highlight(&self, id: Option<&InstanceId>);
+}
+
+/// Lệnh cho app nhạc đang phát.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum MediaAction {
+    Toggle,
+    Play,
+    Pause,
+    Next,
+    Previous,
+}
+
+/// Điều khiển app nhạc đang phát. Chờ app nhạc trả lời: không gọi trên main thread, không gọi
+/// khi giữ khóa.
+pub trait MediaController: Send + Sync {
+    /// `false`: không có app nhạc nào, hoặc nó không nhận lệnh này.
+    fn control(&self, action: MediaAction) -> Result<bool, AppError>;
+}
+
+/// Đường tiếng của trang overlay. Tắt sẵn: plugin tự phát tiếng thì không ai nghe thấy, chỉ mở
+/// trong lúc host phát tiếng giúp plugin.
+pub trait OverlayAudio: Send + Sync {
+    /// Xong mới trả về. Không gọi trên main thread.
+    fn set_muted(&self, muted: bool) -> Result<(), AppError>;
 }
 
 /// Hàm nhận thư mục dev vừa đổi (đã gom các lần ghi liên tiếp).

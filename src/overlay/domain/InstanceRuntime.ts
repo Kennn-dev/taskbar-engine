@@ -129,6 +129,7 @@ export class InstanceRuntime {
       instanceId: this.id,
       signals: this.inst.signals,
       interactive: this.inst.interactionEnabled,
+      capabilities: this.inst.capabilities,
     });
   }
 
@@ -191,6 +192,18 @@ export class InstanceRuntime {
     this.inst = { ...this.inst, interactionEnabled: enabled };
     this.applyPointerEvents();
     if (this._state !== "loading") this.post("interactionChanged", { enabled });
+  }
+
+  /** Danh sách việc plugin nhờ host làm được vừa đổi (người dùng tắt tiếng, tắt click…). */
+  setCapabilities(capabilities: string[]): void {
+    this.expect(["loading", "ready", "paused"], "đổi capabilities");
+    this.inst = { ...this.inst, capabilities };
+    if (this._state !== "loading") this.post("capabilitiesChanged", { capabilities });
+  }
+
+  /** Plugin được nhờ việc này ngay lúc này không. Đang dừng thì không được gì. */
+  can(action: string): boolean {
+    return this._state === "ready" && this.inst.capabilities.includes(action);
   }
 
   /** Plugin báo vùng nhận click. Giữ lại cả khi tương tác đang tắt, để bật lại là có. */

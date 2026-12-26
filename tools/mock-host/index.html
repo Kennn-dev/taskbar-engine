@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Host giả</title>
+    <link rel="icon" href="data:," />
+    <style>
+      body { margin: 0; font: 13px/1.5 system-ui, sans-serif; background: #22262e; color: #dde2ea; }
+      #desk { position: relative; height: 260px; background: linear-gradient(#5b7fa8, #a8c0cf); overflow: hidden; }
+      #bar { position: absolute; left: 0; right: 0; bottom: 0; background: #1c2430; }
+      body[data-theme="light"] #bar { background: #e9eef5; }
+      #stage { position: absolute; left: 0; right: 0; bottom: 0; }
+      .region { position: absolute; border: 1px dashed #ff3d7f; pointer-events: none; z-index: 999; }
+      body:not([data-regions]) .region { display: none; }
+      main { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; padding: 16px; }
+      fieldset { min-width: 0; border: 1px solid #3d4553; border-radius: 6px; }
+      label { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin: 2px 0; }
+      input[type="text"], textarea, select { width: 150px; }
+      #log { height: 180px; overflow: auto; margin: 0; white-space: pre-wrap; font: 12px/1.4 ui-monospace, monospace; }
+      #problems { color: #ffb4a8; margin: 0; padding: 0 16px; }
+    </style>
+  </head>
+  <body>
+    <div id="desk"><div id="bar"></div><div id="stage"></div></div>
+    <ul id="problems"></ul>
+    <main></main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

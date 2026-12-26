@@ -1,7 +1,7 @@
 // Dữ liệu và bản giả dùng chung cho test overlay (không dùng ở code chạy thật).
-import type { InstanceRegionsDto, OverlayState, ResolvedInstance, StorageScope } from "../../shared/bindings";
+import type { InstanceRegionsDto, MediaAction, OverlayState, ResolvedInstance, StorageScope } from "../../shared/bindings";
 import type { TdMessage } from "../../shared/protocol";
-import type { HostBridge, PluginChannel } from "./ports";
+import type { HostBridge, PlayingSound, PluginChannel, Sound, SoundPlayer } from "./ports";
 
 export function state(over: Partial<OverlayState> = {}): OverlayState {
   return {
@@ -27,6 +27,7 @@ export function instance(id: string, over: Partial<ResolvedInstance> = {}): Reso
     opacity: 1,
     settings: { speed: 4 },
     interactionEnabled: false,
+    capabilities: [],
     ...over,
   };
 }
@@ -72,11 +73,46 @@ export class FakeBridge implements HostBridge {
     this.hung.push(pluginId);
     return Promise.resolve();
   }
+  media: MediaAction[] = [];
+  /** App nhạc giả nhận lệnh không. */
+  mediaAccepts = true;
+  audible: boolean[] = [];
+  async mediaControl(action: MediaAction): Promise<boolean> {
+    this.media.push(action);
+    return this.mediaAccepts;
+  }
+  async setAudible(on: boolean): Promise<void> {
+    this.audible.push(on);
+  }
   reportSubscriptions(names: string[]) {
     this.subs.push(names);
   }
   reportHitRegions(regions: InstanceRegionsDto[]) {
     this.regions.push(regions);
+  }
+}
+
+/** Loa giả: tiếng kêu tới khi gọi `finish` hoặc `stop`. */
+export class FakePlayer implements SoundPlayer {
+  playing: Array<{ sound: Sound; stopped: boolean; finish(): void }> = [];
+  slept = 0;
+  broken = false;
+  async play(sound: Sound): Promise<PlayingSound> {
+    if (this.broken) throw new Error("không có loa");
+    let finish = () => {};
+    const ended = new Promise<void>((r) => (finish = r));
+    const entry = { sound, stopped: false, finish };
+    this.playing.push(entry);
+    return {
+      ended,
+      stop: () => {
+        entry.stopped = true;
+        finish();
+      },
+    };
+  }
+  sleep(): void {
+    this.slept++;
   }
 }
 
