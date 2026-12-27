@@ -10,13 +10,16 @@
 ### 2026-12-27 · Plugin cộng đồng: Đàn gảy và Đảo thời tiết · ⏸ chờ QA tay
 - Đã làm: `plugins/external/bauhaus-strings` (dùng `audio.play`) và `plugins/external/weather-island` (gọi `api.open-meteo.com`, chọn thành phố trong cài đặt). Đã chạy trên host giả ở 32 px, chưa chạy trên Windows; đảo mới chạy với câu trả lời giả của máy chủ thời tiết.
 - Cần Nhat: docs/qa/dan-gay-va-dao-thoi-tiet.md.
+
 ### 2026-12-27 · Plugin Đĩa than và Đàn kiến (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
 - Đã làm: `plugins/external/vinyl-player`, `plugins/external/ant-colony`, cài bằng zip, không vào bộ cài. Cần `media.nowPlaying`, `media.control`, `sys.load` từ nhánh engine cùng ngày; thiếu thì vẫn chạy.
 - Đã chạy: host giả ở taskbar 32 và 48 px. Chưa chạy trên Windows thật. Chưa có review độc lập.
 - Cần Nhat: docs/qa/vinyl-player.md, docs/qa/ant-colony.md.
+
 ### 2026-12-27 · Plugin ngoài: bưu điện ống hơi (Nhat giao làm đêm, ngoài plan) · ⏸ chờ QA tay
 - `plugins/external/tube-post`, cài bằng zip, không đụng engine hay spec. Mới chạy trên taskbar giả lập.
 - Cần Nhat: docs/qa/tube-post.md.
+
 ### 2026-12-27 · Plugin cỗ máy dây chuyền (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
 - Đã làm: `plugins/external/chain-machine` (đồng thau, hơi nước). Không đụng engine hay spec, không thêm thư viện; hình vẽ hoàn toàn bằng code.
 - Đã chạy: Chromium với host giả, taskbar 32 px, nền sáng và tối. Chưa chạy trên taskbar thật.
@@ -31,28 +34,34 @@
 - Review: PASS_WITH_NOTES (0 cao, 7 trung bình, 8 thấp), đã sửa hết, có test cho phần không thuộc Win32.
 - Cần Nhat: duyệt đề xuất spec, rồi docs/qa/host-actions.md.
 - Session sau bắt đầu từ: Nhat đồng ý thì chạy `/spec-change` với đúng lời văn trong đề xuất.
+
 ### 2026-12-27 · Plugin ngoài: mini golf và múa rối nước (Nhat giao làm đêm, ngoài plan) · ⏸ chờ QA tay
 - `plugins/external/mini-golf` và `plugins/external/water-puppets`, cài bằng zip, không đụng engine hay spec. Mới chạy trên taskbar giả lập.
 - Cần Nhat: docs/qa/mini-golf.md, docs/qa/water-puppets.md.
+
 ### 2026-12-27 · Plugin nến tập trung và gà đẻ trứng (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
 - Đã làm: hai plugin bên thứ ba trong `plugins/external/`: `focus-candle` (tranh kính màu) và `clay-hens` (đất sét nặn). Không đụng engine hay spec, không thêm thư viện; hình vẽ hoàn toàn bằng code.
 - Đã chạy: Chromium với host giả, taskbar 32 và 48 px, nền sáng và tối. Chưa chạy trên taskbar thật.
 - Review: không cần — rủi ro thấp (chỉ thêm plugin).
 - Cần Nhat: docs/qa/focus-candle.md, docs/qa/clay-hens.md.
+
 ### 2026-12-27 · Plugin phố neon và tàu đêm (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
 - Đã làm: `plugins/external/neon-street` (nhún theo nhạc) và `plugins/external/night-train` (tàu theo giờ thật). Không đụng engine hay spec, không vào bộ cài.
 - Đã chạy: Chromium với host giả, taskbar 32 và 48 px. Chưa chạy trên taskbar thật.
 - Review: không cần — rủi ro thấp (chỉ hình trong hai plugin).
 - Cần Nhat: docs/qa/neon-street.md, docs/qa/night-train.md.
+
 ### 2026-12-27 · Plugin bể cá giấy và bonsai thủy mặc (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
 - Đã làm: `plugins/external/paper-aquarium` và `plugins/external/ink-bonsai`, cài bằng zip. Không đụng engine hay spec. Toàn bộ hình vẽ bằng code trong plugin.
 - Đã chạy: Chromium với host giả (cùng sandbox và CSP), taskbar 32 px. Chưa chạy trên Windows thật. Chưa có người review lại.
 - Cần Nhat: docs/qa/paper-aquarium.md 27.1–27.10, docs/qa/ink-bonsai.md 28.1–28.12.
+
 ### 2026-12-27 · Plugin bản đồ sao và khung thêu (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
 - Đã làm: hai plugin bên thứ ba trong `plugins/external/`: `star-chart` (khắc đồng) và `embroidery-hoop` (chỉ thêu). Không đụng engine hay spec, không thêm thư viện; hình vẽ hoàn toàn bằng code.
 - Đã chạy: Chromium với host giả, taskbar 32 và 48 px, nền sáng và tối. Chưa chạy trên taskbar thật.
 - Review: không cần, rủi ro thấp (chỉ thêm plugin).
 - Cần Nhat: docs/qa/star-chart.md, docs/qa/embroidery-hoop.md.
+
 ### 2026-12-27 · Plugin khảo cổ hang động (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
 - Đã làm: `plugins/external/cave-dig`, cài bằng zip. Không đụng engine hay spec. Toàn bộ hình vẽ bằng code trong plugin.
 - Đã chạy: Chromium với host giả, taskbar 32 và 48 px. Chưa chạy trên Windows thật. Chưa có người review lại.
