@@ -10,6 +10,10 @@
 ### 2026-12-27 · Plugin cộng đồng: Đàn gảy và Đảo thời tiết · ⏸ chờ QA tay
 - Đã làm: `plugins/external/bauhaus-strings` (dùng `audio.play`) và `plugins/external/weather-island` (gọi `api.open-meteo.com`, chọn thành phố trong cài đặt). Đã chạy trên host giả ở 32 px, chưa chạy trên Windows; đảo mới chạy với câu trả lời giả của máy chủ thời tiết.
 - Cần Nhat: docs/qa/dan-gay-va-dao-thoi-tiet.md.
+### 2026-12-27 · Plugin Đĩa than và Đàn kiến (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
+- Đã làm: `plugins/external/vinyl-player`, `plugins/external/ant-colony`, cài bằng zip, không vào bộ cài. Cần `media.nowPlaying`, `media.control`, `sys.load` từ nhánh engine cùng ngày; thiếu thì vẫn chạy.
+- Đã chạy: host giả ở taskbar 32 và 48 px. Chưa chạy trên Windows thật. Chưa có review độc lập.
+- Cần Nhat: docs/qa/vinyl-player.md, docs/qa/ant-colony.md.
 
 ### 2026-12-27 · Plugin nghe nhạc, xem mức bận, phát tiếng (Nhat yêu cầu, ngoài plan) · ⏸ chờ Nhat duyệt spec và QA tay
 - Đã làm: tín hiệu `media.nowPlaying` và `sys.load`; khuôn `request` → `result` với `media.control` và `audio.play`; quyền, công tắc tiếng ở Cài đặt, ở từng plugin và ở khay; host giả `npm run mock` để viết plugin không cần Windows.
