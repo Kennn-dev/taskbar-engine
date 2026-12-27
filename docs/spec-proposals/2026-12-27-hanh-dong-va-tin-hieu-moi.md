@@ -1,6 +1,6 @@
 # Đề xuất đổi spec: hành động của plugin, bài đang phát, mức bận của máy
 
-- **Ngày:** 2026-12-27 · **Trạng thái:** ⏸ chờ Nhat đồng ý. Spec (`plugin-api-spec.md`) **chưa** sửa.
+- **Ngày:** 2026-12-27 · **Trạng thái:** ✅ Nhat đồng ý 2026-12-27, đã chép vào spec (`plugin-api-spec.md`).
 - **Loại:** *thêm*. Không đổi nghĩa thứ gì đã có, vẫn `apiVersion` 1. Plugin cũ (mèo trắng, tuyết rơi, thú nuôi ảo) không bị ảnh hưởng.
 - **Vì sao:** ba plugin cộng đồng cần: đĩa than (bài đang phát, nút điều khiển), đàn kiến (mức bận của máy), đàn gảy (phát tiếng). Theo ADR 0011: khả năng chung, một khuôn chung cho hành động.
 - Đồng ý thì chép nguyên văn các đoạn dưới vào spec qua `/spec-change`.
