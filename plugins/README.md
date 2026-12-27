@@ -2,6 +2,7 @@
 
 - `builtin/`: đi kèm app.
 - `external/`: plugin bên thứ ba, **không** vào bộ cài, không ghi vào spec; người dùng cài bằng file zip. Hiện có `virtual-pet`, `paper-aquarium`, `ink-bonsai`.
+- `external/`: plugin bên thứ ba, **không** vào bộ cài, không ghi vào spec; người dùng cài bằng file zip. Hiện có `virtual-pet`, `bauhaus-strings`, `weather-island`.
 
 Mỗi thư mục trong `builtin/` là một plugin đi kèm app: HTML/JS/CSS thường, cùng một hợp đồng với plugin của người ngoài (`docs/superpowers/specs/2026-12-18-plugin-api-spec.md`). Không có đặc quyền, cũng chạy trong iframe sandbox.
 
