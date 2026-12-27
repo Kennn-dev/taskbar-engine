@@ -3,7 +3,7 @@ import type { Capability, Signal } from "../../api/client";
 import { getLang, pick, t } from "../../i18n";
 
 /** Tín hiệu đụng tới riêng tư: hiện nổi bật hơn. */
-const SENSITIVE_SIGNALS = new Set(["mic"]);
+const SENSITIVE_SIGNALS = new Set(["mic", "media.nowPlaying"]);
 
 export interface Permission {
   key: string;
@@ -39,6 +39,8 @@ export function permissionsOf(
         };
       case "interactive":
         return { key, text: t("perm.interactive"), warn: false, isNew };
+      case "action":
+        return { key, text: t(`perm.action.${c.name}`), warn: false, isNew };
     }
   });
 }

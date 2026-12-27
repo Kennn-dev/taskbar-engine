@@ -21,6 +21,7 @@
           "set_instance_layout",
           "set_instance_opacity",
           "set_instance_interactive",
+          "set_instance_sound",
           "retry_instance",
           "highlight_instance",
           "create_scene",

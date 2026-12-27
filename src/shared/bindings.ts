@@ -29,6 +29,16 @@ export const commands = {
 	 */
 	reportHitRegions: (regions: InstanceRegionsDto[], options?: InvokeOptions) => __TAURI_INVOKE<null>("report_hit_regions", { regions }, options),
 	/**
+	 * `media.control` của plugin. Overlay đã kiểm quyền và tương tác gần đây. `false`: không có
+	 * app nhạc nào nhận lệnh. Async: chờ app nhạc trả lời.
+	 */
+	mediaControl: (action: MediaAction, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("media_control", { action }, options),
+	/**
+	 * Overlay sắp phát tiếng giúp plugin (`true`) hoặc đã phát xong (`false`). Trả về khi đường
+	 * tiếng đã đổi xong. Overlay chờ lệnh trước xong mới gửi lệnh sau.
+	 */
+	setOverlayAudible: (audible: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_overlay_audible", { audible }, options),
+	/**
 	 * Watchdog của overlay gỡ một instance (lỗi quá nhiều, tự điều hướng…). Async: có
 	 * ghi file cảnh, không chạy trên main thread; thứ tự không quan trọng.
 	 */
@@ -71,6 +81,7 @@ export const commands = {
 	/** Độ mờ 0–1, ngoài khoảng thì kẹp. */
 	setInstanceOpacity: (id: string, opacity: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_instance_opacity", { id, opacity }, options),
 	setInstanceInteractive: (id: string, interactive: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_instance_interactive", { id, interactive }, options),
+	setInstanceSound: (id: string, sound: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_instance_sound", { id, sound }, options),
 	/** Chạy lại instance đã bị đánh dấu lỗi. */
 	retryInstance: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("retry_instance", { id }, options),
 	/** Overlay vẽ viền quanh instance này; `null` là bỏ viền. */
@@ -193,7 +204,9 @@ export type BackupStatusDto_Serialize = {
 };
 
 /**  Một quyền plugin xin. Nhãn của tín hiệu lấy từ `list_signal_descriptors`. */
-export type CapabilityDto = { kind: "signal"; name: string } | { kind: "network"; host: string } | { kind: "interactive" };
+export type CapabilityDto = { kind: "signal"; name: string } | { kind: "network"; host: string } | { kind: "interactive" } | 
+/**  Việc plugin nhờ host làm, ví dụ `audio.play`. */
+{ kind: "action"; name: string };
 
 /**  Cài đặt chung (tab Cài đặt chung). */
 export type GlobalDto = {
@@ -204,6 +217,7 @@ export type GlobalDto = {
 	language: LangDto,
 	enabled: boolean,
 	allowClicks: boolean,
+	allowSound: boolean,
 };
 
 /**  Các mục cần đổi của cài đặt chung; thiếu hoặc `null` là giữ nguyên. */
@@ -218,6 +232,7 @@ export type GlobalPatchDto_Deserialize = {
 	language?: LangDto | null,
 	enabled?: boolean | null,
 	allowClicks?: boolean | null,
+	allowSound?: boolean | null,
 };
 
 /**  Các mục cần đổi của cài đặt chung; thiếu hoặc `null` là giữ nguyên. */
@@ -229,6 +244,7 @@ export type GlobalPatchDto_Serialize = {
 	language: LangDto | null,
 	enabled: boolean | null,
 	allowClicks: boolean | null,
+	allowSound: boolean | null,
 };
 
 /**  Một vùng, CSS px của overlay. */
@@ -305,6 +321,8 @@ export type InstanceDto = {
 	enabled: boolean,
 	/**  Người dùng cho phép plugin nhận click. */
 	interactive: boolean,
+	/**  Người dùng cho phép plugin phát tiếng. */
+	sound: boolean,
 	layout: LayoutDto,
 	opacity: number,
 	/**  `"ok"`, `"missing"` hoặc `"failed"`. */
@@ -346,6 +364,9 @@ export type LogLine = {
 	level: string,
 	message: string,
 };
+
+/**  Lệnh cho app nhạc đang phát. */
+export type MediaAction = "toggle" | "play" | "pause" | "next" | "previous";
 
 export type OverflowModeDto = "auto" | "always" | "never";
 
@@ -428,6 +449,8 @@ export type ResolvedInstance = {
 	/**  Giá trị JSON tùy ý theo schema của plugin (ảnh đã đổi thành URL). */
 	settings: { [key in string]: unknown },
 	interactionEnabled: boolean,
+	/**  Việc plugin nhờ host làm được **lúc này** (đã trừ những gì người dùng tắt). */
+	capabilities: string[],
 };
 
 /**  Thứ tự mảng là thứ tự lớp: phần tử cuối nằm trên cùng. */

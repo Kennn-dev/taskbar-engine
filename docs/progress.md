@@ -2,7 +2,7 @@
 
 ## Trạng thái hiện tại
 - **Mốc:** M3 ⏸ code xong, chờ Nhat kiểm tay rồi merge (M2 đã merge, PR #3) · **Task kế tiếp:** không còn trong plan; xem `docs/backlog.md` · **Nhánh:** `m3` (đi từ `main` @670f624)
-- **Cần Nhat:** QA giao diện mới, sao lưu và bộ cài tên mới (docs/qa/settings-ui.md): 26.1–26.34. QA plugin không mất khi mở Start (docs/qa/overlay-start-menu.md): 25.1–25.9. QA thú nuôi ảo (docs/qa/virtual-pet.md): 24.1–24.19. Tên công cụ đã tạo bảng mẫu hình thú (nguồn và giấy phép, ADR 0008). Báo session plugin: spec đổi — chỗ lưu chung cho cả plugin (`scope: "plugin"`), loại *thêm*, ngày 2026-12-25. Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. Báo session plugin: spec đổi — tên dành riêng `instance.json`/`instance-files/`, file bị bỏ khi xuất (file ẩn, `node_modules`, `.zip`), giới hạn manifest/`instance.json` 1 MB, chuỗi 32 000 ký tự, `default` 32 tầng; loại *làm rõ (siết)*, ngày 2026-12-23. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 (click/kéo) và 15.5–15.7 (âm thanh) mới. QA M3 (docs/qa/M3.md): 17.1–17.6, 18.1–18.7. Báo session plugin: spec đổi — tín hiệu mới `mic` `{ supported, active, level }`, loại *thêm*, ngày 2026-12-23. QA mèo trắng (docs/qa/white-cat.md): 21.1–21.18 (22.2–22.5 đã đạt), 22.1 kỳ vọng mới. QA tuyết rơi (docs/qa/weather-fall.md): 23.1–23.11. Báo session plugin: spec đổi — mục 11, plugin Tuyết rơi viết trong repo app, đọng ở đáy taskbar, mưa làm sau; loại *làm rõ*, ngày 2026-12-24.
+- **Cần Nhat:** Đồng ý (hoặc sửa) spec cho hành động và tín hiệu mới: docs/spec-proposals/2026-12-27-hanh-dong-va-tin-hieu-moi.md. QA phần đó (docs/qa/host-actions.md): 27.1–27.15. QA giao diện mới, sao lưu và bộ cài tên mới (docs/qa/settings-ui.md): 26.1–26.34. QA plugin không mất khi mở Start (docs/qa/overlay-start-menu.md): 25.1–25.9. QA thú nuôi ảo (docs/qa/virtual-pet.md): 24.1–24.19. Tên công cụ đã tạo bảng mẫu hình thú (nguồn và giấy phép, ADR 0008). Báo session plugin: spec đổi — chỗ lưu chung cho cả plugin (`scope: "plugin"`), loại *thêm*, ngày 2026-12-25. Báo session plugin: spec đổi — plugin được `fetch()` file trong gói của chính nó (CSP `connect-src` có origin riêng), loại *thêm*, ngày 2026-12-20. Báo session plugin: spec đổi — tên dành riêng `instance.json`/`instance-files/`, file bị bỏ khi xuất (file ẩn, `node_modules`, `.zip`), giới hạn manifest/`instance.json` 1 MB, chuỗi 32 000 ký tự, `default` 32 tầng; loại *làm rõ (siết)*, ngày 2026-12-23. QA M1 (docs/qa/M1.md) còn trống: 6.2, 7.1, 9.1–9.3. QA M2 (docs/qa/M2.md): 10.1–16.2 (mục còn trống ở cột kết quả), gồm 14.1–14.6 (click/kéo) và 15.5–15.7 (âm thanh) mới. QA M3 (docs/qa/M3.md): 17.1–17.6, 18.1–18.7. Báo session plugin: spec đổi — tín hiệu mới `mic` `{ supported, active, level }`, loại *thêm*, ngày 2026-12-23. QA mèo trắng (docs/qa/white-cat.md): 21.1–21.18 (22.2–22.5 đã đạt), 22.1 kỳ vọng mới. QA tuyết rơi (docs/qa/weather-fall.md): 23.1–23.11. Báo session plugin: spec đổi — mục 11, plugin Tuyết rơi viết trong repo app, đọng ở đáy taskbar, mưa làm sau; loại *làm rõ*, ngày 2026-12-24.
 
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
@@ -10,6 +10,15 @@
 ### 2026-12-27 · Plugin ngoài: mini golf và múa rối nước (Nhat giao làm đêm, ngoài plan) · ⏸ chờ QA tay
 - `plugins/external/mini-golf` và `plugins/external/water-puppets`, cài bằng zip, không đụng engine hay spec. Mới chạy trên taskbar giả lập.
 - Cần Nhat: docs/qa/mini-golf.md, docs/qa/water-puppets.md.
+
+### 2026-12-27 · Plugin nghe nhạc, xem mức bận, phát tiếng (Nhat yêu cầu, ngoài plan) · ⏸ chờ Nhat duyệt spec và QA tay
+- Đã làm: tín hiệu `media.nowPlaying` và `sys.load`; khuôn `request` → `result` với `media.control` và `audio.play`; quyền, công tắc tiếng ở Cài đặt, ở từng plugin và ở khay; host giả `npm run mock` để viết plugin không cần Windows.
+- Spec **chưa sửa**, vì Nhat phải đồng ý trước. Lời văn đề xuất: docs/spec-proposals/2026-12-27-hanh-dong-va-tin-hieu-moi.md. Quyết định: ADR 0014.
+- Không thêm crate hay gói npm, chỉ bật thêm tính năng của crate `windows`.
+- Đã chạy: test Rust và TS, clippy cho Linux, biên dịch và clippy cho Windows, plugin debug trong Chromium với host giả. Chưa chạy gì trên Windows thật.
+- Review: PASS_WITH_NOTES (0 cao, 7 trung bình, 8 thấp), đã sửa hết, có test cho phần không thuộc Win32.
+- Cần Nhat: duyệt đề xuất spec, rồi docs/qa/host-actions.md.
+- Session sau bắt đầu từ: Nhat đồng ý thì chạy `/spec-change` với đúng lời văn trong đề xuất.
 
 ### 2026-12-26 · Thú nuôi ảo 1.1.1: bấm trứng đang ấp có phản hồi · ⏸ chờ QA tay
 - Nhat bấm vào trứng mà không thấy gì: trứng đang ấp (1 giờ) bỏ qua mọi cú bấm. Nay trứng lắc và hiện "Đang ấp…", cả ở cú chạm đầu tiên. Bản lưu không đổi. Test đỏ trước.

@@ -5,10 +5,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::ports::{AssetError, AssetUrls};
-use crate::domain::catalog::capabilities::KnownCapabilities;
+use crate::domain::catalog::capabilities::{HostAction, KnownCapabilities};
 use crate::domain::catalog::plugin::Plugin;
 use crate::domain::catalog::setting_schema::SettingKind;
 use crate::domain::scene::asset_ref::AssetRef;
+use crate::domain::scene::global_settings::GlobalSettings;
 use crate::domain::scene::instance::{Instance, InstanceStatus};
 use crate::domain::scene::layout::Layout;
 use crate::domain::scene::scene::SceneError;
@@ -86,6 +87,8 @@ pub struct ResolvedInstance {
     #[specta(type = std::collections::HashMap<String, specta_typescript::Unknown>)]
     pub settings: Map<String, Value>,
     pub interaction_enabled: bool,
+    /// Việc plugin nhờ host làm được **lúc này** (đã trừ những gì người dùng tắt).
+    pub capabilities: Vec<String>,
 }
 
 /// Thứ tự mảng là thứ tự lớp: phần tử cuối nằm trên cùng.
@@ -116,7 +119,7 @@ impl SceneResolver {
         urls: &dyn AssetUrls,
     ) -> Resolution {
         let scene = book.active_scene();
-        let allow_clicks = book.global().allow_clicks;
+        let global = book.global();
         let mut instances = Vec::new();
         let mut failed = Vec::new();
         for inst in scene.instances() {
@@ -126,7 +129,7 @@ impl SceneResolver {
             let Some(plugin) = catalog.iter().find(|p| p.id() == inst.plugin_id()) else {
                 continue;
             };
-            match resolve_one(inst, plugin, known, lang, allow_clicks, urls) {
+            match resolve_one(inst, plugin, known, lang, global, urls) {
                 Ok(r) => instances.push(r),
                 Err(e) => failed.push((*inst.id(), e)),
             }
@@ -146,7 +149,7 @@ fn resolve_one(
     plugin: &Plugin,
     known: &KnownCapabilities,
     lang: Lang,
-    allow_clicks: bool,
+    global: &GlobalSettings,
     urls: &dyn AssetUrls,
 ) -> Result<ResolvedInstance, AssetError> {
     let m = plugin.manifest();
@@ -171,6 +174,17 @@ fn resolve_one(
             .map_or(Value::Null, Value::String);
         settings.insert(def.key().to_owned(), url);
     }
+    let interaction_enabled = global.allow_clicks && inst.interactive() && m.interactive();
+    let capabilities = m
+        .actions()
+        .iter()
+        .filter(|a| interaction_enabled || !a.needs_interaction())
+        .filter(|a| match a {
+            HostAction::AudioPlay => global.allow_sound && inst.sound(),
+            HostAction::MediaControl => true,
+        })
+        .map(|a| a.as_str().to_owned())
+        .collect();
     Ok(ResolvedInstance {
         id: inst.id().to_string(),
         plugin_id: plugin.id().as_str().to_owned(),
@@ -183,7 +197,8 @@ fn resolve_one(
         layout: inst.layout().into(),
         opacity: inst.opacity().get(),
         settings,
-        interaction_enabled: allow_clicks && inst.interactive() && m.interactive(),
+        interaction_enabled,
+        capabilities,
     })
 }
 
@@ -193,7 +208,6 @@ mod tests {
     use crate::domain::catalog::manifest::RawManifest;
     use crate::domain::catalog::plugin::PluginSource;
     use crate::domain::catalog::validator::ManifestValidator;
-    use crate::domain::scene::global_settings::GlobalSettings;
     use crate::domain::scene::scene::SceneName;
     use crate::domain::shared::ids::{AssetPath, PluginId, SceneId};
     use serde_json::json;
@@ -301,6 +315,41 @@ mod tests {
             ..GlobalSettings::default()
         });
         assert_eq!(flags(&b), vec![false, false, false]);
+    }
+
+    #[test]
+    fn resolver_drops_actions_the_user_turned_off() {
+        let p = plugin(
+            "nhat.a",
+            json!({ "capabilities": ["audio.play"], "optionalCapabilities": ["media.control"] }),
+        );
+        let mut b = book();
+        b.active_scene_mut().add_instance(&p, iid(1));
+        let known = KnownCapabilities::v1_defaults();
+        let usable = |b: &SceneBook| {
+            SceneResolver::resolve(b, std::slice::from_ref(&p), &known, Lang::Vi, &OK_URLS)
+                .scene
+                .instances[0]
+                .capabilities
+                .clone()
+        };
+        assert_eq!(usable(&b), vec!["media.control", "audio.play"]);
+
+        b.active_scene_mut().set_sound(&iid(1), false).unwrap();
+        assert_eq!(usable(&b), vec!["media.control"]);
+        b.active_scene_mut().set_sound(&iid(1), true).unwrap();
+        b.update_global(GlobalSettings {
+            allow_sound: false,
+            ..GlobalSettings::default()
+        });
+        assert_eq!(usable(&b), vec!["media.control"]);
+
+        // Tắt click thì không còn cách nào biết người dùng đang đụng tới plugin.
+        b.update_global(GlobalSettings::default());
+        b.active_scene_mut()
+            .set_interactive(&iid(1), false)
+            .unwrap();
+        assert!(usable(&b).is_empty());
     }
 
     #[test]

@@ -449,6 +449,8 @@ export function App({ api }: { api: SettingsApi }) {
                 run(() => api.scenes.setInstanceOpacity(i.id, v)),
               onInteractive: (i, v) =>
                 void run(() => api.scenes.setInstanceInteractive(i.id, v)),
+              onSound: (i, v) =>
+                void run(() => api.scenes.setInstanceSound(i.id, v)),
               onValue: (i, key, value) =>
                 run(() => api.scenes.updateInstanceValues(i.id, { [key]: value })),
               onPickImage: (i, key) =>

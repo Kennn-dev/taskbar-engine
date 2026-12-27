@@ -275,6 +275,10 @@ impl SceneService {
         self.with_instance_scene(id, |s| s.set_interactive(id, v))
     }
 
+    pub fn set_sound(&self, id: &InstanceId, v: bool) -> Result<(), AppError> {
+        self.with_instance_scene(id, |s| s.set_sound(id, v))
+    }
+
     pub fn set_opacity(&self, id: &InstanceId, o: f32) -> Result<(), AppError> {
         self.with_instance_scene(id, |s| s.set_opacity(id, Opacity::new(o)))
     }
