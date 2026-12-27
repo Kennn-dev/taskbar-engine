@@ -85,6 +85,13 @@ export function TaskbarPage({ settings: g, onUpdate }: PageProps) {
           onChange={(allowClicks) => void onUpdate({ allowClicks })}
         />
       </Row>
+      <Row name="global.allowSound">
+        <Switch
+          data-allow-sound
+          checked={g.allowSound}
+          onChange={(allowSound) => void onUpdate({ allowSound })}
+        />
+      </Row>
       <Row name="global.overflow">
         <select
           className="input"

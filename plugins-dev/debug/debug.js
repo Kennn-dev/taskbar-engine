@@ -16,6 +16,8 @@
     fetched: "…",
     storage: "…",
     shared: "…",
+    capabilities: [],
+    asked: "…",
     msgs: 0,
   };
   let nextId = 1;
@@ -39,6 +41,7 @@
       lines.push(`id ${st.init.instanceId} · ${st.init.locale} · interactive ${st.interactive} · msgs ${st.msgs}`);
       lines.push(`geometry ${short(st.geometry)}`);
       lines.push(`init.signals ${short(st.init.signals)} · fetch ${st.fetched} · storage ${st.storage} · plugin ${st.shared}`);
+      lines.push(`capabilities ${short(st.capabilities)} · request ${st.asked}`);
       const vals = Object.keys(s).map((k) => `${k}=${short(s[k])}`);
       lines.push(`settings ${vals.join(" ")}`);
       if (s.showSignals !== false) {
@@ -63,6 +66,33 @@
     const r = box.getBoundingClientRect();
     send("hitRegions", [{ x: r.left, y: r.top, w: r.width, h: r.height }]);
   }
+
+  /** Nhờ host làm việc (spec mục 7b). Kết quả hiện ở dòng `request`. */
+  function ask(name, args) {
+    const id = `r${nextId++}`;
+    st.asked = `${name} …`;
+    st.askedId = id;
+    st.askedName = name;
+    send("request", { name, args }, id);
+  }
+
+  /** Tiếng "ding" ngắn, tự tính từng mẫu. */
+  function ding() {
+    const rate = 24000;
+    const samples = new Float32Array(rate / 2);
+    for (let i = 0; i < samples.length; i++) {
+      const t = i / rate;
+      samples[i] = Math.sin(2 * Math.PI * 660 * t) * Math.exp(-6 * t) * 0.6;
+    }
+    ask("audio.play", { samples, sampleRate: rate, voice: "ding" });
+  }
+
+  // Bấm ô: phát tiếng. Chuột phải: dừng hoặc chạy nhạc.
+  box.addEventListener("click", ding);
+  box.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    ask("media.control", { action: "toggle" });
+  });
 
   // Ô kéo được, để thử vùng nhận click (Task 14).
   let drag = null;
@@ -91,6 +121,7 @@
         st.settings = d.settings || {};
         st.geometry = d.geometry;
         st.interactive = !!d.interactive;
+        st.capabilities = d.capabilities || [];
         send("ready");
         // Spec mục 7: plugin đọc được file trong gói của chính nó.
         fetch("data.json")
@@ -137,6 +168,14 @@
       case "interactionChanged":
         st.interactive = !!d.enabled;
         reportBox();
+        break;
+      case "capabilitiesChanged":
+        st.capabilities = d.capabilities || [];
+        break;
+      case "result":
+        if (m.id === st.askedId) {
+          st.asked = `${st.askedName} ${d.ok ? "ok" : d.code} ${d.ok ? (short(d.value) ?? "") : (d.message ?? "")}`;
+        }
         break;
       case "storageResult":
         if (m.id === st.sharedId || m.id === st.sharedSetId) {

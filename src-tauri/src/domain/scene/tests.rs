@@ -357,6 +357,20 @@ fn book_finds_instance_across_scenes_and_roundtrips_json() {
     let back: SceneBook = serde_json::from_value(v.clone()).unwrap();
     assert_eq!(back, book);
 
+    // Dữ liệu của bản app chưa có mục tiếng: đọc được, và tiếng đang bật.
+    let mut old = v.clone();
+    old["scenes"][1]["instances"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("sound")
+        .unwrap();
+    old["global"]
+        .as_object_mut()
+        .unwrap()
+        .remove("allowSound")
+        .unwrap();
+    assert_eq!(serde_json::from_value::<SceneBook>(old).unwrap(), book);
+
     // Dữ liệu sai bất biến (active không tồn tại, không có cảnh) thì bị từ chối.
     let mut bad = v.clone();
     bad["active"] = json!(sid(9).to_string());
@@ -525,6 +539,7 @@ fn global_patch_changes_only_given_fields() {
         language: Some(Lang::En),
         enabled: Some(false),
         allow_clicks: Some(false),
+        allow_sound: Some(false),
     };
     assert_eq!(
         g.patched(&p),
@@ -536,6 +551,7 @@ fn global_patch_changes_only_given_fields() {
             language: Lang::En,
             enabled: false,
             allow_clicks: false,
+            allow_sound: false,
         }
     );
     let one = GlobalPatch {
