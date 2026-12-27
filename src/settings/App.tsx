@@ -1,7 +1,14 @@
 // Cửa sổ cài đặt: cột cảnh, cột plugin của cảnh, và phần chính (sửa plugin hoặc Thư viện).
 // Mọi lệnh đi từ đây; các phần bên trong chỉ hiện dữ liệu và báo người dùng vừa bấm gì.
 import { useCallback, useEffect, useState } from "react";
-import type { ImportDone, ImportPreview, Plugin, SettingsApi } from "./api/client";
+import type {
+  AddedImages,
+  ImportDone,
+  ImportPreview,
+  Instance,
+  Plugin,
+  SettingsApi,
+} from "./api/client";
 import { BackupPage } from "./features/backup/BackupPage";
 import { useBackup } from "./features/backup/useBackup";
 import { DevTab } from "./features/dev/DevTab";
@@ -19,6 +26,7 @@ import {
   nameOfPlugin,
   namesOf,
   stateOf,
+  takesImages,
 } from "./features/scenes/instances";
 import { LayerList } from "./features/scenes/LayerList";
 import { toAvatar } from "./features/scenes/avatar";
@@ -65,7 +73,6 @@ export function App({ api }: { api: SettingsApi }) {
   const [order, setOrder] = useState<string[] | null>(null);
   const [erasing, setErasing] = useState(false);
   const closeDialog = useCallback(() => setDialog(null), []);
-  const install = useInstall(api.plugins, fail, closeDialog);
   const focused = useWindowFocus();
 
   const run = useCallback(
@@ -102,6 +109,43 @@ export function App({ api }: { api: SettingsApi }) {
     setDialog(null);
     setPage(null);
   };
+
+  const addImages = async (inst: Instance, paths: string[]) => {
+    if (paths.length === 0) return;
+    const box: { got: AddedImages | null } = { got: null };
+    await run(async () => {
+      box.got = await api.scenes.addImages(inst.id, paths);
+    });
+    const { got } = box;
+    if (!got) return;
+    const last = got.ids[got.ids.length - 1];
+    if (last) {
+      showInstance(last);
+      say(
+        t("images.added", undefined, {
+          count: String(got.ids.length),
+          scene: sceneName,
+        }),
+      );
+    }
+    if (got.failed.length > 0)
+      fail(t("images.failed", undefined, { files: got.failed.join(", ") }));
+  };
+
+  const pickImages = async (inst: Instance) => {
+    let paths: string[] = [];
+    await run(async () => {
+      paths = await api.scenes.pickImages();
+    });
+    await addImages(inst, paths);
+  };
+
+  const install = useInstall(api.plugins, fail, closeDialog, (paths) => {
+    const here = screen === "scene" && !page && !dialog && selected;
+    if (!here || !takesImages(pluginOf(here.pluginId))) return false;
+    void addImages(here, paths);
+    return true;
+  });
 
   const switchScene = async (id: string) => {
     if (!book || id === book.activeSceneId) return setScreen("scene");
@@ -206,15 +250,15 @@ export function App({ api }: { api: SettingsApi }) {
     });
     const { done } = box;
     if (!done) return;
-    if (p.currentVersion) {
-      say(t("install.updated", undefined, { name, version: p.version }));
-    } else if (done.addFailed) {
+    if (done.addFailed) {
       setPage(null);
       setScreen("library");
-      fail(t("install.addFailed"));
+      fail(t(p.setupOnly ? "install.setupFailed" : "install.addFailed"));
     } else if (done.instanceId) {
       showInstance(done.instanceId);
       say(t("plugin.added", undefined, { name, scene: sceneName }));
+    } else if (p.currentVersion) {
+      say(t("install.updated", undefined, { name, version: p.version }));
     } else {
       setPage(null);
       // Đang thiếu trong cảnh này thì cho thấy nó đã hiện lại; không thì về Thư viện.
@@ -224,20 +268,24 @@ export function App({ api }: { api: SettingsApi }) {
     }
   };
 
-  /** Cảnh đang dùng đã có plugin này thì cài xong là hiện lại, không cần thêm bản nữa. */
+  /**
+   * Cảnh đang dùng đã có plugin này thì cài xong là hiện lại, không cần thêm bản nữa.
+   * Gói kèm cấu hình của người gửi thì luôn là một bản khác.
+   */
   const canAdd = (p: ImportPreview) =>
-    !p.currentVersion && (p.hasPreset || !isUsed(p.pluginId));
+    p.hasPreset || (!p.currentVersion && !isUsed(p.pluginId));
 
   const confirmBatch = async (picked: Set<string>, addToScene: boolean) => {
     const box: { done: BatchDone | null } = { done: null };
     await run(async () => {
       box.done = await install.confirmBatch(
         picked,
-        (p) => addToScene && canAdd(p),
+        (p) => p.setupOnly || (addToScene && canAdd(p)),
       );
     });
     const { done } = box;
-    if (!done || done.installed + done.updated === 0) return;
+    if (!done || done.installed + done.updated + done.added + done.addFailed === 0)
+      return;
     if (done.instanceId) showInstance(done.instanceId);
     else if (done.installed > 0) {
       setPage(null);
@@ -246,6 +294,15 @@ export function App({ api }: { api: SettingsApi }) {
     if (done.addFailed > 0) {
       fail(
         t("install.manyAddFailed", undefined, { count: String(done.addFailed) }),
+      );
+      return;
+    }
+    if (done.installed + done.updated === 0) {
+      say(
+        t("install.manyAdded", undefined, {
+          count: String(done.added),
+          scene: sceneName,
+        }),
       );
       return;
     }
@@ -490,6 +547,7 @@ export function App({ api }: { api: SettingsApi }) {
                 void run(() => api.scenes.setInstanceSound(i.id, v)),
               onValue: (i, key, value) =>
                 run(() => api.scenes.updateInstanceValues(i.id, { [key]: value })),
+              onAddImages: (i) => void pickImages(i),
               onPickImage: (i, key) =>
                 void run(() => api.scenes.pickAndSetImage(i.id, key)),
             }}

@@ -184,17 +184,25 @@ export function InstallDialog({
   onConfirm(addToScene: boolean): void;
 }) {
   const name = pick(preview.name, getLang(), preview.pluginId);
-  const { currentVersion: old, version } = preview;
+  const { currentVersion: old, version, hasPreset, setupOnly } = preview;
   // Đã có chỗ trong cảnh thì cài xong là hiện lại, không cần thêm bản nữa.
-  const onlyInstall = old !== null || (inScene && !preview.hasPreset);
+  const onlyInstall = !hasPreset && (old !== null || inScene);
+  const title = setupOnly
+    ? "install.setupTitle"
+    : old
+      ? "install.updateTitle"
+      : "install.title";
+  const add = setupOnly
+    ? "install.setupAdd"
+    : old
+      ? "install.updateAndAdd"
+      : "install.andAdd";
   return (
     <Shell
       plugin={preview}
-      title={t(old ? "install.updateTitle" : "install.title", undefined, {
-        name,
-      })}
+      title={t(title, undefined, { name })}
       line={
-        old
+        old && !setupOnly
           ? `${t("install.versions", undefined, { old, version })}${byAuthor(preview.author)}. ${t("install.keeps")}`
           : `${t("plugin.version", undefined, { version })}${byAuthor(preview.author)}.`
       }
@@ -202,8 +210,16 @@ export function InstallDialog({
       added={preview.newCapabilities}
       onClose={() => !busy && onCancel()}
     >
-      {preview.hasPreset && (
-        <p>{t(old ? "install.presetDropped" : "install.preset")}</p>
+      {hasPreset && (
+        <p>
+          {t(
+            setupOnly
+              ? "install.setup"
+              : old
+                ? "install.presetUpdate"
+                : "install.preset",
+          )}
+        </p>
       )}
       <div className="actions">
         <button
@@ -229,15 +245,17 @@ export function InstallDialog({
           </button>
         ) : (
           <>
-            <button
-              type="button"
-              className="btn"
-              data-install-only
-              disabled={busy}
-              onClick={() => onConfirm(false)}
-            >
-              {t("install.only")}
-            </button>
+            {!setupOnly && (
+              <button
+                type="button"
+                className="btn"
+                data-install-only
+                disabled={busy}
+                onClick={() => onConfirm(false)}
+              >
+                {t(old ? "install.updateOnly" : "install.only")}
+              </button>
+            )}
             <button
               type="button"
               className="btn primary"
@@ -246,7 +264,7 @@ export function InstallDialog({
               disabled={busy}
               onClick={() => onConfirm(true)}
             >
-              {t("install.andAdd", undefined, { scene: sceneName })}
+              {t(add, undefined, { scene: sceneName })}
             </button>
           </>
         )}

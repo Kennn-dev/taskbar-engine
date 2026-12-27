@@ -41,7 +41,7 @@ AI chỉ ghi vào đây, **không tự làm**. Nhat chọn mục nào để đư
 - (2026-12-22, review M2) Ghi file nguyên tử chưa `sync_all` trước khi đổi tên: mất điện đúng lúc đó có thể để lại file rỗng.
 - (2026-12-22, review M2 vòng 2) Provider dừng bằng `join` không hạn chờ trên một thread chung `signal-registry`: WMI hoặc lời gọi mở thiết bị âm thanh treo thì các tín hiệu khác không bật/tắt được nữa (UI vẫn chạy). Cân nhắc hạn chờ, hoặc mỗi provider một hàng đợi.
 - (2026-12-22, review M2 vòng 2) `audio` mở lại stream trên cùng thiết bị chỉ dựa vào việc cpal báo lỗi. Nếu QA 15.6 trượt: thêm tiêu chí không phụ thuộc callback (vd. Windows đang có âm lượng mà không nhận mẫu).
-- (2026-12-22, Task 17) Mở gói chia sẻ khi máy đã có đúng version plugin đó thì bị chặn (`VersionNotHigher`), nên không lấy được cấu hình của người gửi. Nên cho "chỉ thêm cấu hình vào cảnh" khi gói có `instance.json` và version bằng nhau.
+- (2026-12-22, Task 17) Mở gói chia sẻ khi máy đã có đúng version plugin đó thì bị chặn (`VersionNotHigher`), nên không lấy được cấu hình của người gửi. Nên cho "chỉ thêm cấu hình vào cảnh" khi gói có `instance.json` và version bằng nhau. → **Đã làm** 2026-12-27.
 - (2026-12-22, Task 17) Bản cập nhật xin thêm quyền: hộp thoại liệt kê đủ quyền nhưng chưa đánh dấu quyền nào là mới so với bản đang cài. → **Đã làm** 2026-12-26 (giao diện mới, ADR 0013).
 | 2026-12-23 | Nhat | Phát triển theo hướng có thể thành dự án open source | Chưa công khai repo, chưa chọn giấy phép. **Định hướng ngay từ giờ:** chọn kiến trúc và công nghệ sao cho mở mã được: crate/npm mới phải có giấy phép mở tương thích (MIT/Apache-2.0/BSD/Zlib…, tránh GPL nếu chưa chốt giấy phép); không phụ thuộc dịch vụ đóng hay khóa API; không để bí mật, đường dẫn hay dữ liệu cá nhân trong repo; docs đủ để người ngoài build được |
 - (2026-12-23, ADR 0010) WebView2 cũ hơn 152 chưa hiểu `Connection-Allowlist`, plugin vẫn lọt WebRTC, DNS, preconnect và sang trang plugin khác; app mới chỉ ghi log. Cân nhắc không chạy plugin ngoài khi WebView2 quá cũ, hoặc bộ cài đòi version tối thiểu (Task 20). **Đã chọn (Nhat, 2026-12-23): bộ cài đòi từ 152**, xong ở Task 20. Máy đã cài mà WebView2 bị giữ ở bản cũ thì app vẫn chỉ ghi log.
@@ -126,3 +126,9 @@ Từ plugin cỗ máy dây chuyền (2026-12-27, chưa làm):
 - (2026-12-27, phóng tên lửa) Ứng viên cho thư viện (ADR 0011): sổ chung đọc lại rồi gộp, giữ phần chưa ghi được (giống bưu điện); "không ai đụng tới thì tự diễn"; chữ và nét có quầng sáng không cần `shadowBlur`.
 - (2026-12-27, ADR 0014) Plugin đang phát tiếng hợp lệ thì tiếng tự phát của mọi plugin (`AudioContext`) cũng lọt ra. Kín hẳn thì phải phát bằng Rust và tắt WebView2 luôn. Làm nếu thấy phiền thật.
 - (2026-12-27, review engine) Hai mẫu lỗi đáng thêm vào skill: lệnh có hạn chờ mà bên kia vẫn chạy sau khi hết hạn thì phải có bước hoàn tác; trạng thái host do overlay điều khiển thì đặt lại khi trang overlay nạp lại.
+
+Từ Khung ảnh động (2026-12-27, chưa làm):
+- Mỗi tác phẩm xuất thành một plugin riêng, có tên, icon và tác giả của người vẽ. Hộp thoại nhận gói chia sẻ hiện mới ghi tên plugin.
+- Đổi tên instance bằng tay (`label` hiện chỉ lấy theo tên file); biểu tượng của lớp là chính bức ảnh.
+- Đổi hình khi bấm vào; nhận video và SVG.
+- Mỗi ảnh là một iframe. Nhiều ảnh mà nặng thì cân nhắc loại tùy chỉnh "danh sách" (cần `/spec-change`).

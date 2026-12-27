@@ -183,6 +183,26 @@ describe("cài nhiều file zip", () => {
     expect(f.api.plugins.cancelImport).toHaveBeenCalledWith("p-x2");
   });
 
+  it("setups_of_the_same_plugin_are_all_kept_and_added", async () => {
+    const art = { pluginId: "x", hasPreset: true };
+    const f = await dropped({ one: art, two: art, plain: { pluginId: "x" } });
+    expect(all("[data-package] input")).toHaveLength(3);
+    await click(row("plain", "input"));
+    await click("[data-install-add]");
+    expect(confirmed(f)).toEqual([["p-one", true], ["p-two", true]]);
+    expect(said()).toBe("Đã cài 1 plugin.");
+  });
+
+  it("only_setups_of_installed_plugins_can_only_be_added", async () => {
+    const art = { pluginId: "x", currentVersion: "1.1.0", hasPreset: true, setupOnly: true };
+    const f = await dropped({ one: art, two: art });
+    expect(dialog().textContent).toContain("Thêm 2 bản của người gửi");
+    expect(q("[data-install-only]")).toBeNull();
+    await click("[data-install-add]");
+    expect(confirmed(f)).toEqual([["p-one", true], ["p-two", true]]);
+    expect(said()).toBe("Đã thêm 2 bản vào Mặc định.");
+  });
+
   it("cancel_discards_every_preview", async () => {
     const f = await dropped({ a: {}, b: {} });
     await click("[data-cancel]");

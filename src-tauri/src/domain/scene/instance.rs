@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::label::InstanceLabel;
 use super::layout::Layout;
 use super::setting_values::SettingValues;
 use crate::domain::catalog::plugin::Plugin;
@@ -64,6 +65,12 @@ fn yes() -> bool {
 pub struct Instance {
     id: InstanceId,
     plugin_id: PluginId,
+    #[serde(
+        default,
+        deserialize_with = "InstanceLabel::lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
+    label: Option<InstanceLabel>,
     enabled: bool,
     interactive: bool,
     /// Người dùng cho plugin phát tiếng. Dữ liệu cũ chưa có mục này thì coi là có.
@@ -85,6 +92,7 @@ impl Instance {
         Self {
             id,
             plugin_id: plugin.id().clone(),
+            label: None,
             enabled: true,
             interactive: m.interactive(),
             sound: true,
@@ -100,6 +108,10 @@ impl Instance {
     }
     pub fn plugin_id(&self) -> &PluginId {
         &self.plugin_id
+    }
+    /// Tên riêng; không có thì gọi bằng tên plugin.
+    pub fn label(&self) -> Option<&InstanceLabel> {
+        self.label.as_ref()
     }
     pub fn enabled(&self) -> bool {
         self.enabled
@@ -125,6 +137,9 @@ impl Instance {
 
     pub(super) fn values_mut(&mut self) -> &mut SettingValues {
         &mut self.values
+    }
+    pub(super) fn set_label(&mut self, label: Option<InstanceLabel>) {
+        self.label = label;
     }
     pub(super) fn set_enabled(&mut self, v: bool) {
         self.enabled = v;

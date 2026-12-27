@@ -7,7 +7,7 @@ use tauri::State;
 
 use crate::application::errors::AppError;
 use crate::application::scene_resolver::LayoutDto;
-use crate::application::settings_dto::{SceneBookDto, ValuesPatch};
+use crate::application::settings_dto::{AddedImagesDto, SceneBookDto, ValuesPatch};
 use crate::domain::scene::layout::Layout;
 use crate::domain::shared::ids::{InstanceId, PluginId, SceneId};
 use crate::presentation::app_state::AppState;
@@ -74,6 +74,18 @@ pub fn set_instance_image(
         .scenes
         .set_instance_image(&InstanceId::parse(&id)?, &key, &PathBuf::from(path))
         .map(|_| ())
+}
+
+/// Thêm nhiều ảnh một lần: mỗi ảnh là một bản riêng của plugin mà `id` đang dùng.
+#[tauri::command(async)]
+pub fn add_images(
+    state: State<'_, AppState>,
+    id: String,
+    paths: Vec<String>,
+) -> Result<AddedImagesDto, AppError> {
+    let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+    let added = state.scenes.add_images(&InstanceId::parse(&id)?, &paths)?;
+    Ok(added.into())
 }
 
 /// Thứ tự lớp mới của cảnh đang chạy: đủ mọi instance, phần tử cuối nằm trên cùng.

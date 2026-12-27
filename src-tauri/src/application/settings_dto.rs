@@ -8,6 +8,7 @@ use super::catalog_service::{ImportPreview, PluginCard, PluginIcon};
 use super::plugin_transfer::ImportDone;
 use super::ports::{InnerPackage, RestoreOutcome};
 use super::scene_resolver::LayoutDto;
+use super::scene_service::AddedImages;
 use crate::domain::catalog::capabilities::Capability;
 use crate::domain::catalog::manifest::LayoutKind;
 use crate::domain::catalog::plugin::PluginSource;
@@ -273,6 +274,8 @@ fn data_url(icon: &PluginIcon) -> String {
 #[serde(rename_all = "camelCase")]
 pub struct InstanceDto {
     pub id: String,
+    /// Tên riêng của bản này; không có thì dùng tên plugin.
+    pub label: Option<String>,
     pub plugin_id: String,
     pub enabled: bool,
     /// Người dùng cho phép plugin nhận click.
@@ -293,6 +296,7 @@ impl From<&Instance> for InstanceDto {
     fn from(i: &Instance) -> Self {
         Self {
             id: i.id().to_string(),
+            label: i.label().map(|l| l.as_str().to_owned()),
             plugin_id: i.plugin_id().as_str().to_owned(),
             enabled: i.enabled(),
             interactive: i.interactive(),
@@ -306,6 +310,24 @@ impl From<&Instance> for InstanceDto {
             }
             .to_owned(),
             values: i.values().as_map().clone(),
+        }
+    }
+}
+
+/// Kết quả `add_images`.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AddedImagesDto {
+    pub ids: Vec<String>,
+    /// Tên những file không thêm được.
+    pub failed: Vec<String>,
+}
+
+impl From<AddedImages> for AddedImagesDto {
+    fn from(a: AddedImages) -> Self {
+        Self {
+            ids: a.ids.iter().map(ToString::to_string).collect(),
+            failed: a.failed,
         }
     }
 }
@@ -380,6 +402,8 @@ pub struct ImportPreviewDto {
     pub new_capabilities: Vec<CapabilityDto>,
     /// Gói kèm cấu hình: thêm vào cảnh thì dùng cấu hình đó.
     pub has_preset: bool,
+    /// Máy đã có plugin này: chỉ thêm cấu hình của gói vào cảnh, không cài gì.
+    pub setup_only: bool,
 }
 
 impl From<&ImportPreview> for ImportPreviewDto {
@@ -397,6 +421,7 @@ impl From<&ImportPreview> for ImportPreviewDto {
             capabilities: p.capabilities.iter().map(CapabilityDto::from).collect(),
             new_capabilities: p.new_capabilities.iter().map(CapabilityDto::from).collect(),
             has_preset: p.has_preset,
+            setup_only: p.setup_only,
         }
     }
 }

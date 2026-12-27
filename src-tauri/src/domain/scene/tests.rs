@@ -566,3 +566,18 @@ fn global_patch_changes_only_given_fields() {
         }
     );
 }
+
+#[test]
+fn beside_moves_right_then_wraps_and_never_leaves_the_taskbar() {
+    use crate::domain::scene::layout::Layout;
+    let from = |n: usize| match Layout::region(0.5, 0.7, 1.5).unwrap().beside(n) {
+        Layout::Region { from, to, .. } => {
+            assert!((to.get() - from.get() - 0.2).abs() < 1e-6 && to.get() <= 1.0);
+            (from.get() * 100.0).round()
+        }
+        Layout::Full { .. } => unreachable!(),
+    };
+    let got: Vec<f64> = (0..8).map(from).collect();
+    assert_eq!(got, [50.0, 70.0, 0.0, 20.0, 40.0, 60.0, 80.0, 0.0]);
+    assert_eq!(Layout::full(1.0).beside(3), Layout::full(1.0));
+}

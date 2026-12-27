@@ -1,0 +1,51 @@
+{
+  "id": "builtin.art-frame",
+  "name": { "vi": "Khung ảnh động", "en": "Art frame" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Taskbar Decor",
+  "description": {
+    "vi": "Đặt ảnh, GIF hay hình pixel của bạn lên taskbar. Mỗi ảnh có cỡ và vị trí riêng.",
+    "en": "Put your own pictures, GIFs or pixel art on the taskbar. Each one has its own size and position."
+  },
+  "entry": "index.html",
+  "icon": "icon.png",
+  "layout": {
+    "default": "region",
+    "allowed": ["region", "full"],
+    "defaultRegion": { "from": 0.04, "to": 0.16 },
+    "wantsOverflow": true
+  },
+  "permissions": { "network": [] },
+  "settings": [
+    { "key": "art", "type": "image", "label": { "vi": "Ảnh", "en": "Picture" }, "default": "demo.gif",
+      "description": { "vi": "GIF, PNG, WebP, JPG, AVIF hoặc BMP, tối đa 20 MB. Nền trong suốt thì đẹp nhất.", "en": "GIF, PNG, WebP, JPG, AVIF or BMP, up to 20 MB. Transparent backgrounds look best." } },
+    { "key": "size", "type": "range", "label": { "vi": "Cỡ ảnh (% chiều cao taskbar)", "en": "Size (% of the taskbar height)" }, "default": 100, "min": 10, "max": 150, "step": 5,
+      "description": { "vi": "Ảnh tự thu nhỏ khi khung không đủ rộng. Kéo rộng khung ở hình phía trên nếu muốn ảnh to hơn.", "en": "The picture shrinks when its area is too narrow. Widen the area on the map above to make it bigger." } },
+    { "key": "x", "type": "range", "label": { "vi": "Vị trí ngang trong khung (%)", "en": "Horizontal position in the area (%)" }, "default": 50, "min": 0, "max": 100, "step": 1 },
+    { "key": "lift", "type": "range", "label": { "vi": "Nâng lên khỏi đáy (%)", "en": "Raise from the bottom (%)" }, "default": 0, "min": 0, "max": 100, "step": 5 },
+    { "key": "move", "type": "select", "label": { "vi": "Di chuyển", "en": "Movement" }, "default": "still",
+      "options": [
+        { "value": "still", "label": { "vi": "Đứng yên", "en": "Stay in place" } },
+        { "value": "patrol", "label": { "vi": "Đi qua đi lại", "en": "Walk back and forth" } },
+        { "value": "cross", "label": { "vi": "Đi hết khung rồi quay lại từ đầu", "en": "Cross the area, then start again" } }
+      ] },
+    { "key": "moveSpeed", "type": "range", "label": { "vi": "Tốc độ di chuyển", "en": "Movement speed" }, "default": 3, "min": 1, "max": 10, "step": 1 },
+    { "key": "facing", "type": "select", "label": { "vi": "Trong ảnh gốc, hình quay mặt về", "en": "In the original, the figure faces" }, "default": "right",
+      "options": [
+        { "value": "right", "label": { "vi": "Bên phải", "en": "Right" } },
+        { "value": "left", "label": { "vi": "Bên trái", "en": "Left" } },
+        { "value": "none", "label": { "vi": "Phía trước (không lật hình)", "en": "The viewer (never flip)" } }
+      ] },
+    { "key": "playSpeed", "type": "range", "label": { "vi": "Tốc độ hoạt ảnh (%)", "en": "Animation speed (%)" }, "default": 100, "min": 10, "max": 300, "step": 10 },
+    { "key": "look", "type": "select", "label": { "vi": "Kiểu phóng to", "en": "Scaling" }, "default": "auto",
+      "options": [
+        { "value": "auto", "label": { "vi": "Tự chọn", "en": "Automatic" } },
+        { "value": "pixel", "label": { "vi": "Pixel sắc cạnh", "en": "Sharp pixels" } },
+        { "value": "smooth", "label": { "vi": "Mịn", "en": "Smooth" } }
+      ] },
+    { "key": "frames", "type": "range", "label": { "vi": "Số khung hình xếp ngang trong ảnh", "en": "Frames side by side in the picture" }, "default": 0, "min": 0, "max": 64, "step": 1,
+      "description": { "vi": "Cho ảnh tĩnh gồm nhiều khung cạnh nhau (sprite sheet). 0: tự đoán khi các khung hình vuông. 1: là một ảnh thường.", "en": "For a still image holding frames in a row (sprite sheet). 0: guess when the frames are square. 1: an ordinary picture." } },
+    { "key": "fps", "type": "range", "label": { "vi": "Số khung mỗi giây của ảnh xếp ngang", "en": "Frames per second for such a picture" }, "default": 8, "min": 1, "max": 30, "step": 1 }
+  ]
+}

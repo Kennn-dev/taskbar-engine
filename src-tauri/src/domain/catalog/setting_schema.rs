@@ -132,6 +132,13 @@ impl SettingSchema {
         &self.0
     }
 
+    /// Tùy chỉnh `image` đầu tiên: chỗ nhận ảnh khi người dùng thêm nhiều ảnh một lần.
+    pub fn first_image(&self) -> Option<&SettingDef> {
+        self.defs()
+            .iter()
+            .find(|d| matches!(d.kind(), SettingKind::Image { .. }))
+    }
+
     pub fn get(&self, key: &str) -> Option<&SettingDef> {
         self.0.iter().find(|d| d.key == key)
     }

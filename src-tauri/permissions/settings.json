@@ -17,6 +17,7 @@
           "set_instance_enabled",
           "update_instance_values",
           "set_instance_image",
+          "add_images",
           "reorder_instances",
           "set_instance_layout",
           "set_instance_opacity",

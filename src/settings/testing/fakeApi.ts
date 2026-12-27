@@ -54,10 +54,12 @@ export const preview: ImportPreview = {
   ],
   newCapabilities: [],
   hasPreset: false,
+  setupOnly: false,
 };
 
 const instance = (n: number): Instance => ({
   id: `i${n}`,
+  label: null,
   pluginId: debug.id,
   enabled: true,
   interactive: true,
@@ -139,6 +141,17 @@ export function fake(n = 0): Fake {
         setInstanceEnabled: nothing(),
         updateInstanceValues: nothing(),
         pickAndSetImage: nothing(),
+        pickImages: vi.fn(async () => ["C:/mèo.gif", "C:/chó.png"]),
+        addImages: vi.fn(async (id: string, paths: string[]) => {
+          const { pluginId } = f.book.instances.find((i) => i.id === id)!;
+          const ids = paths.map((path: string) => {
+            const label = path.slice(3, -4);
+            const inst = { ...instance(0), id: `img-${label}`, label, pluginId };
+            f.book.instances.push(inst);
+            return inst.id;
+          });
+          return { ids, failed: [] };
+        }),
         exportInstance: vi.fn(async () => true),
         reorderInstances: nothing(),
         setInstanceLayout: nothing(),

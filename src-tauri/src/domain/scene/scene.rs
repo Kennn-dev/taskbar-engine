@@ -9,6 +9,7 @@ use thiserror::Error;
 use super::asset_ref::AssetRef;
 use super::avatar::SceneAvatar;
 use super::instance::{Instance, InstanceStatus, Opacity};
+use super::label::InstanceLabel;
 use super::layout::Layout;
 use super::preset::InstancePresetData;
 use super::setting_values::SettingValues;
@@ -145,6 +146,7 @@ impl Scene {
         preset: &InstancePresetData,
     ) {
         let mut inst = Instance::new(id, plugin);
+        inst.set_label(preset.label.clone());
         let m = plugin.manifest();
         if let Some(l) = preset.layout.filter(|l| l.allowed_by(m)) {
             inst.set_layout(l);
@@ -187,6 +189,15 @@ impl Scene {
             return Err(SceneError::LayoutNotAllowed);
         }
         self.get_mut(id)?.set_layout(layout);
+        Ok(())
+    }
+
+    pub fn set_label(
+        &mut self,
+        id: &InstanceId,
+        label: Option<InstanceLabel>,
+    ) -> Result<(), SceneError> {
+        self.get_mut(id)?.set_label(label);
         Ok(())
     }
 

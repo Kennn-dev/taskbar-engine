@@ -4,7 +4,7 @@
 //! Lưu lỗi thì bản trong bộ nhớ không đổi. Copy/xóa file ảnh và tra catalog làm
 //! ngoài khóa.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde_json::{Map, Value};
@@ -25,7 +25,8 @@ use crate::domain::events::DomainEvent;
 use crate::domain::scene::asset_ref::{is_image_file_name, AssetRef};
 use crate::domain::scene::avatar::SceneAvatar;
 use crate::domain::scene::global_settings::{GlobalPatch, GlobalSettings};
-use crate::domain::scene::instance::{InstanceStatus, Opacity};
+use crate::domain::scene::instance::{Instance, InstanceStatus, Opacity};
+use crate::domain::scene::label::InstanceLabel;
 use crate::domain::scene::layout::Layout;
 use crate::domain::scene::preset::InstancePresetData;
 use crate::domain::scene::scene::{Scene, SceneError, SceneName};
@@ -45,6 +46,17 @@ pub struct SceneDeps {
 pub struct InstanceExport {
     pub plugin_id: PluginId,
     pub files: Vec<ExtraFile>,
+}
+
+/// Mỗi ảnh là một instance riêng; quá số này một lần thì phần dư không được thêm.
+pub const MAX_IMAGES_AT_ONCE: usize = 20;
+
+/// Kết quả `add_images`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct AddedImages {
+    pub ids: Vec<InstanceId>,
+    /// Tên những file không dùng được (không phải ảnh, quá lớn, không đọc được).
+    pub failed: Vec<String>,
 }
 
 pub struct SceneService {
@@ -517,8 +529,15 @@ impl SceneService {
         let file = self.deps.assets.import(id, src)?;
         let new_ref = AssetRef::UserFile(file.clone());
         let r = new_ref.clone();
+        let schema = plugin.manifest().settings();
+        let main = schema.first_image().is_some_and(|d| d.key() == key);
         let res = self.mutate(&Self::changed(), |b| {
-            Ok(scene_with(b, id)?.set_image(id, key, r, plugin.manifest().settings())?)
+            let s = scene_with(b, id)?;
+            // Tên đang lấy theo ảnh cũ thì đổi theo ảnh mới.
+            if main && s.instance(id).is_some_and(|i| i.label().is_some()) {
+                s.set_label(id, InstanceLabel::from_file_name(name))?;
+            }
+            Ok(s.set_image(id, key, r, schema)?)
         });
         match res {
             Ok(old) => {
@@ -534,6 +553,79 @@ impl SceneService {
                 Err(e)
             }
         }
+    }
+
+    /// Thêm nhiều ảnh một lần, mỗi ảnh một instance của cùng plugin với `id`, xếp cạnh nhau
+    /// và mang tên file. `id` còn dùng ảnh mặc định thì nó nhận ảnh đầu tiên. File hỏng thì
+    /// bỏ qua và báo tên, không chặn các file khác.
+    pub fn add_images(&self, id: &InstanceId, files: &[PathBuf]) -> Result<AddedImages, AppError> {
+        let plugin = self.plugin_of(id)?;
+        let schema = plugin.manifest().settings();
+        let key = schema
+            .first_image()
+            .map(|d| d.key().to_owned())
+            .ok_or_else(|| AppError::with(AppErrorCode::InvalidValue, "plugin không nhận ảnh"))?;
+        let mut free = {
+            let book = self.lock();
+            let scene = book.scene_of(id).ok_or(SceneError::InstanceNotFound)?;
+            let inst = book.scene(&scene).and_then(|s| s.instance(id));
+            let image = inst.and_then(|i| i.values().image_ref(&key));
+            !matches!(image, Some(AssetRef::UserFile(_)))
+        };
+        let mut out = AddedImages::default();
+        let mut copied: Vec<(InstanceId, String, Option<InstanceLabel>)> = Vec::new();
+        for (n, src) in files.iter().enumerate() {
+            let name = src.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            let target = if free {
+                *id
+            } else {
+                InstanceId::from_uuid(uuid::Uuid::new_v4())
+            };
+            let file = if n < MAX_IMAGES_AT_ONCE && is_image_file_name(name) {
+                self.deps.assets.import(&target, src).map_err(|e| {
+                    tracing::warn!(error = %e, "không lấy được ảnh người dùng chọn");
+                })
+            } else {
+                Err(())
+            };
+            match file {
+                Ok(file) => {
+                    free = false;
+                    copied.push((target, file, InstanceLabel::from_file_name(name)));
+                }
+                Err(()) => out.failed.push(name.to_owned()),
+            }
+        }
+        if copied.is_empty() {
+            return Ok(out);
+        }
+        out.ids = copied.iter().map(|(i, ..)| *i).collect();
+        let res = self.mutate(&Self::changed(), |b| {
+            let s = scene_with(b, id)?;
+            for (new, file, label) in &copied {
+                if s.instance(new).is_none() {
+                    let same = |i: &&Instance| i.plugin_id() == plugin.id();
+                    let before = s.instances().iter().filter(same).count();
+                    s.add_instance(&plugin, *new);
+                    let place = Layout::default_for(plugin.manifest()).beside(before);
+                    s.set_layout(new, place, &plugin)?;
+                }
+                s.set_image(new, &key, AssetRef::UserFile(file.clone()), schema)?;
+                s.set_label(new, label.clone())?;
+            }
+            Ok(())
+        });
+        if let Err(e) = res {
+            for (new, file, _) in &copied {
+                if new == id {
+                    self.deps.assets.delete(new, file);
+                } else {
+                    self.deps.assets.remove_instance(new);
+                }
+            }
+            return Err(e);
+        }
+        Ok(out)
     }
 
     /// Sửa cảnh chứa instance `id`.
@@ -890,6 +982,57 @@ mod tests {
             .svc
             .set_instance_image(&id, "flake", Path::new("Mèo.WEBP"))
             .is_ok());
+    }
+
+    #[test]
+    fn many_images_become_instances_side_by_side_named_after_the_files() {
+        let f = fx();
+        let first = f.svc.add_instance(&snow_id()).unwrap();
+        let pick = |names: &[&str]| -> Vec<PathBuf> { names.iter().map(PathBuf::from).collect() };
+        let got = f
+            .svc
+            .add_images(&first, &pick(&["Mèo.gif", "x.txt", "Chó.png"]))
+            .unwrap();
+        assert_eq!(got.failed, ["x.txt"]);
+        // Bản đang dùng ảnh mặc định nhận ảnh đầu tiên.
+        assert_eq!(got.ids.len(), 2);
+        assert_eq!(got.ids[0], first);
+        let names = || -> Vec<String> {
+            let book = f.svc.snapshot();
+            let all = book.active_scene().instances();
+            all.iter()
+                .map(|i| i.label().map_or("-", |l| l.as_str()).to_owned())
+                .collect()
+        };
+        assert_eq!(names(), ["Mèo", "Chó"]);
+        // Lần sau thì chỉ thêm, không đè.
+        let more = f.svc.add_images(&first, &pick(&["Chim.webp"])).unwrap();
+        assert_ne!(more.ids, [first]);
+        assert_eq!(names(), ["Mèo", "Chó", "Chim"]);
+        // Đổi ảnh thì tên đổi theo.
+        f.svc
+            .set_instance_image(&first, "flake", Path::new("Voi.png"))
+            .unwrap();
+        assert_eq!(names(), ["Voi", "Chó", "Chim"]);
+        let saved = serde_json::to_string(&f.svc.snapshot()).unwrap();
+        let back: SceneBook = serde_json::from_str(&saved).unwrap();
+        assert_eq!(back, f.svc.snapshot());
+
+        let many: Vec<String> = (0..25).map(|n| format!("{n}.png")).collect();
+        let many: Vec<PathBuf> = many.iter().map(PathBuf::from).collect();
+        let got = f.svc.add_images(&first, &many).unwrap();
+        assert_eq!((got.ids.len(), got.failed.len()), (20, 5));
+    }
+
+    #[test]
+    fn images_that_cannot_be_saved_leave_nothing_behind() {
+        let f = fx();
+        let first = f.svc.add_instance(&snow_id()).unwrap();
+        f.repo.fail.store(true, Ordering::SeqCst);
+        let files = [PathBuf::from("a.png"), PathBuf::from("b.png")];
+        assert!(f.svc.add_images(&first, &files).is_err());
+        assert!(f.assets.files.lock().unwrap().is_empty());
+        assert_eq!(f.svc.snapshot().active_scene().instances().len(), 1);
     }
 
     #[test]

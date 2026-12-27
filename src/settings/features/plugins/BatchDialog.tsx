@@ -25,7 +25,7 @@ function Package({
 }) {
   const name = pick(p.name, getLang(), p.pluginId);
   const permissions = permissionsOf(p.capabilities, signals, p.newCapabilities);
-  const version = p.currentVersion
+  const version = p.currentVersion && !p.setupOnly
     ? t("install.versions", undefined, { old: p.currentVersion, version: p.version })
     : t("plugin.version", undefined, { version: p.version });
   const author = p.author
@@ -59,7 +59,7 @@ function Package({
           </span>
           {p.hasPreset && (
             <small>
-              {t(p.currentVersion ? "install.presetDropped" : "install.presetShort")}
+              {t(p.setupOnly ? "install.setupShort" : "install.presetShort")}
             </small>
           )}
         </span>
@@ -94,6 +94,8 @@ export function BatchDialog({
   const picked = good.filter((p) => !skipped.has(p.previewId));
   const ids = () => new Set(picked.map((p) => p.previewId));
   const count = String(picked.length);
+  /** Không có gì để cài, chỉ thêm cấu hình của người gửi vào cảnh. */
+  const onlySetups = good.length > 0 && good.every((p) => p.setupOnly);
   const tick = (id: string) => {
     const next = new Set(skipped);
     if (!next.delete(id)) next.add(id);
@@ -103,7 +105,9 @@ export function BatchDialog({
     progress?.step === "reading"
       ? t("install.manyReading")
       : good.length > 0
-        ? t("install.manyTitle", undefined, { count })
+        ? t(onlySetups ? "install.manySetups" : "install.manyTitle", undefined, {
+            count,
+          })
         : t("install.manyBad", undefined, { count: String(items.length) });
   return (
     <div className="scrim">
@@ -199,18 +203,20 @@ export function BatchDialog({
               {t("install.pickOther")}
             </button>
           )}
-          {picked.some(canAdd) && (
+          {(onlySetups || picked.some(canAdd)) && (
             <button
               type="button"
-              className="btn"
+              className={onlySetups ? "btn primary" : "btn"}
               data-install-add
-              disabled={busy}
+              disabled={busy || picked.length === 0}
               onClick={() => onConfirm(ids(), true)}
             >
-              {t("install.andAdd", undefined, { scene: sceneName })}
+              {t(onlySetups ? "install.setupAdd" : "install.andAdd", undefined, {
+                scene: sceneName,
+              })}
             </button>
           )}
-          {good.length > 0 && (
+          {good.length > 0 && !onlySetups && (
             <button
               type="button"
               className="btn primary"

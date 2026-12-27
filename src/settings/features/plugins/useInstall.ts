@@ -26,6 +26,8 @@ export interface Batch {
 export interface BatchDone {
   installed: number;
   updated: number;
+  /** Plugin đã có sẵn: chỉ thêm cấu hình của người gửi vào cảnh. */
+  added: number;
   /** Đã cài nhưng không thêm được vào cảnh. */
   addFailed: number;
   /** Instance thêm sau cùng. */
@@ -84,12 +86,18 @@ export function useInstall(
   onError: (message: string) => void,
   /** Có gói mới để xem: đóng những hộp thoại khác. */
   onOpen: () => void,
+  /** Thả file mà không có zip nào: trả `true` nếu nơi khác đã nhận. */
+  takeOthers: (paths: string[]) => boolean = () => false,
 ): Install {
   const [view, setView] = useState<Pick<Install, "preview" | "bad" | "batch">>(EMPTY);
   const [busy, setBusy] = useState(false);
   // Bản đồng bộ của state, cho callback kéo thả và cú bấm đúp.
   const now = useRef(view);
   const busyNow = useRef(false);
+  const others = useRef(takeOthers);
+  useEffect(() => {
+    others.current = takeOthers;
+  });
 
   const show = useCallback((v: Partial<typeof view>) => {
     now.current = { ...EMPTY, ...v };
@@ -165,8 +173,14 @@ export function useInstall(
         }
         try {
           const preview = await api.previewImport(path, inner);
-          // Nhiều file của cùng một plugin: chỉ giữ bản mới nhất.
-          const same = items.find((x) => x.preview?.pluginId === preview.pluginId);
+          // Nhiều file của cùng một plugin: chỉ giữ bản mới nhất. Gói kèm cấu hình thì giữ
+          // hết, mỗi gói là một bản khác nhau (ví dụ hai bức tranh).
+          const same = preview.hasPreset
+            ? undefined
+            : items.find(
+                (x) =>
+                  x.preview?.pluginId === preview.pluginId && !x.preview.hasPreset,
+              );
           const keepsNew =
             !same?.preview || isNewer(preview.version, same.preview.version);
           const older = { preview: null, message: t("install.older") } as const;
@@ -213,7 +227,7 @@ export function useInstall(
         }
         const zips = paths.filter((p) => p.toLowerCase().endsWith(".zip"));
         if (zips.length > 0) void run(() => openPackages(zips));
-        else onError(t("install.dropZip"));
+        else if (!others.current(paths)) onError(t("install.dropZip"));
       }),
     [api, onError, openPackages, run],
   );
@@ -247,10 +261,13 @@ export function useInstall(
         const done: BatchDone = {
           installed: 0,
           updated: 0,
+          added: 0,
           addFailed: 0,
           instanceId: null,
         };
         const failed: BatchItem[] = [];
+        /** Plugin đã cài trong lượt này: gói sau của nó chỉ còn thêm cấu hình. */
+        const seen = new Set<string>();
         const chosen = items.filter(
           (i) => i.preview && picked.has(i.preview.previewId),
         );
@@ -273,8 +290,11 @@ export function useInstall(
               preview.previewId,
               addToScene(preview),
             );
-            if (preview.currentVersion) done.updated++;
+            if (preview.setupOnly || seen.has(preview.pluginId))
+              done.added += one.instanceId ? 1 : 0;
+            else if (preview.currentVersion) done.updated++;
             else done.installed++;
+            seen.add(preview.pluginId);
             if (one.addFailed) done.addFailed++;
             done.instanceId = one.instanceId ?? done.instanceId;
           } catch (e) {
