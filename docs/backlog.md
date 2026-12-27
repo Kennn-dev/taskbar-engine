@@ -115,3 +115,7 @@ Từ plugin bể cá giấy và bonsai (2026-12-27, chưa làm):
 
 - Đoạn code lặp thêm lần nữa, nên vào thư viện (ADR 0011): vòng nhịp có `pause`/`resume`, canvas theo `taskbarHeight` × `dpr`, báo vùng nhận click, bản lưu `đọc → tính bù → sửa → ghi` (bonsai và thú nuôi gần như giống hệt).
 - Plugin không biết chỗ nào trên taskbar đang có icon, nên bể cá rộng phải tự hạn chế vùng bấm theo bề rộng màn hình. Cân nhắc cho plugin biết khoảng trống của taskbar.
+
+Từ plugin khảo cổ (2026-12-27, chưa làm):
+
+- Đoạn code lặp thêm lần nữa, nên vào thư viện (ADR 0011): kéo thả mảnh ghép có hít vào chỗ, bản lưu đọc lại và gộp trước khi ghi, bảng chữ nhỏ đứng cạnh vật đang trỏ.
