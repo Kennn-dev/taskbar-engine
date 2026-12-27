@@ -114,6 +114,7 @@ export class SoundBoard {
   }
 
   private add(v: Voice): void {
+    this.users.add(v.owner);
     const mine = this.voices.filter((x) => x.owner === v.owner);
     const replaced = v.name === null ? undefined : mine.find((x) => x.name === v.name);
     if (replaced) this.drop(replaced);
