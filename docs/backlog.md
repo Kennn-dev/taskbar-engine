@@ -97,3 +97,4 @@ Từ giao diện mới (2026-12-26, chưa làm):
 - (2026-12-27, bưu điện ống hơi) Lại viết lần nữa, nên vào thư viện (ADR 0011): hàng đợi hỏi đáp lưu trữ có `id`, đọc lại rồi cộng thêm vào sổ chung của plugin, đổi hình học sang canvas theo `dpr`, tay chân hai khúc có khớp.
 - (2026-12-27, ADR 0014) Plugin đang phát tiếng hợp lệ thì tiếng tự phát của mọi plugin (`AudioContext`) cũng lọt ra. Kín hẳn thì phải phát bằng Rust và tắt WebView2 luôn. Làm nếu thấy phiền thật.
 - (2026-12-27, review engine) Hai mẫu lỗi đáng thêm vào skill: lệnh có hạn chờ mà bên kia vẫn chạy sau khi hết hạn thì phải có bước hoàn tác; trạng thái host do overlay điều khiển thì đặt lại khi trang overlay nạp lại.
+- (2026-12-27, phóng tên lửa) Ứng viên cho thư viện (ADR 0011): sổ chung đọc lại rồi gộp, giữ phần chưa ghi được (giống bưu điện); "không ai đụng tới thì tự diễn"; chữ và nét có quầng sáng không cần `shadowBlur`.
