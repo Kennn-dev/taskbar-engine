@@ -102,9 +102,9 @@
   /** Rê chuột vào khách thì hiện tên và số lần ghé, vào bếp thì hiện sổ của quán. */
   function hoverTag(min) {
     const t = TEXT[lang()];
-    if (over === "cook" && !stall.job) return { text: t.total(book.total, book.great), at: 150, min };
+    if (over === "cook" && !stall.seats.some(Boolean)) return { text: t.total(book.total, book.great), at: 120, min };
     if (!cursor || cursor.y < 0 || cursor.y > V.H) return null;
-    const c = stall.seats.find((s) => s && Math.abs(s.x - cursor.x) < (s.who === "sumo" ? 20 : 13));
+    const c = stall.seats.find((s) => s && s.phase !== "happy" && Math.abs(s.x - cursor.x) < (s.who === "sumo" ? 20 : 13));
     if (!c) return null;
     const n = book.visits[c.who] ?? 0;
     return { text: `${t[c.who]} · ${n ? t.visit(n + (c.phase === "enter" || c.phase === "wait" ? 1 : 0)) : t.first}`, at: c.x, min };

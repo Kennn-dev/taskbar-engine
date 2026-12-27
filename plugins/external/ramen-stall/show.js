@@ -16,7 +16,7 @@
   const FEET = 39.5;
   const BOWL_Y = 41;
   const CHEF_REST = 243;
-  const CHEF_POT = 257;
+  const CHEF_POT = 251;
   const BOWL_X = 240;
   const POT_X = 285;
   const LEAN = 1.6; // mép khung hơi xiên
@@ -221,18 +221,17 @@
     function hear(events, stall, w) {
       for (const e of events) {
         const c = e.seat !== undefined ? S.SEATS[e.seat] : 0;
-        const side = c > 150 ? c - 27 : c + 27;
         switch (e.type) {
           case "enter":
             wind = 1;
-            if (e.who === "ninja") say(w.poof, side, 22, { size: 19 });
+            if (e.who === "ninja") say(w.poof, c, 7.5, { size: 17 });
             else if (e.who === "ghost") say(w.boo, 34, 20, { life: 1700, size: 14 });
-            else say(w.hello, 244, 8, { life: 1300, tilt: -0.05 });
+            else if (!stall.job) say(w.hello, POT_X - 4, 8.5, { life: 1300, tilt: -0.05 });
             break;
           case "sit":
             if (e.who === "sumo") {
               quake = 1;
-              say(w.thud, side + (c > 150 ? -8 : 8), 24, { size: 20 });
+              say(w.thud, c, 7.5, { size: 18 });
             }
             break;
           case "drop":
@@ -240,10 +239,10 @@
             break;
           case "lift":
             if (e.how === "right") {
-              say(w.right, POT_X - 18, 10, { size: 18, life: 1300 });
+              say(w.right, POT_X - 4, 10, { size: 17, life: 1300 });
               feel("glad", 1500);
             } else if (e.how === "early" || e.how === "late") {
-              say(w[e.how], POT_X - 22, 10, { size: 15.5, life: 1400 });
+              say(w[e.how], POT_X - 4, 10, { size: 15, life: 1400 });
               feel("oops", 1500);
             } else say(w.lift, POT_X - 6, 11, { size: 16 });
             break;
@@ -262,11 +261,11 @@
             say(w.slide, 206, 26, { size: 17, life: 600, tilt: -0.14 });
             break;
           case "done":
-            say(e.great ? w.great : w.good, side + (c > 150 ? -5 : 5), 21, { size: e.great ? 21 : 16, life: 1700, tilt: -0.16 });
+            say(e.great ? w.great : w.good, c, 7.5, { size: e.great ? 18 : 15, life: 1700, tilt: -0.08 });
             if (e.great) feel("glad", 2600);
             break;
           case "leave":
-            if (e.who === "ninja") say(w.poof, side, 22, { size: 19 });
+            if (e.who === "ninja") say(w.poof, c, 7.5, { size: 17 });
             else say(w.pay, c, 27, { size: 14, life: 800 });
             coins.push({ x: c, t: 0 });
             break;
@@ -290,9 +289,9 @@
       if (eating.length && slurpAt <= 0) {
         const c = eating[Math.floor(rnd() * eating.length)];
         const at = S.SEATS[c.seat];
-        const side = at > 150 || (c.seat < 2 && stall.seats[c.seat + 1]) ? -1 : 1;
         const text = c.who === "sumo" ? w.gulp : c.who === "robot" ? w.zap : w.slurp;
-        say(text, Math.max(20, at + side * (c.who === "sumo" ? 33 : 26)), 17 + rnd() * 8, { size: 13 + rnd() * 4, life: 750 });
+        // Đặt cạnh má, không che mặt: `from` là mép trái của chữ.
+        say(text, at, 17 + rnd() * 7, { from: at + (c.who === "sumo" ? 22 : 13), size: 12 + rnd() * 3, life: 750 });
         slurpAt = 850 + rnd() * 500;
       }
       const job = stall.job;
@@ -314,7 +313,7 @@
     // ---- Vẽ từng lớp ---------------------------------------------------------------------
 
     /** Vẽ một người vào khung tạm rồi dán ra, kèm viền trắng như hình cắt dán. */
-    function sticker(x, cx, fn) {
+    function sticker(x, cx, lift, fn) {
       const k = T.k;
       const g = layer.getContext("2d");
       g.setTransform(1, 0, 0, 1, 0, 0);
@@ -327,15 +326,17 @@
       m.globalCompositeOperation = "source-in";
       m.fillStyle = WHITE;
       m.fillRect(0, 0, mask.width, mask.height);
-      const l = cx - FOLK_W / 2;
-      const t = FEET - (FOLK_H - 4);
-      const w = layer.width / k;
-      const h = layer.height / k;
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        x.drawImage(mask, l + Math.cos(a) * 1.4, t + Math.sin(a) * 1.4, w, h);
+      // Dán đúng vào điểm ảnh: ở taskbar 32 px mà lệch nửa điểm là mặt mũi nhòe hết.
+      const l = Math.round((cx - FOLK_W / 2) * k);
+      const t = Math.round((FEET - (FOLK_H - 4)) * k) + Math.round(lift * k);
+      const rim = Math.max(1, Math.round(1.4 * k));
+      x.save();
+      x.setTransform(1, 0, 0, 1, 0, 0);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]]) {
+        x.drawImage(mask, l + Math.round(dx * rim), t + Math.round(dy * rim));
       }
-      x.drawImage(layer, l, t, w, h);
+      x.drawImage(layer, l, t);
+      x.restore();
       return out;
     }
 
@@ -349,7 +350,7 @@
       }
     }
 
-    function hall(x, stall, look) {
+    function hall(x, stall, look, jolt) {
       const poses = stall.seats.map((c) => c && pose(c, S.FOLK[c.who], beat));
       const heads = [];
       // Ai được khen thì cả khung phía sau bừng sáng, nét tập trung dồn vào họ.
@@ -364,7 +365,7 @@
         if (!c) return;
         const who = FOLKS[c.who];
         const vanish = c.who === "ninja" && (c.phase === "enter" ? c.t < 260 : c.phase === "leave" && c.t > 160);
-        if (!vanish) heads[i] = sticker(x, c.x, (g) => who.body(g, poses[i], T));
+        if (!vanish) heads[i] = sticker(x, c.x, jolt, (g) => who.body(g, poses[i], T));
       });
       // Mặt quầy che chân khách.
       const k = T.k;
@@ -409,7 +410,9 @@
     function noren(x, name) {
       const letters = [...(name || "RAMEN")];
       const w = (HALL.r - HALL.l) / letters.length;
-      x.font = `11px ${FONT}`;
+      // Tên có dấu thì hạ xuống và nhỏ đi một chút cho dấu khỏi bị khung cắt.
+      const marks = /[^\x20-\x7e]/.test(letters.join(""));
+      x.font = `${marks ? 9 : 11}px ${FONT}`;
       x.textAlign = "center";
       x.textBaseline = "middle";
       letters.forEach((ch, i) => {
@@ -427,7 +430,7 @@
         x.lineWidth = 0.6;
         x.stroke();
         x.fillStyle = WHITE;
-        x.fillText(ch, l + w / 2 + s * 0.5, 6.6);
+        x.fillText(ch, l + w / 2 + s * 0.5, marks ? 7.6 : 6.6);
       });
     }
 
@@ -435,26 +438,23 @@
       const mine = job && job.seat === c.seat;
       if (job && job.step === "slide" && mine) return;
       const list = mine ? c.order.filter((kind) => !job.on.includes(kind)) : [];
-      const w = list.length ? 9 + list.length * 11.5 : 17;
-      const base = c.who === "sumo" ? 24 : 14;
-      // Ghế trong cùng sát mép khung nên bong bóng nằm bên trái.
-      const dir = c.seat === 2 ? -1 : 1;
-      const cx = c.x + dir * (base + w / 2 + 2);
+      const w = list.length ? 9 + list.length * 9.8 : 17;
+      const cx = Math.min(HALL.r - w / 2 - 4, c.x + (c.who === "sumo" ? 22 : 14) + w / 2 + 2);
       const cy = 20.5;
       const h = 8.6;
       x.beginPath();
       x.ellipse(cx, cy, w / 2 + 1.5, h, 0, 0, 7);
       ink(x, WHITE, 2.4);
       x.beginPath();
-      x.moveTo(cx - dir * (w / 2 - 1), cy + 3);
-      x.lineTo(cx - dir * (w / 2 + 5), cy + 7);
-      x.lineTo(cx - dir * (w / 2 - 4), cy + 6.4);
+      x.moveTo(cx - (w / 2 - 1), cy + 3);
+      x.lineTo(cx - (w / 2 + 5), cy + 7);
+      x.lineTo(cx - (w / 2 - 4), cy + 6.4);
       x.closePath();
       ink(x, WHITE, 1.2);
       x.beginPath();
       x.ellipse(cx, cy, w / 2 + 1.5, h, 0, 0, 7);
       ink(x, WHITE, 0);
-      if (list.length) list.forEach((kind, i) => K.topping(x, kind, cx + (i - (list.length - 1) / 2) * 11.5, cy, 0.68));
+      if (list.length) list.forEach((kind, i) => K.topping(x, kind, cx + (i - (list.length - 1) / 2) * 9.8, cy, 0.62));
       else {
         x.fillStyle = BLACK;
         const n = mine ? 3 : 1 + (Math.floor(beat / 500) % 3);
@@ -494,16 +494,16 @@
           a.look = -1;
           a.nod = Math.sin(t / 110) * 0.6;
         } else if (step === "empty") {
-          a.far = { x: POT_X - 17 - chefX, y: -32 + 9.5 + Math.sin(beat / 200) * 0.8 };
+          a.far = { x: POT_X - 21 - chefX, y: -32 + 9.5 + Math.sin(beat / 200) * 0.8 };
           a.look = 1;
         } else if (step === "boil") {
-          a.far = { x: POT_X - 17 - chefX, y: -21.5 };
+          a.far = { x: POT_X - 21 - chefX, y: -21.5 };
           a.look = 1;
           if (calm) a.mood = "keen";
           a.nod = Math.max(0, Math.sin(beat / 250)) * 1.2;
           a.near = { x: -5, y: -4 };
         } else if (step === "lift") {
-          a.far = { x: POT_X - 17 - chefX, y: -21.5 - liftOf(job) };
+          a.far = { x: POT_X - 21 - chefX, y: -21.5 - liftOf(job) };
           a.look = 1;
         } else if (step === "top") {
           a.near = { x: -11, y: -3 };
@@ -549,9 +549,13 @@
       const job = stall.job;
       const step = job?.step;
       const k = T.k;
+      x.save();
+      x.beginPath();
+      x.rect(262, 0, 60, H);
+      x.clip();
       if (look.on && step === "empty") focus(x, POT_X, 27, 19, 18, 60, Math.floor(beat / 220) % 3, 22);
       if (look.on && step === "boil" && S.cooked(job.t) === "right") focus(x, POT_X, 27, 19, 18, 60, Math.floor(beat / 90) % 4, 30);
-      if (look.on && step === "ready") focus(x, BOWL_X, 30, 20, 17, 60, Math.floor(beat / 220) % 3, 22);
+      x.restore();
       lantern(x, look.sold);
       K.chef(x, chefX, FEET, acting(stall), T);
       x.drawImage(page, 212 * k, TOP * k, 100 * k, (H - TOP) * k, 212, TOP, 100, H - TOP);
@@ -564,7 +568,9 @@
       if (step === "boil") gauge(x, job.t);
       if (["empty", "boil", "lift", "top", "ready"].includes(step)) {
         const landed = job.on.filter((_, i) => !flying.some((f) => f.slot === i));
-        K.bowl(x, BOWL_X, BOWL_Y, { on: landed, left: 1, noodles: step === "top" || step === "ready" }, T);
+        // Tô xong rồi thì nhún nhảy đòi bưng.
+        const hop = step === "ready" ? Math.abs(Math.sin(beat / 170)) * 2 : 0;
+        K.bowl(x, BOWL_X, BOWL_Y - hop, { on: landed, left: 1, noodles: step === "top" || step === "ready" }, T);
       }
     }
 
@@ -661,7 +667,7 @@
       x.clip();
       if (jolt) x.drawImage(page, 0, 0, 214 * k, H * k, 0, jolt, 214, H);
       x.translate(0, jolt);
-      hall(x, stall, look);
+      hall(x, stall, look, jolt);
       x.restore();
       x.save();
       frame(x, COOK);
@@ -703,9 +709,9 @@
         const throb = 0.3 + 0.7 * Math.abs(Math.sin(beat / 200));
         const cue = (text, at) => shout(x, { text, at, y: 9.5 - throb, size, tilt: -0.07 }, 0.5);
         if (!shouts.some((s) => s.at > 212 && s.t < s.life * 0.8)) {
-          if (job.step === "empty") cue(look.words.put, POT_X - 3);
+          if (job.step === "empty") cue(look.words.put, POT_X + 1);
           else if (job.step === "boil" && S.cooked(job.t) === "right") cue(look.words.take, POT_X + 4);
-          else if (job.step === "ready") cue(look.words.serve, BOWL_X + 16);
+          else if (job.step === "ready") cue(look.words.serve, POT_X - 4);
         }
       }
       if (look.sfx) {
@@ -713,7 +719,7 @@
           const size = Math.max(s.size, look.min);
           x.font = `${size}px ${FONT}`;
           const half = x.measureText(s.text).width / 2 + 3;
-          shout(x, { ...s, size, at: clamp(s.at, half, W - half) }, s.t / s.life);
+          shout(x, { ...s, size, at: clamp(s.from ? s.from + half : s.at, half, W - half) }, s.t / s.life);
         }
       }
     }

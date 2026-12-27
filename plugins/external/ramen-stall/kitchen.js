@@ -141,7 +141,7 @@
       x.strokeStyle = BLACK;
       x.beginPath();
       x.moveTo(-4, by);
-      x.lineTo(-17, by - 5);
+      x.lineTo(-21, by - 5);
       x.stroke();
       x.beginPath();
       x.moveTo(-5, by);

@@ -7,11 +7,11 @@
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
 
-### 2026-12-27 · Plugin đố chữ xưởng in (xong) và quán ramen đêm (dở dang) (Nhat yêu cầu, ngoài plan) · ⏸ dừng, chờ Nhat
-- `letterpress-word`: xong, đã chạy trong Chromium với host giả. Chưa chạy trên taskbar thật. Chữ dùng font OFL và Apache-2.0, giấy phép kèm trong gói.
-- `ramen-stall`: có luật quán, hình và phần nối host; chưa duyệt hình cả trang, chưa có `icon.png`, test host, tài liệu QA, zip. Chưa cài được.
+### 2026-12-27 · Plugin đố chữ xưởng in và quán ramen đêm (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
+- Đã làm: hai plugin bên thứ ba trong `plugins/external/`: `letterpress-word` (in chữ rời) và `ramen-stall` (manga đen trắng). Không đụng engine hay spec, không thêm thư viện. Chữ dùng font OFL và Apache-2.0, giấy phép kèm trong gói; hình vẽ bằng code.
+- Đã chạy: Chromium với host giả, taskbar 32 và 48 px. Chưa chạy trên taskbar thật.
 - Review: không cần, rủi ro thấp (chỉ thêm plugin).
-- Cần Nhat: docs/qa/letterpress-word.md; có làm tiếp quán ramen không.
+- Cần Nhat: docs/qa/letterpress-word.md, docs/qa/ramen-stall.md.
 
 ### 2026-12-27 · Plugin nghe nhạc, xem mức bận, phát tiếng (Nhat yêu cầu, ngoài plan) · ⏸ chờ Nhat duyệt spec và QA tay
 - Đã làm: tín hiệu `media.nowPlaying` và `sys.load`; khuôn `request` → `result` với `media.control` và `audio.play`; quyền, công tắc tiếng ở Cài đặt, ở từng plugin và ở khay; host giả `npm run mock` để viết plugin không cần Windows.

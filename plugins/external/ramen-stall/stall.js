@@ -4,7 +4,7 @@
   "use strict";
 
   const TOPPINGS = ["egg", "nori", "naruto", "chili"];
-  const SEATS = [36, 103, 170];
+  const SEATS = [30, 94, 158];
   const DOOR = -26;
 
   /** `walk`: u mỗi giây. `eat`: ăn bao lâu. `extra`: gọi thêm mấy món rắc. `often`: hay ghé cỡ nào. */
@@ -12,7 +12,7 @@
     salary: { walk: 34, eat: 5200, extra: 2, often: 5 },
     student: { walk: 42, eat: 5600, extra: 2, often: 5 },
     granny: { walk: 11, eat: 1900, extra: 1, often: 4 },
-    sumo: { walk: 22, eat: 2600, extra: 3, often: 3 },
+    sumo: { walk: 22, eat: 2600, extra: 2, often: 3 },
     robot: { walk: 26, eat: 4600, extra: 1, often: 3 },
     ghost: { walk: 18, eat: 5000, extra: 1, often: 2 },
     ninja: { walk: Infinity, eat: 1300, extra: 2, often: 2 },
