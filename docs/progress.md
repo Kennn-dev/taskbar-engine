@@ -55,6 +55,10 @@
 - Cần Nhat: docs/qa/focus-candle.md, docs/qa/clay-hens.md.
 - Review: không cần — rủi ro thấp (chỉ hình trong hai plugin).
 - Cần Nhat: docs/qa/neon-street.md, docs/qa/night-train.md.
+### 2026-12-27 · Plugin bể cá giấy và bonsai thủy mặc (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
+- Đã làm: `plugins/external/paper-aquarium` và `plugins/external/ink-bonsai`, cài bằng zip. Không đụng engine hay spec. Toàn bộ hình vẽ bằng code trong plugin.
+- Đã chạy: Chromium với host giả (cùng sandbox và CSP), taskbar 32 px. Chưa chạy trên Windows thật. Chưa có người review lại.
+- Cần Nhat: docs/qa/paper-aquarium.md 41.1–41.10, docs/qa/ink-bonsai.md 42.1–42.12.
 
 ### 2026-12-27 · Plugin nghe nhạc, xem mức bận, phát tiếng (Nhat yêu cầu, ngoài plan) · ⏸ chờ Nhat duyệt spec và QA tay
 - Đã làm: tín hiệu `media.nowPlaying` và `sys.load`; khuôn `request` → `result` với `media.control` và `audio.play`; quyền, công tắc tiếng ở Cài đặt, ở từng plugin và ở khay; host giả `npm run mock` để viết plugin không cần Windows.

@@ -115,6 +115,8 @@ Từ plugin phố neon và tàu đêm (2026-12-27, chưa làm):
 - Đoạn code lặp giữa `neon-street`, `night-train`, `weather-fall`, nên vào thư viện (ADR 0011): khung nhận tin từ host, canvas phủ đúng taskbar theo `dpr`, vòng lặp vẽ có hai tốc độ, dãy số ngẫu nhiên cố định theo hạt giống.
 - Dò nhịp trống từ `audio.bands` (`neon-street/pulse.js`) và đồng hồ chạy mượt từ tín hiệu `time` (`night-train/main.js`) là thứ plugin khác cũng cần.
 - Phố neon: nhạc có bass dày thì đôi khi nhịp bắt sớm khoảng 0,1 giây.
+- (2026-12-27, ADR 0014) Plugin đang phát tiếng hợp lệ thì tiếng tự phát của mọi plugin (`AudioContext`) cũng lọt ra. Kín hẳn thì phải phát bằng Rust và tắt WebView2 luôn. Làm nếu thấy phiền thật.
+- (2026-12-27, review engine) Hai mẫu lỗi đáng thêm vào skill: lệnh có hạn chờ mà bên kia vẫn chạy sau khi hết hạn thì phải có bước hoàn tác; trạng thái host do overlay điều khiển thì đặt lại khi trang overlay nạp lại.
 
 Từ plugin bể cá giấy và bonsai (2026-12-27, chưa làm):
 
