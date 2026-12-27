@@ -6,6 +6,9 @@ import { defaultLater, InstanceRuntime, type Later } from "./InstanceRuntime";
 import type { ChannelFactory, HostBridge } from "./ports";
 import { realClock, SPEC_LIMITS, Watchdog, type Clock, type FailReason } from "./Watchdog";
 
+/** Chuột rời vùng click bao lâu thì vẫn coi là người dùng đang đụng tới plugin (spec mục 7b). */
+export const TOUCH_GRACE_MS = 5000;
+
 type CursorPayload = { x: number; y: number; [k: string]: unknown };
 
 function same(a: unknown, b: unknown): boolean {
@@ -30,6 +33,8 @@ export class RuntimeManager {
   private readonly hits: HitRegionReporter;
   /** Instance được host chọn nhận chuột (event `capture-target`). */
   private captureTarget: string | null = null;
+  /** Lúc instance thôi nhận chuột gần nhất. */
+  private readonly releasedAt = new Map<string, number>();
   private readonly highlight: Highlight;
   /** Instance đang được sửa. Giữ cả khi nó tạm rời cảnh, để quay lại là có viền. */
   private highlighted: string | null = null;
@@ -39,7 +44,9 @@ export class RuntimeManager {
     private readonly bridge: HostBridge,
     private readonly createChannel: ChannelFactory,
     private readonly later: Later = defaultLater,
-    clock: Clock = realClock,
+    private readonly clock: Clock = realClock,
+    /** Có instance vừa đổi trạng thái: việc đang làm giúp nó có thể phải dừng. */
+    private readonly onChanged: () => void = () => {},
   ) {
     this.highlight = new Highlight(container);
     this.watchdog = new Watchdog({
@@ -74,6 +81,7 @@ export class RuntimeManager {
     this.setPaused(state.paused || !state.visible);
     this.publishSubscriptions();
     this.drawHighlight();
+    this.onChanged();
   }
 
   /** Gỡ mọi instance của plugin; lần `apply` sau dựng lại từ đầu (file của nó vừa đổi). */
@@ -83,6 +91,7 @@ export class RuntimeManager {
       this.drop(rt);
       this.runtimes.delete(id);
     }
+    this.onChanged();
   }
 
   /** Viền quanh instance đang được sửa; `null` là bỏ. */
@@ -127,9 +136,10 @@ export class RuntimeManager {
   }
 
   private create(inst: ResolvedInstance, state: OverlayState): InstanceRuntime {
-    const rt = new InstanceRuntime(inst, state, this.bridge, this.createChannel, this.later, () =>
-      this.hits.touch(),
-    );
+    const rt = new InstanceRuntime(inst, state, this.bridge, this.createChannel, this.later, () => {
+      this.hits.touch();
+      this.onChanged();
+    });
     rt.mount(this.container);
     this.runtimes.set(inst.id, rt);
     this.hungPlugins.delete(inst.pluginId);
@@ -142,11 +152,13 @@ export class RuntimeManager {
     const old = rt.instance;
     if (!same(old.settings, inst.settings)) rt.updateSettings(inst.settings);
     if (old.interactionEnabled !== inst.interactionEnabled) rt.setInteraction(inst.interactionEnabled);
+    if (!same(old.capabilities, inst.capabilities)) rt.setCapabilities(inst.capabilities);
     const placeChanged = !same(old.layout, inst.layout) || old.opacity !== inst.opacity;
     if (placeChanged || !same(rt.overlayState, state)) rt.resize(state, inst);
   }
 
   private drop(rt: InstanceRuntime): void {
+    this.releasedAt.delete(rt.id);
     this.watchdog.untrack(rt);
     if (rt.state !== "destroyed") rt.destroy();
   }
@@ -185,6 +197,7 @@ export class RuntimeManager {
     }
     this.hits.touch();
     this.publishSubscriptions();
+    this.onChanged();
   }
 
   setPaused(paused: boolean): void {
@@ -199,6 +212,7 @@ export class RuntimeManager {
     }
     // Cũng là bước cuối của `apply`: hình học, thứ tự lớp, tương tác có thể đã đổi.
     this.hits.touch();
+    this.onChanged();
   }
 
   /** Plugin báo vùng nhận click (dữ liệu chưa kiểm). */
@@ -209,8 +223,20 @@ export class RuntimeManager {
 
   /** Host chọn instance nhận chuột; `null` là không ai. */
   setCaptureTarget(id: string | null): void {
+    const before = this.captureTarget;
+    if (before && before !== id) this.releasedAt.set(before, this.clock.now());
     this.captureTarget = id;
     for (const rt of this.runtimes.values()) rt.setCaptured(rt.id === id);
+  }
+
+  /** Người dùng đang (hoặc vừa) đụng tới instance. */
+  recentlyTouched(rt: InstanceRuntime): boolean {
+    if (this.captureTarget === rt.id) return true;
+    const at = this.releasedAt.get(rt.id);
+    if (at === undefined) return false;
+    const ago = this.clock.now() - at;
+    // Âm khi đồng hồ máy bị chỉnh lùi.
+    return ago >= 0 && ago <= TOUCH_GRACE_MS;
   }
 
   private hitRegions(): InstanceRegionsDto[] {

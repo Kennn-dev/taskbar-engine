@@ -266,8 +266,8 @@ src-tauri/src/
     fs_plugin_repository.rs, zip_package_reader.rs, json_scene_repository.rs (+ migrations),
     fs_asset_store.rs, json_kv_store.rs, plugin_protocol.rs (bể origin tdpN + CSP + Connection-Allowlist, ADR 0010), dev_folder_watcher.rs,
     tauri_event_publisher.rs, log_sink.rs
-    win32/   {system_probe.rs, overlay_surface.rs, win_events.rs, fonts.rs, webview_processes.rs}
-    signals/ {cursor.rs, time.rs, system.rs, audio.rs, brightness.rs, mic.rs}
+    win32/   {system_probe.rs, overlay_surface.rs, win_events.rs, fonts.rs, webview_processes.rs, media.rs, sys_load.rs, webview_audio.rs}
+    signals/ {cursor.rs, time.rs, system.rs, audio.rs, brightness.rs, mic.rs, now_playing.rs, sys_load.rs}
   presentation/
     commands/ {catalog.rs, scenes.rs, global.rs, overlay.rs, dev.rs, backup.rs}
     tray.rs
@@ -275,8 +275,9 @@ src/
   shared/bindings.ts          # SINH TỰ ĐỘNG từ Rust (tauri-specta), không sửa tay
   shared/protocol.ts          # giao thức plugin (theo spec)
   overlay/
-    domain/  {InstanceRuntime.ts, RuntimeManager.ts, Watchdog.ts, HitRegions.ts, geometry.ts}
-    adapters/{TauriHostBridge.ts, IframeChannel.ts}
+    domain/  {InstanceRuntime.ts, RuntimeManager.ts, Watchdog.ts, HitRegions.ts, geometry.ts,
+              HostRequests.ts, SoundBoard.ts}   # plugin nhờ host làm việc, phát tiếng (ADR 0014)
+    adapters/{TauriHostBridge.ts, IframeChannel.ts, WebAudioPlayer.ts}
     MessageRouter.ts, main.ts
   settings/
     api/client.ts             # bọc bindings, xử lý AppError

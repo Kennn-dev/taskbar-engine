@@ -200,6 +200,11 @@ impl Scene {
         Ok(())
     }
 
+    pub fn set_sound(&mut self, id: &InstanceId, v: bool) -> Result<(), SceneError> {
+        self.get_mut(id)?.set_sound(v);
+        Ok(())
+    }
+
     pub fn set_opacity(&mut self, id: &InstanceId, o: Opacity) -> Result<(), SceneError> {
         self.get_mut(id)?.set_opacity(o);
         Ok(())

@@ -317,13 +317,30 @@ describe("vị trí", () => {
     f.book.global.allowClicks = false;
     await act(async () => f.changed());
     expect(input("[data-interactive]").disabled).toBe(true);
-    await click("[data-open-clicks]");
+    await click('[data-open-global="interactive"]');
     expect(q("[data-allow-clicks]")).not.toBeNull();
     cleanup();
     const g = fake(1);
     g.plugins = [{ ...debug, interactive: false }];
     await show(g);
     expect(q("[data-interactive]")).toBeNull();
+  });
+
+  it("sound_only_for_plugins_that_ask_and_explained_when_off_globally", async () => {
+    const f = fake(1);
+    await show(f);
+    expect(q("[data-sound]")).toBeNull();
+    f.plugins = [
+      { ...debug, capabilities: [{ kind: "action", name: "audio.play" }] },
+    ];
+    await act(async () => f.changed());
+    await click("[data-sound]");
+    expect(f.api.scenes.setInstanceSound).toHaveBeenCalledWith("i0", false);
+    f.book.global.allowSound = false;
+    await act(async () => f.changed());
+    expect(input("[data-sound]").disabled).toBe(true);
+    await click('[data-open-global="sound"]');
+    expect(q("[data-allow-sound]")).not.toBeNull();
   });
 
   it("map_selects_and_hides_plugins_that_do_not_run", async () => {
