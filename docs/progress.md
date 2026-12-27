@@ -15,6 +15,9 @@
 - Review: PASS_WITH_NOTES (0 cao, 7 trung bình, 8 thấp), đã sửa hết, có test cho phần không thuộc Win32.
 - Cần Nhat: duyệt đề xuất spec, rồi docs/qa/host-actions.md.
 - Session sau bắt đầu từ: Nhat đồng ý thì chạy `/spec-change` với đúng lời văn trong đề xuất.
+### 2026-12-27 · Plugin ngoài: mini golf và múa rối nước (Nhat giao làm đêm, ngoài plan) · ⏸ chờ QA tay
+- `plugins/external/mini-golf` và `plugins/external/water-puppets`, cài bằng zip, không đụng engine hay spec. Mới chạy trên taskbar giả lập.
+- Cần Nhat: docs/qa/mini-golf.md, docs/qa/water-puppets.md.
 
 ### 2026-12-26 · Thú nuôi ảo 1.1.1: bấm trứng đang ấp có phản hồi · ⏸ chờ QA tay
 - Nhat bấm vào trứng mà không thấy gì: trứng đang ấp (1 giờ) bỏ qua mọi cú bấm. Nay trứng lắc và hiện "Đang ấp…", cả ở cú chạm đầu tiên. Bản lưu không đổi. Test đỏ trước.

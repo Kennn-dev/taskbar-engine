@@ -1,0 +1,34 @@
+{
+  "id": "nhat.mini-golf",
+  "name": { "vi": "Mini golf", "en": "Mini golf" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Nhat",
+  "description": {
+    "vi": "Sân golf chín hố vẽ trên giấy bản vẽ kỹ thuật. Kéo rồi thả để đánh bóng qua cánh quạt, hồ nước, cửa trượt; kỷ lục được giữ lại. Để yên thì người chơi golf tự chơi. Cần bật cho phép click",
+    "en": "A nine-hole course drafted on blueprint paper. Drag and let go to putt past windmills, ponds and sliding gates; your best scores are kept. Left alone, the golfer plays by himself. Needs clicks turned on"
+  },
+  "entry": "index.html",
+  "icon": "icon.png",
+  "layout": {
+    "default": "region",
+    "allowed": ["region"],
+    "defaultRegion": { "from": 0.01, "to": 0.33 },
+    "wantsOverflow": false
+  },
+  "interactive": true,
+  "signals": [],
+  "permissions": { "network": [] },
+  "settings": [
+    { "key": "paper", "type": "select", "label": { "vi": "Loại giấy", "en": "Paper" }, "default": "blue",
+      "options": [
+        { "value": "blue", "label": { "vi": "Bản in xanh", "en": "Blueprint" } },
+        { "value": "white", "label": { "vi": "Giấy can trắng", "en": "White print" } },
+        { "value": "black", "label": { "vi": "Bảng đen", "en": "Blackboard" } }
+      ] },
+    { "key": "guide", "type": "boolean", "label": { "vi": "Đường ngắm dài", "en": "Long aiming line" }, "default": true,
+      "description": { "vi": "Tắt đi thì khó hơn: không thấy trước bóng dội vào đâu", "en": "Turn off for a harder game: no preview of the bounce" } },
+    { "key": "autoplay", "type": "boolean", "label": { "vi": "Tự chơi khi để yên", "en": "Play by itself when left alone" }, "default": true,
+      "description": { "vi": "Sau 1 phút rưỡi không đụng tới. Bấm vào là quay lại ván của bạn", "en": "After a minute and a half without input. Click to return to your own game" } }
+  ]
+}
