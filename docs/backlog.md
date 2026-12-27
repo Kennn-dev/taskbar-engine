@@ -124,3 +124,5 @@ Từ plugin khảo cổ (2026-12-27, chưa làm):
 Từ plugin cỗ máy dây chuyền (2026-12-27, chưa làm):
 - Ứng viên cho thư viện: chỉ vẽ lại đoạn taskbar có gì đổi (`chain-machine/main.js`), hợp với plugin phủ cả chiều ngang mà mỗi lúc chỉ một chỗ động; cơ học bi và ray (`physics.js`).
 - (2026-12-27, phóng tên lửa) Ứng viên cho thư viện (ADR 0011): sổ chung đọc lại rồi gộp, giữ phần chưa ghi được (giống bưu điện); "không ai đụng tới thì tự diễn"; chữ và nét có quầng sáng không cần `shadowBlur`.
+- (2026-12-27, ADR 0014) Plugin đang phát tiếng hợp lệ thì tiếng tự phát của mọi plugin (`AudioContext`) cũng lọt ra. Kín hẳn thì phải phát bằng Rust và tắt WebView2 luôn. Làm nếu thấy phiền thật.
+- (2026-12-27, review engine) Hai mẫu lỗi đáng thêm vào skill: lệnh có hạn chờ mà bên kia vẫn chạy sau khi hết hạn thì phải có bước hoàn tác; trạng thái host do overlay điều khiển thì đặt lại khi trang overlay nạp lại.
