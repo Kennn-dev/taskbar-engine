@@ -69,7 +69,7 @@
       const go = ease((w.t - 0.4) / 0.9);
       w.beat += dt * (9 + 4 * Math.sin(w.t * 1.3));
       w.x += w.way * (40 + 22 * Math.sin(w.t * 1.9)) * go * dt;
-      w.lift = go * (6 + 4.6 * Math.sin(w.t * 2.7) + 1.6 * Math.sin(w.beat));
+      w.lift = go * (4.6 + 3.4 * Math.sin(w.t * 2.7) + 1.2 * Math.sin(w.beat));
       w.turn = 0.22 * Math.sin(w.t * 2.1) * go;
       return m.act(parts, { beat: 0.62 - 0.55 * Math.cos(w.beat) });
     },
