@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
 import { MessageRouter } from "./MessageRouter";
+import { HostRequests } from "./domain/HostRequests";
 import { RuntimeManager } from "./domain/RuntimeManager";
-import { FakeBridge, FakeChannel, instance, state } from "./domain/testkit";
+import { SoundBoard } from "./domain/SoundBoard";
+import { FakeBridge, FakeChannel, FakePlayer, instance, state } from "./domain/testkit";
 
 let bridge: FakeBridge;
 let manager: RuntimeManager;
@@ -36,7 +38,9 @@ beforeEach(() => {
     state(),
   );
   for (const f of container.querySelectorAll("iframe")) f.dispatchEvent(new Event("load"));
-  router = new MessageRouter(manager, bridge);
+  const sounds = new SoundBoard(new FakePlayer(), (on) => bridge.setAudible(on));
+  const requests = new HostRequests(bridge, sounds, (rt) => manager.recentlyTouched(rt));
+  router = new MessageRouter(manager, bridge, requests);
 });
 
 describe("MessageRouter", () => {
@@ -51,6 +55,18 @@ describe("MessageRouter", () => {
     router.handle(event(channels.get("b")!.win, { td: 1, kind: "ready" }, "null"));
     expect(manager.get("b")!.state).toBe("ready");
     expect(manager.get("a")!.state).toBe("loading");
+  });
+
+  it("request_gets_exactly_one_result_with_its_id", async () => {
+    const a = channels.get("a")!;
+    router.handle(event(a.win, { td: 1, kind: "ready" }));
+    router.handle(event(a.win, { td: 1, kind: "request", id: "r1", data: { name: "lamp.blink" } }));
+    // Không có `id` thì không biết trả lời ai.
+    router.handle(event(a.win, { td: 1, kind: "request", data: { name: "lamp.blink" } }));
+    await flush();
+    const results = a.sent.filter((m) => m.kind === "result");
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({ id: "r1", data: { ok: false, code: "unsupported" } });
   });
 
   it("ignores_malformed", () => {

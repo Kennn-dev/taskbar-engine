@@ -4,7 +4,7 @@
 use serde_json::Value;
 use std::collections::BTreeSet;
 
-use super::capabilities::KnownCapabilities;
+use super::capabilities::{HostAction, KnownCapabilities};
 use super::manifest::{ApiVersion, LayoutKind, LayoutSpec, PluginVersion, RegionSpec};
 pub use super::manifest::{Manifest, ManifestError, RawManifest};
 use super::permissions::{Hostname, Permissions};
@@ -75,6 +75,10 @@ impl<'a> ManifestValidator<'a> {
             Value::Null => false,
             v => v.as_bool().ok_or_else(|| bad("interactive"))?,
         };
+        let actions = actions(raw.get("capabilities"), raw.get("optionalCapabilities"))?;
+        if !interactive && actions.iter().any(|a| a.needs_interaction()) {
+            return Err(bad("interactive"));
+        }
         let permissions = permissions(raw.get("permissions"))?;
         let settings = SettingSchema::parse(raw.get("settings"), self.known, files)?;
 
@@ -91,6 +95,7 @@ impl<'a> ManifestValidator<'a> {
             signals,
             optional_signals,
             interactive,
+            actions,
             permissions,
             settings,
         })
@@ -118,6 +123,30 @@ impl<'a> ManifestValidator<'a> {
             .filter(|s| self.known.knows_signal(s))
             .collect())
     }
+}
+
+/// Việc bắt buộc mà app chưa biết → `NeedsNewerApp`; việc tùy chọn chưa biết thì bỏ qua.
+/// Tên cùng dạng với tên tín hiệu.
+fn actions(required: &Value, optional: &Value) -> Result<BTreeSet<HostAction>, ManifestError> {
+    let mut found = BTreeSet::new();
+    let mut missing = Vec::new();
+    for name in signal_names(required, "capabilities")? {
+        match HostAction::from_name(name.as_str()) {
+            Some(a) => {
+                found.insert(a);
+            }
+            None => missing.push(name.as_str().to_owned()),
+        }
+    }
+    if !missing.is_empty() {
+        return Err(ManifestError::NeedsNewerApp { missing });
+    }
+    found.extend(
+        signal_names(optional, "optionalCapabilities")?
+            .iter()
+            .filter_map(|n| HostAction::from_name(n.as_str())),
+    );
+    Ok(found)
 }
 
 fn asset(v: &Value, field: &str) -> Result<AssetPath, ManifestError> {
@@ -343,6 +372,63 @@ mod tests {
         let m = validate(v).unwrap();
         let names: Vec<&str> = m.optional_signals().iter().map(|s| s.as_str()).collect();
         assert_eq!(names, vec!["audio"]);
+    }
+
+    fn acting(capabilities: Value, optional: Value) -> Value {
+        let mut v = full();
+        v["interactive"] = json!(true);
+        v["capabilities"] = capabilities;
+        v["optionalCapabilities"] = optional;
+        v
+    }
+
+    #[test]
+    fn collects_required_and_optional_actions() {
+        let m = validate(acting(
+            json!(["audio.play"]),
+            json!(["media.control", "lamp.blink"]),
+        ))
+        .unwrap();
+        assert_eq!(
+            m.actions().iter().copied().collect::<Vec<_>>(),
+            HostAction::ALL
+        );
+        assert!(validate(full()).unwrap().actions().is_empty());
+    }
+
+    #[test]
+    fn rejects_unknown_required_action() {
+        assert_eq!(
+            validate(acting(json!(["audio.play", "lamp.blink"]), json!([]))).unwrap_err(),
+            ManifestError::NeedsNewerApp {
+                missing: vec!["lamp.blink".into()]
+            }
+        );
+    }
+
+    #[test]
+    fn rejects_malformed_action_lists_and_actions_without_clicks() {
+        let field = |v: Value| match validate(v).unwrap_err() {
+            ManifestError::InvalidField { field } => field,
+            e => panic!("{e:?}"),
+        };
+        assert_eq!(
+            field(acting(json!("audio.play"), json!([]))),
+            "capabilities"
+        );
+        assert_eq!(
+            field(acting(json!([]), json!(["Audio Play"]))),
+            "optionalCapabilities"
+        );
+        for (req, opt) in [
+            (json!(["audio.play"]), json!([])),
+            (json!([]), json!(["media.control"])),
+        ] {
+            assert_eq!(
+                field(with(acting(req, opt), "/interactive", json!(false))),
+                "interactive"
+            );
+        }
     }
 
     #[test]
