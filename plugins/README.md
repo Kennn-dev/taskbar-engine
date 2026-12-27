@@ -42,6 +42,7 @@ git archive --format=zip -o thu-nuoi-ao-1.1.1.zip HEAD:plugins/external/virtual-
 | `mini-golf` | Mini golf | không |
 | `neon-street` | Phố neon | `audio` |
 | `night-train` | Tàu đêm | `time` |
+| `o-an-quan` | Ô ăn quan | không |
 | `paper-aquarium` | Bể cá giấy | `cursor` |
 | `ramen-stall` | Quán ramen đêm | `cursor` |
 | `star-chart` | Bản đồ sao | không |
@@ -50,3 +51,4 @@ git archive --format=zip -o thu-nuoi-ao-1.1.1.zip HEAD:plugins/external/virtual-
 | `virtual-pet` | Thú nuôi ảo | không |
 | `water-puppets` | Múa rối nước | không |
 | `weather-island` | Đảo thời tiết | `cursor`, mạng: `api.open-meteo.com` |
+| `zellige-clock` | Đồng hồ gạch | `time`, `cursor` |
