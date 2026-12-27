@@ -152,6 +152,11 @@ describe("client", () => {
   });
 
   it("backup_and_plugin_calls_reach_their_commands", async () => {
+    vi.mocked(open).mockResolvedValueOnce(["D:/a.zip", "D:/b.zip"]);
+    expect(await tauriPluginsApi.pickPackages()).toEqual(["D:/a.zip", "D:/b.zip"]);
+    expect(vi.mocked(open).mock.lastCall?.[0]).toMatchObject({ multiple: true });
+    vi.mocked(open).mockResolvedValueOnce(null);
+    expect(await tauriPluginsApi.pickPackages()).toEqual([]);
     vi.mocked(open).mockResolvedValueOnce("D:/b.zip");
     expect(await tauriBackupApi.pick()).toBe("D:/b.zip");
     expect((await tauriBackupApi.preview("D:/b.zip")).previewId).toBe("b");

@@ -39,10 +39,11 @@ pub enum AppErrorCode {
     BackupTooLarge,
     NothingToUndo,
     EraseFailed,
+    TooManyPackages,
 }
 
 impl AppErrorCode {
-    pub const ALL: [AppErrorCode; 27] = [
+    pub const ALL: [AppErrorCode; 28] = [
         Self::ZipUnsafePath,
         Self::ZipTooLarge,
         Self::ZipTooManyFiles,
@@ -70,6 +71,7 @@ impl AppErrorCode {
         Self::BackupTooLarge,
         Self::NothingToUndo,
         Self::EraseFailed,
+        Self::TooManyPackages,
     ];
 
     /// Câu báo lỗi cho người dùng. UI settings có bản dịch riêng theo `code`;
@@ -166,6 +168,10 @@ impl AppErrorCode {
                 "Không còn hoàn tác được việc này.",
                 "This can no longer be undone.",
             ),
+            TooManyPackages => (
+                "File này chứa quá nhiều plugin (tối đa 100). Hãy giải nén rồi cài từng phần.",
+                "This file holds too many plugins (100 max). Extract it and install them in parts.",
+            ),
             EraseFailed => (
                 "Đã gỡ plugin nhưng chưa xóa hết dữ liệu của nó. Cài lại rồi gỡ lần nữa để xóa nốt.",
                 "The plugin was uninstalled, but some of its data could not be deleted. Install it again and uninstall it once more to finish.",
@@ -244,6 +250,7 @@ impl From<PackageError> for AppError {
             PackageError::UnsafePath(p) => Self::with(AppErrorCode::ZipUnsafePath, p),
             PackageError::TooLarge { .. } => Self::new(AppErrorCode::ZipTooLarge),
             PackageError::TooManyFiles { .. } => Self::new(AppErrorCode::ZipTooManyFiles),
+            PackageError::TooManyPackages { .. } => Self::new(AppErrorCode::TooManyPackages),
             PackageError::BadZip(d) => Self::with(AppErrorCode::ZipInvalid, d),
             PackageError::ManifestNotAtRoot => Self::new(AppErrorCode::ManifestNotAtRoot),
             PackageError::Manifest(m) => m.into(),

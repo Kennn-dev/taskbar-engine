@@ -102,8 +102,13 @@ export const commands = {
 	imageExtensions: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("image_extensions", undefined, options),
 	/** Tín hiệu app hỗ trợ, nhãn quyền và tần suất, lấy từ registry (không hardcode ở UI). */
 	listSignalDescriptors: (options?: InvokeOptions) => __TAURI_INVOKE<SignalDescriptorDto_Serialize[]>("list_signal_descriptors", undefined, options),
-	/** Giải nén và kiểm gói zip, chưa cài gì. */
-	previewImport: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<ImportPreviewDto_Serialize>("preview_import", { path }, options),
+	/** Các gói plugin nằm trong một file zip; rỗng khi file đó chính là một gói plugin. */
+	listInnerPackages: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<InnerPackageDto[]>("list_inner_packages", { path }, options),
+	/**
+	 * Giải nén và kiểm gói zip, chưa cài gì. `inner`: gói nằm trong `path`, theo
+	 * `list_inner_packages`.
+	 */
+	previewImport: (path: string, inner: number | null, options?: InvokeOptions) => __TAURI_INVOKE<ImportPreviewDto_Serialize>("preview_import", { path, inner }, options),
 	/** Cài gói đã xem trước. `add_to_scene`: thêm luôn vào cảnh đang chạy. */
 	confirmImport: (previewId: string, addToScene: boolean, options?: InvokeOptions) => __TAURI_INVOKE<ImportDoneDto_Serialize>("confirm_import", { previewId, addToScene }, options),
 	/** Bỏ gói đang xem trước, dọn file tạm. */
@@ -166,7 +171,7 @@ export const tauriEvents = {
 /* Types */
 export type AppError = AppError_Serialize | AppError_Deserialize;
 
-export type AppErrorCode = "ZipUnsafePath" | "ZipTooLarge" | "ZipTooManyFiles" | "ZipInvalid" | "ManifestNotAtRoot" | "ManifestInvalid" | "PluginNeedsNewerApp" | "VersionNotHigher" | "PluginNotFound" | "PluginIdConflict" | "PluginBuiltin" | "PreviewNotFound" | "SceneNotFound" | "InstanceNotFound" | "InvalidValue" | "LastSceneCannotBeDeleted" | "StorageQuotaExceeded" | "OriginPoolExhausted" | "RendererKillFailed" | "Io" | "FileTooLarge" | "AutostartFailed" | "BackupInvalid" | "BackupNeedsNewerApp" | "BackupTooLarge" | "NothingToUndo" | "EraseFailed";
+export type AppErrorCode = "ZipUnsafePath" | "ZipTooLarge" | "ZipTooManyFiles" | "ZipInvalid" | "ManifestNotAtRoot" | "ManifestInvalid" | "PluginNeedsNewerApp" | "VersionNotHigher" | "PluginNotFound" | "PluginIdConflict" | "PluginBuiltin" | "PreviewNotFound" | "SceneNotFound" | "InstanceNotFound" | "InvalidValue" | "LastSceneCannotBeDeleted" | "StorageQuotaExceeded" | "OriginPoolExhausted" | "RendererKillFailed" | "Io" | "FileTooLarge" | "AutostartFailed" | "BackupInvalid" | "BackupNeedsNewerApp" | "BackupTooLarge" | "NothingToUndo" | "EraseFailed" | "TooManyPackages";
 
 export type AppError_Deserialize = {
 	code: AppErrorCode,
@@ -313,6 +318,12 @@ export type ImportPreviewDto_Serialize = {
 	newCapabilities: CapabilityDto[],
 	/**  Gói kèm cấu hình: thêm vào cảnh thì dùng cấu hình đó. */
 	hasPreset: boolean,
+};
+
+/**  Gói plugin nằm trong một file zip khác (lệnh `list_inner_packages`). */
+export type InnerPackageDto = {
+	index: number,
+	name: string,
 };
 
 export type InstanceDto = {

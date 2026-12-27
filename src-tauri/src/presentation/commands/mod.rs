@@ -59,6 +59,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             catalog::list_system_fonts,
             catalog::image_extensions,
             catalog::list_signal_descriptors,
+            catalog::list_inner_packages,
             catalog::preview_import,
             catalog::confirm_import,
             catalog::cancel_import,

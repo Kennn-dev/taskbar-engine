@@ -97,6 +97,10 @@ const errors: Record<AppErrorCode | "Unknown", [string, string]> = {
     "Đã gỡ plugin nhưng chưa xóa hết dữ liệu của nó. Cài lại rồi gỡ lần nữa để xóa nốt.",
     "The plugin was uninstalled, but some of its data could not be deleted. Install it again and uninstall it once more to finish.",
   ],
+  TooManyPackages: [
+    "File này chứa quá nhiều plugin (tối đa 100). Hãy giải nén rồi cài từng phần.",
+    "This file holds too many plugins (100 max). Extract it and install them in parts.",
+  ],
   Unknown: ["Đã có lỗi không mong đợi.", "Something went wrong."],
 };
 
@@ -316,8 +320,8 @@ const ui: Record<string, [string, string]> = {
   "library.search": ["Tìm plugin", "Find a plugin"],
   "library.install": ["Cài từ file zip…", "Install from zip…"],
   "library.drop": [
-    "Thả file zip của plugin vào đây cũng được.",
-    "You can also drop a plugin zip file here.",
+    "Thả file zip của plugin vào đây cũng được: nhiều file một lần, hoặc một file chứa cả bộ.",
+    "You can also drop plugin zip files here: several at once, or one file that holds a whole set.",
   ],
   "library.loading": ["Đang tải plugin…", "Loading plugins…"],
   "library.noMatch": ["Không có plugin nào tên “{query}”", "No plugin named “{query}”"],
@@ -365,6 +369,36 @@ const ui: Record<string, [string, string]> = {
   "install.addFailed": [
     "Đã cài plugin, nhưng không thêm được vào cảnh. Bạn có thể tự thêm từ Thư viện.",
     "The plugin is installed, but it could not be added to the scene. You can add it from the Library.",
+  ],
+  "install.manyTitle": ["Cài {count} plugin", "Install {count} plugin(s)"],
+  "install.manyReading": ["Đang đọc các file…", "Reading the files…"],
+  "install.manyBad": [
+    "Không cài được {count} file",
+    "{count} file(s) cannot be installed",
+  ],
+  "install.reading": ["Đang đọc {n}/{total}…", "Reading {n}/{total}…"],
+  "install.installing": ["Đang cài {n}/{total}…", "Installing {n}/{total}…"],
+  "install.tickAll": ["Chọn tất cả ({n}/{total})", "Select all ({n}/{total})"],
+  "install.manyDone": ["Đã cài {count} plugin.", "Installed {count} plugin(s)."],
+  "install.manyUpdated": [
+    "Đã cập nhật {count} plugin.",
+    "Updated {count} plugin(s).",
+  ],
+  "install.manyBoth": [
+    "Đã cài {count} plugin, cập nhật {updated} plugin.",
+    "Installed {count} plugin(s), updated {updated}.",
+  ],
+  "install.manyAddFailed": [
+    "{count} plugin đã cài nhưng không thêm được vào cảnh. Bạn có thể tự thêm từ Thư viện.",
+    "{count} plugin(s) installed but could not be added to the scene. You can add them from the Library.",
+  ],
+  "install.presetShort": [
+    "Kèm tùy chỉnh của người gửi, chỉ dùng khi thêm luôn vào cảnh.",
+    "Carries the sender's settings, used only when added to the scene now.",
+  ],
+  "install.older": [
+    "Trong các file vừa chọn có bản khác của plugin này, mới hơn hoặc giống hệt.",
+    "Another file you picked has the same or a newer version of this plugin.",
   ],
   "install.badTitle": ["Không cài được file này", "This file cannot be installed"],
   "install.pickOther": ["Chọn file khác…", "Pick another file…"],

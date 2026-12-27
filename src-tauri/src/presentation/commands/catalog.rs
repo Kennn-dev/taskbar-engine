@@ -6,7 +6,7 @@ use tauri::State;
 
 use crate::application::errors::AppError;
 use crate::application::settings_dto::{
-    ImportDoneDto, ImportPreviewDto, PluginDto, SignalDescriptorDto,
+    ImportDoneDto, ImportPreviewDto, InnerPackageDto, PluginDto, SignalDescriptorDto,
 };
 use crate::domain::scene::asset_ref::IMAGE_EXTENSIONS;
 use crate::domain::shared::ids::{InstanceId, PluginId};
@@ -40,13 +40,29 @@ pub fn list_signal_descriptors(state: State<'_, AppState>) -> Vec<SignalDescript
         .collect()
 }
 
-/// Giải nén và kiểm gói zip, chưa cài gì.
+/// Các gói plugin nằm trong một file zip; rỗng khi file đó chính là một gói plugin.
+#[tauri::command(async)]
+pub fn list_inner_packages(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<Vec<InnerPackageDto>, AppError> {
+    let found = state.catalog.inner_packages(Path::new(&path))?;
+    Ok(found.into_iter().map(InnerPackageDto::from).collect())
+}
+
+/// Giải nén và kiểm gói zip, chưa cài gì. `inner`: gói nằm trong `path`, theo
+/// `list_inner_packages`.
 #[tauri::command(async)]
 pub fn preview_import(
     state: State<'_, AppState>,
     path: String,
+    inner: Option<u32>,
 ) -> Result<ImportPreviewDto, AppError> {
-    let p = state.catalog.preview_import(Path::new(&path))?;
+    let path = Path::new(&path);
+    let p = match inner {
+        Some(index) => state.catalog.preview_inner(path, index)?,
+        None => state.catalog.preview_import(path)?,
+    };
     Ok(ImportPreviewDto::from(&p))
 }
 

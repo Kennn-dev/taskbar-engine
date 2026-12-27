@@ -38,3 +38,7 @@
 | 26.32 | Windows: Trợ năng → Kích thước văn bản, kéo tới 200% trở lên | Không mất nút hay chữ nào; cửa sổ hẹp thì các phần xếp dọc và cuộn được | ___ |
 | 26.33 | Windows: Trợ năng → Chủ đề tương phản, bật một chủ đề | Thấy được công tắc bật hay tắt, cảnh và plugin đang chọn, viền các nút | ___ |
 | 26.34 | Bật Trình tường thuật (Win + Ctrl + Enter), đổi cảnh, mở Cài đặt | Đọc tên cảnh, câu thông báo, tên hộp thoại; không đọc phần bị che | ___ |
+| 26.35 | Bấm "Cài từ file zip…", giữ Ctrl hoặc Ctrl + A chọn nhiều file; làm lại bằng cách thả nhiều file vào cửa sổ | Một hộp thoại liệt kê mọi plugin kèm quyền; bỏ tick được từng cái; bấm "Cài … plugin" thì Thư viện có đủ, cảnh không đổi | ___ |
+| 26.36 | Thả lẫn một file zip không phải plugin và một plugin đã cài đúng bản đó | Hai file này nằm đầu danh sách kèm lý do, các plugin còn lại vẫn cài được | ___ |
+| 26.37 | Chọn 2–3 plugin, bấm "Cài và thêm vào …" | Các plugin đó hiện trên taskbar | ___ |
+| 26.38 | Thả thẳng `24-plugin-giai-nen-truoc.zip` (không giải nén) vào cửa sổ | Danh sách có đủ 24 plugin, cài được hết | ___ |

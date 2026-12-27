@@ -272,7 +272,7 @@ describe("cài từ file zip", () => {
 
   it("picker_cancelled_does_nothing", async () => {
     const f = await library();
-    vi.mocked(f.api.plugins.pickPackage).mockResolvedValueOnce(null);
+    vi.mocked(f.api.plugins.pickPackages).mockResolvedValueOnce([]);
     await click("[data-install]");
     expect(f.api.plugins.previewImport).not.toHaveBeenCalled();
     expect(alert()).toBeNull();
