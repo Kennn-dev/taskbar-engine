@@ -36,10 +36,12 @@ git archive --format=zip -o thu-nuoi-ao-1.1.1.zip HEAD:plugins/external/virtual-
 | `embroidery-hoop` | Khung thêu | không |
 | `focus-candle` | Nến tập trung | `cursor` |
 | `ink-bonsai` | Bonsai thủy mặc | `cursor` |
+| `letterpress-word` | Đố chữ xưởng in | không |
 | `mini-golf` | Mini golf | không |
 | `neon-street` | Phố neon | `audio` |
 | `night-train` | Tàu đêm | `time` |
 | `paper-aquarium` | Bể cá giấy | `cursor` |
+| `ramen-stall` | Quán ramen đêm | `cursor` |
 | `star-chart` | Bản đồ sao | không |
 | `tube-post` | Bưu điện ống hơi | không |
 | `vinyl-player` | Đĩa than | `media.nowPlaying`, `audio`, `media.control` |
