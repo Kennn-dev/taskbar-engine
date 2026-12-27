@@ -19,6 +19,7 @@
 ### 2026-12-27 · Plugin ngoài: bưu điện ống hơi (Nhat giao làm đêm, ngoài plan) · ⏸ chờ QA tay
 - `plugins/external/tube-post`, cài bằng zip, không đụng engine hay spec. Mới chạy trên taskbar giả lập.
 - Cần Nhat: docs/qa/tube-post.md.
+
 ### 2026-12-27 · Plugin ngoài: bưu điện ống hơi và phóng tên lửa (Nhat giao làm đêm, ngoài plan) · ⏸ chờ QA tay
 - `plugins/external/tube-post` và `plugins/external/launch-control`, cài bằng zip, không đụng engine hay spec. Mới chạy trên taskbar giả lập.
 - Cần Nhat: docs/qa/tube-post.md, docs/qa/launch-control.md.

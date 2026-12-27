@@ -36,6 +36,7 @@ git archive --format=zip -o thu-nuoi-ao-1.1.1.zip HEAD:plugins/external/virtual-
 | `embroidery-hoop` | Khung thêu | không |
 | `focus-candle` | Nến tập trung | `cursor` |
 | `ink-bonsai` | Bonsai thủy mặc | `cursor` |
+| `launch-control` | Phóng tên lửa | không |
 | `letterpress-word` | Đố chữ xưởng in | không |
 | `mini-golf` | Mini golf | không |
 | `neon-street` | Phố neon | `audio` |
