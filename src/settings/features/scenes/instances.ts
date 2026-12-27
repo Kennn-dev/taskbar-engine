@@ -11,17 +11,27 @@ export function stateOf(inst: Instance, masterOn: boolean): LayerState {
   return masterOn ? "running" : "paused";
 }
 
+/** Plugin nhận ảnh thì thêm được nhiều ảnh một lần, mỗi ảnh một bản. */
+export const takesImages = (p: Plugin | undefined) =>
+  !!p?.settings.some((s) => s.kind.type === "image");
+
 export const nameOfPlugin = (p: Plugin | undefined, id: string) =>
   pick(p?.name, getLang(), id);
 
-/** Tên từng instance; cùng một plugin dùng nhiều lần thì đánh số từ lớp dưới lên. */
+/**
+ * Tên từng instance: tên riêng của nó (ví dụ tên file ảnh), không có thì tên plugin; cùng một plugin dùng nhiều lần thì đánh số từ lớp dưới lên.
+ */
 export function namesOf(
   instances: Instance[],
   pluginOf: (id: string) => Plugin | undefined,
 ): Map<string, string> {
   const seen = new Map<string, number>();
   const names = new Map<string, string>();
-  for (const { id, pluginId } of instances) {
+  for (const { id, pluginId, label } of instances) {
+    if (label) {
+      names.set(id, label);
+      continue;
+    }
     const n = (seen.get(pluginId) ?? 0) + 1;
     seen.set(pluginId, n);
     const name = nameOfPlugin(pluginOf(pluginId), pluginId);

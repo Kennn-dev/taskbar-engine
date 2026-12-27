@@ -205,13 +205,38 @@ describe("cài từ file zip", () => {
     expect(said()).toBe("Đã cài Tuyết.");
   });
 
+  it("setup_of_an_installed_plugin_is_only_added", async () => {
+    const f = await openPreview({
+      currentVersion: "1.1.0",
+      hasPreset: true,
+      setupOnly: true,
+    });
+    expect(dialog().textContent).toContain("Máy bạn đã có plugin này");
+    expect(dialog().textContent).not.toContain("Từ phiên bản");
+    expect(q("[data-install-only]")).toBeNull();
+    vi.mocked(f.api.plugins.confirmImport).mockImplementation(async () => ({
+      pluginId: "nhat.snow",
+      instanceId: await f.api.scenes.addInstance("nhat.snow"),
+      addFailed: false,
+    }));
+    await click("[data-install-add]");
+    expect(f.api.plugins.confirmImport).toHaveBeenCalledWith("preview-1", true);
+    expect(q("[data-editor]").dataset.editor).toBe("new1");
+    expect(said()).toContain("Đã thêm Tuyết");
+  });
+
+  it("update_carrying_a_setup_can_add_it_too", async () => {
+    const f = await openPreview({ currentVersion: "1.0.0", hasPreset: true });
+    expect(q("[data-install-only]").textContent).toBe("Chỉ cập nhật");
+    await click("[data-install-add]");
+    expect(f.api.plugins.confirmImport).toHaveBeenCalledWith("preview-1", true);
+  });
+
   it("update_marks_new_permissions_and_does_not_add", async () => {
     const f = await openPreview({
       currentVersion: "1.0.0",
-      hasPreset: true,
       newCapabilities: [{ kind: "network", host: "api.example.com" }],
     });
-    expect(dialog().textContent).toContain("Khi cập nhật thì phần đó được bỏ qua");
     expect(dialog().textContent).toContain("Từ phiên bản 1.0.0 lên 1.1.0");
     expect(
       all(".permissions li").map((l) => l.querySelector(".badge") !== null),

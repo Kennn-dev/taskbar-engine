@@ -7,7 +7,7 @@ Mỗi thư mục trong `builtin/` là một plugin đi kèm app: HTML/JS/CSS th�
 
 **Ranh giới:** plugin không import code của app; app không biết tên hay id của plugin nào, chỉ quét cả thư mục `builtin/`. `check-architecture` kiểm cả hai chiều. Sửa plugin thì chỉ sửa trong `plugins/`; plugin hỏng thì app bỏ qua nó và vẫn chạy.
 
-**Hình dựng bằng code:** nguồn nằm ở `art/<tên>/`, không đi kèm bộ cài (hiện có `virtual-pet`).
+**Hình dựng bằng code:** nguồn nằm ở `art/<tên>/`, không đi kèm bộ cài (ví dụ `virtual-pet`, `art-frame`).
 
 **Plugin trong `external/`:** `id` dạng `tácgiả.tên`, không dùng tiền tố `builtin.`. Khi viết thì nạp thẳng thư mục ở tab Dev. Đóng gói sau khi commit:
 

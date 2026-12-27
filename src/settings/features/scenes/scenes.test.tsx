@@ -633,3 +633,45 @@ describe("cảnh", () => {
   });
 });
 
+
+describe("nhiều ảnh một lần", () => {
+  /** Cảnh có một plugin nhận ảnh. */
+  async function album() {
+    const f = fake(1);
+    const image = {
+      key: "art",
+      label: { vi: "Ảnh", en: "Picture" },
+      description: null,
+      kind: { type: "image" as const, default: "demo.gif" },
+    };
+    f.plugins = [{ ...debug, settings: [...debug.settings, image] }];
+    await show(f);
+    return f;
+  }
+
+  it("picked_images_become_named_layers", async () => {
+    const f = await album();
+    await click("[data-add-images]");
+    expect(f.api.scenes.addImages).toHaveBeenCalledWith("i0", ["C:/mèo.gif", "C:/chó.png"]);
+    expect(q(inRow("img-mèo", "strong")).textContent).toBe("mèo");
+    expect(q("[data-editor]").dataset.editor).toBe("img-chó");
+    expect(said()).toBe("Đã thêm 2 ảnh vào Mặc định.");
+  });
+
+  it("dropped_images_go_to_the_open_plugin_and_bad_files_are_named", async () => {
+    const f = await album();
+    vi.mocked(f.api.scenes.addImages).mockResolvedValueOnce({ ids: [], failed: ["x.txt"] });
+    await act(async () => f.drop(["C:/x.txt"]));
+    expect(f.api.scenes.addImages).toHaveBeenCalledWith("i0", ["C:/x.txt"]);
+    expect(alert()).toContain("Không thêm được: x.txt");
+  });
+
+  it("other_plugins_do_not_take_images", async () => {
+    const f = fake(1);
+    await show(f);
+    expect(q("[data-add-images]")).toBeNull();
+    await act(async () => f.drop(["C:/a.png"]));
+    expect(f.api.scenes.addImages).not.toHaveBeenCalled();
+    expect(alert()).toContain(".zip");
+  });
+});

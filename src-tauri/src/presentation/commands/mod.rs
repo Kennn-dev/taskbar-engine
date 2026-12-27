@@ -42,6 +42,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             scenes::set_instance_enabled,
             scenes::update_instance_values,
             scenes::set_instance_image,
+            scenes::add_images,
             scenes::reorder_instances,
             scenes::set_instance_layout,
             scenes::set_instance_opacity,

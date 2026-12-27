@@ -77,6 +77,28 @@ impl Layout {
         }
     }
 
+    /// Đoạn cùng bề rộng, dời sang phải `n` chỗ; hết chỗ thì quay lại từ mép trái. Để nhiều
+    /// bản thêm cùng lúc không nằm đè lên nhau. Bố cục phủ cả thanh thì giữ nguyên.
+    pub fn beside(self, n: usize) -> Self {
+        let Self::Region {
+            from,
+            to,
+            height_ratio,
+        } = self
+        else {
+            return self;
+        };
+        let (start, width) = (from.get(), to.get() - from.get());
+        let fits = |room: f64| ((room / width + 1e-9).floor() as usize).max(1);
+        let right = fits(1.0 - start);
+        let at = if n < right {
+            start + n as f64 * width
+        } else {
+            ((n - right) % fits(1.0)) as f64 * width
+        };
+        Self::region(at, (at + width).min(1.0), height_ratio.get()).unwrap_or(self)
+    }
+
     pub fn allowed_by(&self, m: &Manifest) -> bool {
         m.layout().allowed().contains(&self.kind())
     }

@@ -230,6 +230,16 @@ const ui: Record<string, [string, string]> = {
     "Bản app chưa hỗ trợ tùy chỉnh này (loại {type}); plugin dùng giá trị mặc định.",
     "This app version does not support this setting (type {type}); the plugin uses its default.",
   ],
+  "images.add": ["Chèn nhiều ảnh…", "Add several images…"],
+  "images.hint": [
+    "Hoặc thả ảnh vào cửa sổ này. Mỗi ảnh thành một bản riêng trong cảnh, có vị trí và tùy chỉnh riêng.",
+    "Or drop images on this window. Each one becomes its own copy in the scene, with its own position and settings.",
+  ],
+  "images.added": ["Đã thêm {count} ảnh vào {scene}.", "Added {count} image(s) to {scene}."],
+  "images.failed": [
+    "Không thêm được: {files}. Mỗi file phải là ảnh, không quá 20 MB, và mỗi lần thêm nhiều nhất 20 ảnh.",
+    "Not added: {files}. Each file must be an image of at most 20 MB, and at most 20 images at a time.",
+  ],
   "form.pickImage": ["Chọn ảnh…", "Pick image…"],
   "form.noImage": ["(chưa có ảnh)", "(no image)"],
   "missing.title": [
@@ -349,13 +359,28 @@ const ui: Record<string, [string, string]> = {
     "Tùy chỉnh hiện có được giữ nguyên.",
     "Your current settings are kept.",
   ],
-  "install.presetDropped": [
-    "Gói này kèm tùy chỉnh của người gửi. Khi cập nhật thì phần đó được bỏ qua.",
-    "This package carries the sender's settings. An update leaves them out.",
+  "install.presetUpdate": [
+    "Gói này kèm sẵn tùy chỉnh của người gửi. Bấm “Chỉ cập nhật” thì phần đó được bỏ qua.",
+    "This package carries the sender's settings. “Update only” leaves them out.",
   ],
   "install.preset": [
     "Gói này kèm sẵn tùy chỉnh của người gửi. Bấm “Chỉ cài” thì phần đó được bỏ qua.",
     "This package carries the sender's settings. “Install only” leaves them out.",
+  ],
+  "install.setupTitle": ["Thêm {name} của người gửi?", "Add the sender's {name}?"],
+  "install.setup": [
+    "Máy bạn đã có plugin này. App chỉ thêm một bản với hình và tùy chỉnh của người gửi, những bản bạn đang dùng được giữ nguyên.",
+    "You already have this plugin. The app only adds a copy with the sender's pictures and settings. The ones you use stay as they are.",
+  ],
+  "install.setupShort": [
+    "Đã có plugin này. Chỉ thêm hình và tùy chỉnh của người gửi vào cảnh.",
+    "You have this plugin. Only the sender's pictures and settings are added to the scene.",
+  ],
+  "install.setupAdd": ["Thêm vào {scene}", "Add to {scene}"],
+  "install.updateOnly": ["Chỉ cập nhật", "Update only"],
+  "install.updateAndAdd": [
+    "Cập nhật và thêm vào {scene}",
+    "Update and add to {scene}",
   ],
   "install.install": ["Cài", "Install"],
   "install.update": ["Cập nhật", "Update"],
@@ -371,6 +396,18 @@ const ui: Record<string, [string, string]> = {
     "The plugin is installed, but it could not be added to the scene. You can add it from the Library.",
   ],
   "install.manyTitle": ["Cài {count} plugin", "Install {count} plugin(s)"],
+  "install.manySetups": [
+    "Thêm {count} bản của người gửi",
+    "Add {count} from the sender",
+  ],
+  "install.setupFailed": [
+    "Không thêm được vào cảnh. Hãy mở lại file để thử lần nữa.",
+    "Could not add it to the scene. Open the file again to retry.",
+  ],
+  "install.manyAdded": [
+    "Đã thêm {count} bản vào {scene}.",
+    "Added {count} to {scene}.",
+  ],
   "install.manyReading": ["Đang đọc các file…", "Reading the files…"],
   "install.manyBad": [
     "Không cài được {count} file",

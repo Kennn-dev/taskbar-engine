@@ -5,7 +5,7 @@ import { isChanged, SettingsForm } from "../../form/SettingsForm";
 import { useLatest } from "../../form/useLatest";
 import { getLang, t } from "../../i18n";
 import { PluginIcon } from "../../ui/PluginIcon";
-import { stateOf } from "./instances";
+import { stateOf, takesImages } from "./instances";
 import { shift } from "./layout";
 import { PlacementCard } from "./PlacementCard";
 import { PositionMap } from "./PositionMap";
@@ -26,6 +26,8 @@ export interface InstanceActions {
   onSound(inst: Instance, on: boolean): void;
   onValue(inst: Instance, key: string, value: unknown): Promise<unknown>;
   onPickImage(inst: Instance, key: string): void;
+  /** Chọn nhiều ảnh, mỗi ảnh thành một bản riêng của plugin này. */
+  onAddImages(inst: Instance): void;
 }
 
 const DEFAULT_REGION = { from: 0, to: 0.25 };
@@ -187,6 +189,19 @@ export function InstancePane({
                   </button>
                 )}
               </div>
+              {takesImages(plugin) && (
+                <div className="many-images">
+                  <button
+                    type="button"
+                    className="btn primary"
+                    data-add-images
+                    onClick={() => on.onAddImages(inst)}
+                  >
+                    {t("images.add")}
+                  </button>
+                  <small className="muted">{t("images.hint")}</small>
+                </div>
+              )}
               {plugin.settings.length === 0 ? (
                 <p className="muted">{t("form.nothing")}</p>
               ) : (

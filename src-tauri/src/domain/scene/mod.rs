@@ -4,6 +4,7 @@ pub mod asset_ref;
 pub mod avatar;
 pub mod global_settings;
 pub mod instance;
+pub mod label;
 pub mod layout;
 pub mod preset;
 // Tên file theo plan (`domain/scene/scene.rs`).

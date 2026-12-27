@@ -75,6 +75,8 @@ export const commands = {
 	updateInstanceValues: (id: string, patch: ValuesPatch, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_instance_values", { id, patch }, options),
 	/** Copy ảnh người dùng chọn (đường dẫn từ hộp thoại mở file) vào dữ liệu instance. */
 	setInstanceImage: (id: string, key: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_instance_image", { id, key, path }, options),
+	/** Thêm nhiều ảnh một lần: mỗi ảnh là một bản riêng của plugin mà `id` đang dùng. */
+	addImages: (id: string, paths: string[], options?: InvokeOptions) => __TAURI_INVOKE<AddedImagesDto>("add_images", { id, paths }, options),
 	/** Thứ tự lớp mới của cảnh đang chạy: đủ mọi instance, phần tử cuối nằm trên cùng. */
 	reorderInstances: (ids: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("reorder_instances", { ids }, options),
 	setInstanceLayout: (id: string, layout: LayoutDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_instance_layout", { id, layout }, options),
@@ -169,6 +171,13 @@ export const tauriEvents = {
 };
 
 /* Types */
+/**  Kết quả `add_images`. */
+export type AddedImagesDto = {
+	ids: string[],
+	/**  Tên những file không thêm được. */
+	failed: string[],
+};
+
 export type AppError = AppError_Serialize | AppError_Deserialize;
 
 export type AppErrorCode = "ZipUnsafePath" | "ZipTooLarge" | "ZipTooManyFiles" | "ZipInvalid" | "ManifestNotAtRoot" | "ManifestInvalid" | "PluginNeedsNewerApp" | "VersionNotHigher" | "PluginNotFound" | "PluginIdConflict" | "PluginBuiltin" | "PreviewNotFound" | "SceneNotFound" | "InstanceNotFound" | "InvalidValue" | "LastSceneCannotBeDeleted" | "StorageQuotaExceeded" | "OriginPoolExhausted" | "RendererKillFailed" | "Io" | "FileTooLarge" | "AutostartFailed" | "BackupInvalid" | "BackupNeedsNewerApp" | "BackupTooLarge" | "NothingToUndo" | "EraseFailed" | "TooManyPackages";
@@ -299,6 +308,8 @@ export type ImportPreviewDto_Deserialize = {
 	newCapabilities: CapabilityDto[],
 	/**  Gói kèm cấu hình: thêm vào cảnh thì dùng cấu hình đó. */
 	hasPreset: boolean,
+	/**  Máy đã có plugin này: chỉ thêm cấu hình của gói vào cảnh, không cài gì. */
+	setupOnly: boolean,
 };
 
 /**  Thông tin gói trước khi cài (lệnh `preview_import`). */
@@ -318,6 +329,8 @@ export type ImportPreviewDto_Serialize = {
 	newCapabilities: CapabilityDto[],
 	/**  Gói kèm cấu hình: thêm vào cảnh thì dùng cấu hình đó. */
 	hasPreset: boolean,
+	/**  Máy đã có plugin này: chỉ thêm cấu hình của gói vào cảnh, không cài gì. */
+	setupOnly: boolean,
 };
 
 /**  Gói plugin nằm trong một file zip khác (lệnh `list_inner_packages`). */
@@ -326,8 +339,30 @@ export type InnerPackageDto = {
 	name: string,
 };
 
-export type InstanceDto = {
+export type InstanceDto = InstanceDto_Serialize | InstanceDto_Deserialize;
+
+export type InstanceDto_Deserialize = {
 	id: string,
+	/**  Tên riêng của bản này; không có thì dùng tên plugin. */
+	label?: string | null,
+	pluginId: string,
+	enabled: boolean,
+	/**  Người dùng cho phép plugin nhận click. */
+	interactive: boolean,
+	/**  Người dùng cho phép plugin phát tiếng. */
+	sound: boolean,
+	layout: LayoutDto,
+	opacity: number,
+	/**  `"ok"`, `"missing"` hoặc `"failed"`. */
+	status: string,
+	/**  Giá trị đang lưu. Ảnh là `{ kind: "bundled" | "userFile", path }`. */
+	values: { [key in string]: unknown },
+};
+
+export type InstanceDto_Serialize = {
+	id: string,
+	/**  Tên riêng của bản này; không có thì dùng tên plugin. */
+	label: string | null,
 	pluginId: string,
 	enabled: boolean,
 	/**  Người dùng cho phép plugin nhận click. */
@@ -489,7 +524,7 @@ export type SceneBookDto_Deserialize = {
 	/**  Lần này là lần đầu mở app trên máy. */
 	firstRun: boolean,
 	/**  Thứ tự mảng là thứ tự lớp: phần tử cuối nằm trên cùng. */
-	instances: InstanceDto[],
+	instances: InstanceDto_Deserialize[],
 };
 
 /**  Mọi cảnh, chi tiết cảnh đang chạy, và cài đặt chung. */
@@ -505,7 +540,7 @@ export type SceneBookDto_Serialize = {
 	/**  Lần này là lần đầu mở app trên máy. */
 	firstRun: boolean,
 	/**  Thứ tự mảng là thứ tự lớp: phần tử cuối nằm trên cùng. */
-	instances: InstanceDto[],
+	instances: InstanceDto_Serialize[],
 };
 
 export type SceneSummaryDto = SceneSummaryDto_Serialize | SceneSummaryDto_Deserialize;

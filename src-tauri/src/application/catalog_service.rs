@@ -51,6 +51,9 @@ pub struct ImportPreview {
     pub current_version: Option<String>,
     /// Gói kèm cấu hình: xác nhận xong thì cảnh đang chạy có thêm một instance.
     pub has_preset: bool,
+    /// Máy đã có plugin này, bản bằng hoặc mới hơn: xác nhận thì chỉ thêm cấu hình của gói
+    /// vào cảnh, không cài gì. Phần giới thiệu và quyền là của bản đang có.
+    pub setup_only: bool,
     /// Bản cập nhật: những quyền bản đang cài chưa có.
     pub new_capabilities: Vec<Capability>,
     pub icon: Option<PluginIcon>,
@@ -80,8 +83,11 @@ pub struct ConfirmedImport {
     pub plugin: PluginSummary,
     /// `instance.json` của gói (`PluginTransfer` tạo instance từ nó).
     pub preset: Option<InstancePreset>,
-    /// Thư mục plugin sau khi cài (ảnh của preset nằm trong đó).
+    /// Thư mục có ảnh của preset: thư mục plugin sau khi cài, hoặc thư mục tạm khi
+    /// `leftover` có giá trị.
     pub dir: PathBuf,
+    /// Chỉ lấy cấu hình, không cài: gói tạm cần dọn bằng `discard_leftover` khi dùng xong.
+    pub leftover: Option<StagedPackage>,
 }
 
 #[derive(Clone)]
@@ -220,20 +226,29 @@ impl CatalogService {
             }
         };
 
-        let icon = self.icon(&manifest, &staged.staging_dir);
+        let mut icon = self.icon(&manifest, &staged.staging_dir);
         let now = self.deps.clock.now_ms();
         let (result, expired) = {
             let mut state = self.lock();
             let expired = take_expired(&mut state, now);
-            let current = state.plugins.get(manifest.id()).map(|e| &e.plugin);
-            let check = match current {
-                Some(p) => replace_check(p, &manifest),
+            let current = state.plugins.get(manifest.id()).cloned();
+            let has_preset = staged.instance_preset.is_some();
+            let check = match &current {
+                Some(e) => replace_check(&e.plugin, &manifest),
                 None => Ok(()),
             };
-            let current_version = current.map(|p| p.manifest().version().to_string());
-            let had = current.map(Plugin::capabilities);
+            // Không cài đè được nhưng gói kèm cấu hình: dùng cấu hình với bản đang có.
+            let own = current.clone().filter(|_| check.is_err() && has_preset);
+            let current = current.map(|e| e.plugin);
+            let current_version = current.as_ref().map(|p| p.manifest().version().to_string());
+            let had = current.as_ref().map(Plugin::capabilities);
+            let check = if own.is_some() { Ok(()) } else { check };
             let result = check.map(|()| {
-                let preview_plugin = Plugin::new(manifest.clone(), PluginSource::Installed);
+                let setup_only = own.is_some();
+                let preview_plugin = match &own {
+                    Some(e) => e.plugin.clone(),
+                    None => Plugin::new(manifest.clone(), PluginSource::Installed),
+                };
                 state.next_preview += 1;
                 let preview_id = format!("preview-{}", state.next_preview);
                 state.previews.insert(
@@ -251,23 +266,39 @@ impl CatalogService {
                         let added = capabilities.iter().filter(|c| !had.contains(c));
                         added.cloned().collect()
                     }),
-                    icon,
+                    icon: None,
                     capabilities,
                     manifest_summary: summary(&preview_plugin),
-                    is_update: current_version.is_some(),
+                    is_update: current_version.is_some() && !setup_only,
                     current_version,
-                    has_preset: staged.instance_preset.is_some(),
+                    has_preset,
+                    setup_only,
                 }
             });
-            (result, expired)
+            (result.map(|r| (r, own)), expired)
         };
         for p in &expired {
             self.deps.reader.discard(&p.staged);
         }
-        if result.is_err() {
-            self.deps.reader.discard(&staged);
+        let (mut preview, own) = match result {
+            Ok(r) => r,
+            Err(e) => {
+                self.deps.reader.discard(&staged);
+                return Err(e);
+            }
+        };
+        if let Some(e) = own {
+            icon = self.icon(e.plugin.manifest(), &e.dir);
         }
-        result
+        preview.icon = icon;
+        Ok(preview)
+    }
+
+    /// Dọn gói tạm còn lại sau khi chỉ lấy cấu hình của nó.
+    pub fn discard_leftover(&self, done: &ConfirmedImport) {
+        if let Some(staged) = &done.leftover {
+            self.deps.reader.discard(staged);
+        }
     }
 
     /// Người dùng bấm Hủy ở màn hình xem trước.
@@ -302,7 +333,7 @@ impl CatalogService {
         for s in &to_discard {
             self.deps.reader.discard(s);
         }
-        if result.is_ok() {
+        if result.as_ref().is_ok_and(|d| d.leftover.is_none()) {
             self.deps.repo.purge_trash();
             self.deps.events.publish(DomainEvent::CatalogChanged);
         }
@@ -506,7 +537,8 @@ fn take_expired(state: &mut CatalogState, now: u64) -> Vec<Pending> {
         .collect()
 }
 
-/// Kiểm lại version (catalog có thể đã đổi từ lúc preview), rồi cài. Gọi khi đang
+/// Kiểm lại version (catalog có thể đã đổi từ lúc preview), rồi cài. Không cài đè được mà
+/// gói kèm cấu hình thì chỉ trả cấu hình, giữ nguyên bản đang có. Gọi khi đang
 /// giữ khóa: `repo.install` là bước "lưu" (đổi tên thư mục, nhanh).
 fn install(
     state: &mut CatalogState,
@@ -518,7 +550,15 @@ fn install(
     } = pending;
     if let Some(current) = state.plugins.get(manifest.id()) {
         if let Err(e) = replace_check(&current.plugin, &manifest) {
-            return Err(Box::new((e, staged)));
+            if staged.instance_preset.is_none() {
+                return Err(Box::new((e, staged)));
+            }
+            return Ok(ConfirmedImport {
+                plugin: summary(&current.plugin),
+                preset: staged.instance_preset.clone(),
+                dir: staged.staging_dir.clone(),
+                leftover: Some(staged),
+            });
         }
     }
     let dir = match deps.repo.install(&staged, manifest.id()) {
@@ -530,6 +570,7 @@ fn install(
         plugin: summary(&plugin),
         preset: staged.instance_preset,
         dir: dir.clone(),
+        leftover: None,
     };
     state
         .plugins

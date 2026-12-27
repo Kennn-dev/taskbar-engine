@@ -9,12 +9,14 @@ use serde_json::{json, Map, Value};
 
 use super::asset_ref::{is_image_file_name, AssetRef};
 use super::instance::{Instance, Opacity};
+use super::label::InstanceLabel;
 use super::layout::Layout;
 
 pub const PRESET_SCHEMA_VERSION: u32 = 1;
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct InstancePresetData {
+    pub label: Option<InstanceLabel>,
     pub layout: Option<Layout>,
     pub opacity: Option<Opacity>,
     /// Mọi giá trị trừ ảnh người dùng chọn. Chưa kiểm theo schema.
@@ -27,6 +29,7 @@ impl InstancePresetData {
     pub fn of(i: &Instance) -> Self {
         let (values, images) = split_images(i.values().as_map());
         Self {
+            label: i.label().cloned(),
             layout: Some(*i.layout()),
             opacity: Some(i.opacity()),
             values,
@@ -40,6 +43,9 @@ impl InstancePresetData {
             values.insert(k.clone(), json!(AssetRef::UserFile(f.clone())));
         }
         let mut out = json!({ "schemaVersion": PRESET_SCHEMA_VERSION, "values": values });
+        if let Some(l) = &self.label {
+            out["label"] = json!(l);
+        }
         if let Some(l) = self.layout {
             out["layout"] = json!(l);
         }
@@ -56,6 +62,10 @@ impl InstancePresetData {
             .map(split_images)
             .unwrap_or_default();
         Self {
+            label: v
+                .get("label")
+                .and_then(Value::as_str)
+                .and_then(InstanceLabel::new),
             layout: field(v, "layout"),
             opacity: field(v, "opacity"),
             values,

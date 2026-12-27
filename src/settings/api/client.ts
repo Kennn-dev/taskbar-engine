@@ -5,6 +5,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import {
   commands,
+  type AddedImagesDto,
   type AppErrorCode,
   type BackupPreviewDto,
   type BackupStatusDto_Serialize,
@@ -14,20 +15,20 @@ import {
   type ImportDoneDto_Serialize,
   type ImportPreviewDto_Serialize,
   type InnerPackageDto,
-  type InstanceDto,
+  type InstanceDto_Serialize,
   type LayoutDto,
   type LogLine,
   type PluginDto_Serialize,
   type RestoreOutcomeDto,
-  type SceneBookDto,
+  type SceneBookDto_Serialize,
   type SettingDefDto_Serialize,
   type SettingKindDto_Serialize,
   type SignalDescriptorDto_Serialize,
 } from "../../shared/bindings";
 import { getLang, t, type Lang } from "../i18n";
 
-export type SceneBook = SceneBookDto;
-export type Instance = InstanceDto;
+export type SceneBook = SceneBookDto_Serialize;
+export type Instance = InstanceDto_Serialize;
 export type Plugin = PluginDto_Serialize;
 export type SettingDef = SettingDefDto_Serialize;
 export type SettingKind = SettingKindDto_Serialize;
@@ -40,6 +41,7 @@ export type Layout = LayoutDto;
 export type BackupPreview = BackupPreviewDto;
 export type BackupStatus = BackupStatusDto_Serialize;
 export type RestoreOutcome = RestoreOutcomeDto;
+export type AddedImages = AddedImagesDto;
 export type { LogLine };
 export type GlobalSettings = GlobalDto;
 export type GlobalPatch = Partial<GlobalPatchDto>;
@@ -125,6 +127,11 @@ async function pickZip(): Promise<string | null> {
   return typeof path === "string" ? path : null;
 }
 
+/** Danh sách đuôi lấy từ Rust (một nguồn với phần kiểm khi nhận ảnh). */
+const imageFilter = async () => [
+  { name: "Image", extensions: await call(commands.imageExtensions()) },
+];
+
 function onChanged(cb: () => void): () => void {
   const offs = [listen("scene-changed", cb), listen("catalog-changed", cb)];
   return () => {
@@ -147,6 +154,10 @@ export interface ScenesApi {
   updateInstanceValues(id: string, patch: Values): Promise<void>;
   /** Mở hộp thoại chọn ảnh; người dùng hủy thì không làm gì. */
   pickAndSetImage(id: string, key: string): Promise<void>;
+  /** Mở hộp thoại chọn một hay nhiều ảnh; rỗng khi người dùng hủy. */
+  pickImages(): Promise<string[]>;
+  /** Mỗi ảnh thành một bản riêng của plugin mà `id` đang dùng, trong cùng cảnh. */
+  addImages(id: string, paths: string[]): Promise<AddedImages>;
   /** Hỏi nơi lưu rồi đóng gói plugin kèm tùy chỉnh của instance; `false` khi hủy. */
   exportInstance(id: string, fileName: string): Promise<boolean>;
   /** Thứ tự lớp mới, phần tử cuối nằm trên cùng. */
@@ -186,16 +197,21 @@ export const tauriScenesApi: ScenesApi = {
     await serial(() => call(commands.updateInstanceValues(id, patch)));
   },
   pickAndSetImage: async (id, key) => {
-    // Danh sách đuôi lấy từ Rust (một nguồn với phần kiểm ở `set_instance_image`).
-    const extensions = await call(commands.imageExtensions());
     const path = await open({
       multiple: false,
       directory: false,
-      filters: [{ name: "Image", extensions }],
+      filters: await imageFilter(),
     });
     if (typeof path !== "string") return;
     await serial(() => call(commands.setInstanceImage(id, key, path)));
   },
+  pickImages: async () =>
+    (await open({
+      multiple: true,
+      directory: false,
+      filters: await imageFilter(),
+    })) ?? [],
+  addImages: (id, paths) => serial(() => call(commands.addImages(id, paths))),
   exportInstance: (id, fileName) =>
     saveZip(fileName, (dest) => commands.exportInstance(id, dest)),
   reorderInstances: (ids) => write(() => commands.reorderInstances(ids)),

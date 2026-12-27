@@ -48,16 +48,19 @@ impl PluginTransfer {
     ) -> Result<ImportDone, AppError> {
         let done = self.catalog.confirm_import(preview_id)?;
         let id = PluginId::parse(&done.plugin.id)?;
-        // Lần gỡ trước có thể đã xóa dữ liệu và chặn ghi.
-        self.storage.allow(&id);
-        // Bản mới có thể đã sửa đúng lỗi làm instance bị dừng, nên cho chạy lại.
-        if let Err(e) = self.scenes.retry_plugin(&id) {
-            tracing::warn!(id = %done.plugin.id, error = ?e, "không chạy lại được instance lỗi");
+        if done.leftover.is_none() {
+            // Lần gỡ trước có thể đã xóa dữ liệu và chặn ghi.
+            self.storage.allow(&id);
+            // Bản mới có thể đã sửa đúng lỗi làm instance bị dừng, nên cho chạy lại.
+            if let Err(e) = self.scenes.retry_plugin(&id) {
+                tracing::warn!(id = %done.plugin.id, error = ?e, "không chạy lại được instance lỗi");
+            }
         }
         let added = add_to_scene.then(|| match &done.preset {
             Some(preset) => self.scenes.add_instance_from_preset(&id, preset, &done.dir),
             None => self.scenes.add_instance(&id),
         });
+        self.catalog.discard_leftover(&done);
         let (instance_id, add_failed) = match added {
             None => (None, false),
             Some(Ok(id)) => (Some(id), false),

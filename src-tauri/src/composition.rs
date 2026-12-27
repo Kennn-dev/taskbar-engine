@@ -903,6 +903,75 @@ mod tests {
             .exists());
     }
 
+    /// Hai tác phẩm làm bằng cùng một plugin: người nhận đã có plugin vẫn nhận được cái thứ hai.
+    #[test]
+    fn shared_setups_of_an_installed_plugin_are_added_without_reinstalling() {
+        let tmp = TempDir::new("composition-setups");
+        let (src, plain) = (tmp.path().join("src"), tmp.path().join("plain.zip"));
+        write_plugin(&src, "1.0.0");
+        zip_of(&src, &plain);
+        let pid = PluginId::parse("nhat.snow").unwrap();
+        let a_dir = TempDir::new("composition-setups-a");
+        let a = build_in(&a_dir, Arc::new(Sink::default()));
+        import(&a, &plain);
+        let share = |n: i64| {
+            let photo = tmp.path().join(format!("{n}.gif"));
+            std::fs::write(&photo, format!("tranh {n}")).unwrap();
+            let id = a.scenes.add_instance(&pid).unwrap();
+            let patch = serde_json::json!({ "n": n });
+            a.scenes
+                .update_values(&id, patch.as_object().unwrap())
+                .unwrap();
+            a.scenes.add_images(&id, &[photo]).unwrap();
+            let zip = tmp.path().join(format!("shared-{n}.zip"));
+            a.transfer.export_instance(&id, &zip).unwrap();
+            zip
+        };
+        let (one, two, three) = (share(1), share(2), share(3));
+
+        let b_dir = TempDir::new("composition-setups-b");
+        let b = build_in(&b_dir, Arc::new(Sink::default()));
+        // Xem trước hai gói cùng lúc, khi máy chưa có plugin.
+        let p1 = b.catalog.preview_import(&one).unwrap();
+        let p2 = b.catalog.preview_import(&two).unwrap();
+        assert!(!p1.setup_only && !p2.setup_only);
+        b.transfer.confirm_import(&p1.preview_id, true).unwrap();
+        b.transfer.confirm_import(&p2.preview_id, true).unwrap();
+        // Rồi một gói nữa, khi đã có plugin.
+        let p3 = b.catalog.preview_import(&three).unwrap();
+        assert!(p3.setup_only);
+        assert_eq!(p3.current_version.as_deref(), Some("1.0.0"));
+        assert_eq!(p3.new_capabilities, vec![]);
+        let got = b.transfer.confirm_import(&p3.preview_id, true).unwrap();
+        assert!(got.instance_id.is_some() && !got.add_failed);
+
+        let book = b.scenes.snapshot();
+        let arts: Vec<String> = book
+            .active_scene()
+            .instances()
+            .iter()
+            .map(|i| {
+                let file = i.values().user_files().pop().expect("có ảnh riêng");
+                let dir = b_dir.path().join("instances").join(i.id().to_string());
+                std::fs::read_to_string(dir.join("files").join(file)).unwrap()
+            })
+            .collect();
+        assert_eq!(arts, ["tranh 1", "tranh 2", "tranh 3"]);
+        // Tên của từng bản đi theo gói.
+        let names: Vec<&str> = book
+            .active_scene()
+            .instances()
+            .iter()
+            .map(|i| i.label().unwrap().as_str())
+            .collect();
+        assert_eq!(names, ["1", "2", "3"]);
+        // Gói thường cùng version vẫn bị từ chối.
+        assert_eq!(
+            b.catalog.preview_import(&plain).unwrap_err().code,
+            crate::application::errors::AppErrorCode::VersionNotHigher
+        );
+    }
+
     #[test]
     fn plugin_update_changes_entry_url_so_overlay_reloads() {
         let tmp = TempDir::new("composition-update");
