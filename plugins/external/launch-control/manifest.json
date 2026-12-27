@@ -1,0 +1,33 @@
+{
+  "id": "nhat.launch-control",
+  "name": { "vi": "Phóng tên lửa", "en": "Launch Control" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Nhat",
+  "description": {
+    "vi": "Phòng điều khiển năm 1969 trên taskbar. Gạt công tắc theo danh mục, bấm phóng, rồi bấm đúng lúc để tách tầng, hãm, bung dù. Sáu chuyến bay với sáu hành khách, có sổ ghi điểm. Để yên thì tự diễn tập. Cần bật cho phép click",
+    "en": "A 1969 control room on your taskbar. Flip the switches in order, press launch, then hit the button at the right moment to stage, brake or open the parachute. Six missions with six passengers and a flight log. Rehearses by itself when left alone. Needs clicks turned on"
+  },
+  "entry": "index.html",
+  "icon": "icon.png",
+  "layout": {
+    "default": "region",
+    "allowed": ["region"],
+    "defaultRegion": { "from": 0.01, "to": 0.33 },
+    "wantsOverflow": false
+  },
+  "interactive": true,
+  "signals": [],
+  "permissions": { "network": [] },
+  "settings": [
+    { "key": "phosphor", "type": "select", "label": { "vi": "Màu đèn hình", "en": "Screen colour" }, "default": "green",
+      "options": [
+        { "value": "green", "label": { "vi": "Xanh lá", "en": "Green" } },
+        { "value": "amber", "label": { "vi": "Hổ phách", "en": "Amber" } },
+        { "value": "blue", "label": { "vi": "Xanh nhạt", "en": "Pale blue" } }
+      ] },
+    { "key": "countdown", "type": "range", "label": { "vi": "Đếm ngược từ", "en": "Count down from" }, "default": 10, "min": 3, "max": 20, "step": 1 },
+    { "key": "autoplay", "type": "boolean", "label": { "vi": "Tự diễn tập khi để yên", "en": "Rehearse when left alone" }, "default": true,
+      "description": { "vi": "Diễn tập không tính vào sổ bay", "en": "Rehearsals are not written in the flight log" } }
+  ]
+}

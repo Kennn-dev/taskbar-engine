@@ -123,3 +123,4 @@ Từ plugin khảo cổ (2026-12-27, chưa làm):
 
 Từ plugin cỗ máy dây chuyền (2026-12-27, chưa làm):
 - Ứng viên cho thư viện: chỉ vẽ lại đoạn taskbar có gì đổi (`chain-machine/main.js`), hợp với plugin phủ cả chiều ngang mà mỗi lúc chỉ một chỗ động; cơ học bi và ray (`physics.js`).
+- (2026-12-27, phóng tên lửa) Ứng viên cho thư viện (ADR 0011): sổ chung đọc lại rồi gộp, giữ phần chưa ghi được (giống bưu điện); "không ai đụng tới thì tự diễn"; chữ và nét có quầng sáng không cần `shadowBlur`.

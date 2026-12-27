@@ -19,6 +19,9 @@
 ### 2026-12-27 · Plugin ngoài: bưu điện ống hơi (Nhat giao làm đêm, ngoài plan) · ⏸ chờ QA tay
 - `plugins/external/tube-post`, cài bằng zip, không đụng engine hay spec. Mới chạy trên taskbar giả lập.
 - Cần Nhat: docs/qa/tube-post.md.
+### 2026-12-27 · Plugin ngoài: bưu điện ống hơi và phóng tên lửa (Nhat giao làm đêm, ngoài plan) · ⏸ chờ QA tay
+- `plugins/external/tube-post` và `plugins/external/launch-control`, cài bằng zip, không đụng engine hay spec. Mới chạy trên taskbar giả lập.
+- Cần Nhat: docs/qa/tube-post.md, docs/qa/launch-control.md.
 
 ### 2026-12-27 · Plugin cỗ máy dây chuyền (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
 - Đã làm: `plugins/external/chain-machine` (đồng thau, hơi nước). Không đụng engine hay spec, không thêm thư viện; hình vẽ hoàn toàn bằng code.
