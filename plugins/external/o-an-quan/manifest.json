@@ -30,7 +30,7 @@
       "description": { "vi": "Đang rải mà bấm vào khay thì tua nhanh", "en": "Click the tray while a hand is sowing to hurry it" } },
     { "key": "hint", "type": "boolean", "label": { "vi": "Khoanh trước ô sẽ ăn được", "en": "Circle the squares a move would win" }, "default": false },
     { "key": "young", "type": "boolean", "label": { "vi": "Không ăn quan non", "en": "Spare a young quan" }, "default": true,
-      "description": { "vi": "Ô quan còn dưới 5 dân thì chưa được ăn. Tắt đi thì có nước ăn được quan ngay từ đầu ván", "en": "A quan square with fewer than 5 small stones cannot be won yet. Turned off, a quan can be won on the very first move" } },
+      "description": { "vi": "Ô quan còn dưới 5 dân thì chưa được ăn. Tắt đi thì có nước ăn được quan ngay từ đầu ván", "en": "A quan square with fewer than 5 small stones cannot be won. Turned off, a quan can be won on the very first move" } },
     { "key": "autoplay", "type": "boolean", "label": { "vi": "Tự chơi khi để yên", "en": "Play by itself when left alone" }, "default": true,
       "description": { "vi": "Sau 3 phút không đụng tới. Ván của bạn vẫn giữ nguyên, bấm vào là quay lại", "en": "After 3 minutes without input. Your own game is kept; click to return" } }
   ]

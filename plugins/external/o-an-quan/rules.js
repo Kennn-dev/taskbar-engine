@@ -7,6 +7,8 @@
   const N = 12;
   const QUAN_WORTH = 10;
   const YOUNG = 5; // ô quan còn ít hơn chừng này dân là "quan non"
+  // Cuối ván hai bên giỏi có thể đi vòng mãi. Cùng một thế lặp tới lần này thì thu quân, đếm điểm.
+  const REPEATS = 3;
   // Hai chặn an toàn: bốc lại quá nhiều lần thì hết lượt, ván quá dài thì ai giữ dân nấy.
   const MAX_SCOOPS = 80;
   const MAX_TURNS = 200;
@@ -18,7 +20,7 @@
 
   function fresh(first = 0) {
     const dan = Array.from({ length: N }, (_, i) => (isQuan(i) ? 0 : 5));
-    return { dan, quan: [1, 1], got: [{ dan: 0, quan: 0 }, { dan: 0, quan: 0 }], owe: [0, 0], turn: first, turns: 0, over: false };
+    return { dan, quan: [1, 1], got: [{ dan: 0, quan: 0 }, { dan: 0, quan: 0 }], owe: [0, 0], turn: first, turns: 0, over: false, seen: [] };
   }
 
   const clone = (s) => ({ ...s, dan: s.dan.slice(), quan: s.quan.slice(), got: s.got.map((g) => ({ ...g })), owe: s.owe.slice() });
@@ -38,8 +40,9 @@
    * Đi một nước. Trả về bàn cờ sau nước đi và từng bước để diễn lại:
    * `scoop` bốc cả ô, `drop` thả một dân, `eat` ăn một ô, `feed` rải lại năm ô nhà,
    * `sweep` thu dân cuối ván, `end` hết ván. Nước sai thì trả `null`.
+   * `trial`: chỉ tính thử, không ghi thế cờ vào sổ đếm lặp.
    */
-  function play(before, move, { young = false } = {}) {
+  function play(before, move, { young = false, trial = false } = {}) {
     if (!moves(before).some((m) => m.cell === move.cell && m.dir === move.dir)) return null;
     const s = clone(before);
     const { dir } = move;
@@ -67,6 +70,11 @@
     s.turn = 1 - me;
     s.turns++;
     settle(s, steps);
+    if (!trial && !s.over) {
+      const key = [s.turn, score(s, 0), score(s, 1), ...s.dan].join();
+      s.seen = [...before.seen, key];
+      if (s.seen.filter((k) => k === key).length >= REPEATS) finish(s, steps, true);
+    }
     return { state: s, steps };
   }
 
@@ -102,7 +110,7 @@
     steps.push({ type: "feed", side: s.turn, borrow });
   }
 
-  function finish(s, steps) {
+  function finish(s, steps, repeated = false) {
     for (const side of [0, 1]) {
       const cells = homeOf(side).filter((i) => s.dan[i] > 0);
       if (!cells.length) continue;
@@ -111,7 +119,8 @@
       for (const i of cells) s.dan[i] = 0;
     }
     s.over = true;
-    steps.push({ type: "end" });
+    s.seen = [];
+    steps.push({ type: "end", repeated });
   }
 
   /** 0: bạn thắng, 1: máy thắng, -1: hòa. */
@@ -130,7 +139,8 @@
     if (!Array.isArray(v.got) || v.got.length !== 2 || !v.got.every((g) => g && count(g.dan) && count(g.quan))) return null;
     if (!Array.isArray(v.owe) || v.owe.length !== 2 || !v.owe.every(count)) return null;
     if (!flag(v.turn) || !Number.isInteger(v.turns) || v.turns < 0 || typeof v.over !== "boolean") return null;
-    const s = clone({ dan: v.dan, quan: v.quan, got: v.got.map(({ dan, quan }) => ({ dan, quan })), owe: v.owe, turn: v.turn, turns: v.turns, over: v.over });
+    const seen = Array.isArray(v.seen) ? v.seen.filter((k) => typeof k === "string").slice(-MAX_TURNS) : [];
+    const s = clone({ seen, dan: v.dan, quan: v.quan, got: v.got.map(({ dan, quan }) => ({ dan, quan })), owe: v.owe, turn: v.turn, turns: v.turns, over: v.over });
     if (sum(s.dan) + s.got[0].dan + s.got[1].dan !== 50) return null;
     if (s.quan[0] + s.quan[1] + s.got[0].quan + s.got[1].quan !== 2) return null;
     if (!s.over && moves(s).length === 0) return null;

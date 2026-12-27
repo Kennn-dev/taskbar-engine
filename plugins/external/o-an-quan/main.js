@@ -17,8 +17,8 @@
   const HURRY = 4;
 
   const TEXT = {
-    vi: { you: "BẠN", easy: "MÁY DỄ", medium: "MÁY VỪA", hard: "MÁY KHÓ", demo: "TỰ CHƠI", again: "VÁN MỚI?", how: "BẤM NỬA TRÁI HOẶC NỬA PHẢI MỘT Ô ĐỂ RẢI", back: "BẤM ĐỂ VỀ VÁN CỦA BẠN", win: "BẠN THẮNG", lose: "MÁY THẮNG", draw: "HÒA", next: "BẤM ĐỂ CHƠI VÁN MỚI", feed0: "NHÀ BẠN HẾT DÂN, RẢI LẠI NĂM VIÊN", feed1: "NHÀ MÁY HẾT DÂN, RẢI LẠI NĂM VIÊN", tally: (r) => `${r[0]} THẮNG ${r[1]} THUA` },
-    en: { you: "YOU", easy: "EASY", medium: "MEDIUM", hard: "HARD", demo: "DEMO", again: "RESTART?", how: "CLICK THE LEFT OR RIGHT HALF OF A SQUARE TO SOW", back: "CLICK TO RETURN TO YOUR GAME", win: "YOU WIN", lose: "COMPUTER WINS", draw: "A DRAW", next: "CLICK FOR A NEW GAME", feed0: "YOUR ROW IS EMPTY: FIVE STONES GO BACK", feed1: "ITS ROW IS EMPTY: FIVE STONES GO BACK", tally: (r) => `WON ${r[0]} LOST ${r[1]}` },
+    vi: { you: "BẠN", easy: "MÁY DỄ", medium: "MÁY VỪA", hard: "MÁY KHÓ", demo: "TỰ CHƠI", again: "VÁN MỚI?", how: "BẤM NỬA TRÁI HOẶC NỬA PHẢI MỘT Ô ĐỂ RẢI", back: "BẤM ĐỂ VỀ VÁN CỦA BẠN", win: "BẠN THẮNG", lose: "MÁY THẮNG", draw: "HÒA", next: "BẤM ĐỂ CHƠI VÁN MỚI", feed0: "NHÀ BẠN HẾT DÂN, RẢI LẠI NĂM VIÊN", feed1: "NHÀ MÁY HẾT DÂN, RẢI LẠI NĂM VIÊN", repeat: "THẾ CỜ LẶP BA LẦN, THU QUÂN", tally: (r) => `${r[0]} THẮNG ${r[1]} THUA` },
+    en: { you: "YOU", easy: "EASY", medium: "MEDIUM", hard: "HARD", demo: "DEMO", again: "RESTART?", how: "CLICK THE LEFT OR RIGHT HALF OF A SQUARE TO SOW", back: "CLICK TO RETURN TO YOUR GAME", win: "YOU WIN", lose: "COMPUTER WINS", draw: "A DRAW", next: "CLICK FOR A NEW GAME", feed0: "YOUR ROW IS EMPTY: FIVE STONES GO BACK", feed1: "ITS ROW IS EMPTY: FIVE STONES GO BACK", repeat: "SAME BOARD THREE TIMES: COUNT UP", tally: (r) => `WON ${r[0]} LOST ${r[1]}` },
   };
 
   const canvas = document.getElementById("c");
@@ -100,7 +100,8 @@
     if (!demo) save.game(g.state, g.first);
     table.perform(r.steps, side);
     const feed = r.steps.find((s) => s.type === "feed");
-    say = feed ? { text: words()[`feed${feed.side}`], t: -Math.max(0, r.steps.length * 0.2), keep: 2.6 } : null;
+    const note = r.steps.at(-1).repeated ? "repeat" : feed && `feed${feed.side}`;
+    say = note ? { text: words()[note], t: -Math.max(0, r.steps.length * 0.2), keep: 2.6 } : null;
     if (demo) say = null;
     mind = null;
     hurry = false;
@@ -241,7 +242,7 @@
 
   /** Chuồn chuồn đậu ở ô trống hay mép khay. */
   function perches() {
-    const spots = [{ x: plan.cells[0].x, y: 16 }, { x: plan.w - 22, y: 4 }, { x: plan.bowls[1].x, y: 27 }, { x: plan.bowls[0].x, y: 5 }];
+    const spots = [{ x: plan.w - 22, y: 4 }, { x: plan.bowls[1].x, y: 27 }, { x: plan.bowls[0].x, y: 5 }];
     table.piles.forEach((p, i) => !p.length && !isQuan(i) && spots.push(C.heart(plan, i)));
     return spots;
   }

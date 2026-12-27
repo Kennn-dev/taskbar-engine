@@ -81,6 +81,15 @@ it("ends when both quan squares are empty and gives each side the stones left at
   expect(moves(r.state)).toEqual([]);
 });
 
+it("ends a game that goes round in circles", () => {
+  const rnd = seeded(11);
+  for (let g = 0; g < 4; g++) {
+    let t = fresh(g % 2);
+    while (!t.over) t = play(t, choose(t, "hard", { young: true }, rnd), { young: true }).state;
+    expect(t.turns).toBeLessThan(80);
+  }
+}, 60_000);
+
 it("refuses wrong moves", () => {
   const s = fresh();
   expect(play(s, { cell: 5, dir: 1 })).toBeNull();

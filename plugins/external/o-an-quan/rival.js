@@ -28,7 +28,8 @@
     return best;
   }
 
-  function createMind(state, level, rules, random = Math.random) {
+  function createMind(state, level, options, random = Math.random) {
+    const rules = { ...options, trial: true };
     const { depth, slip } = LEVELS[level] ?? LEVELS.medium;
     const list = moves(state);
     const wild = random() < slip;
