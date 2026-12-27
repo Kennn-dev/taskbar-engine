@@ -118,6 +118,15 @@ pub fn set_instance_interactive(
         .set_interactive(&InstanceId::parse(&id)?, interactive)
 }
 
+#[tauri::command(async)]
+pub fn set_instance_sound(
+    state: State<'_, AppState>,
+    id: String,
+    sound: bool,
+) -> Result<(), AppError> {
+    state.scenes.set_sound(&InstanceId::parse(&id)?, sound)
+}
+
 /// Chạy lại instance đã bị đánh dấu lỗi.
 #[tauri::command(async)]
 pub fn retry_instance(state: State<'_, AppState>, id: String) -> Result<(), AppError> {

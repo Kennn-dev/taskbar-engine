@@ -55,6 +55,10 @@ pub enum InstanceStatus {
     Failed,
 }
 
+fn yes() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Instance {
@@ -62,6 +66,9 @@ pub struct Instance {
     plugin_id: PluginId,
     enabled: bool,
     interactive: bool,
+    /// Người dùng cho plugin phát tiếng. Dữ liệu cũ chưa có mục này thì coi là có.
+    #[serde(default = "yes")]
+    sound: bool,
     layout: Layout,
     #[serde(default)]
     opacity: Opacity,
@@ -80,6 +87,7 @@ impl Instance {
             plugin_id: plugin.id().clone(),
             enabled: true,
             interactive: m.interactive(),
+            sound: true,
             layout: Layout::default_for(m),
             opacity: Opacity::default(),
             values: SettingValues::defaults(m.settings()),
@@ -98,6 +106,9 @@ impl Instance {
     }
     pub fn interactive(&self) -> bool {
         self.interactive
+    }
+    pub fn sound(&self) -> bool {
+        self.sound
     }
     pub fn layout(&self) -> &Layout {
         &self.layout
@@ -120,6 +131,9 @@ impl Instance {
     }
     pub(super) fn set_interactive(&mut self, v: bool) {
         self.interactive = v;
+    }
+    pub(super) fn set_sound(&mut self, v: bool) {
+        self.sound = v;
     }
     pub(super) fn set_layout(&mut self, l: Layout) {
         self.layout = l;
