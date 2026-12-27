@@ -1,0 +1,38 @@
+{
+  "id": "nhat.ramen-stall",
+  "name": { "vi": "Quán ramen đêm", "en": "Night ramen stall" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Nhat",
+  "description": {
+    "vi": "Một trang manga đen trắng: bảy vị khách lạ đời ghé quán ramen khuya, gọi món, húp sùm sụp rồi về. Bấm để nấu và bưng, hoặc để mặc ông chủ tự làm. Cần bật cho phép click nếu muốn nấu",
+    "en": "A black-and-white manga page: seven odd guests drop by a late-night ramen stall, order, slurp and leave. Click to cook and serve, or let the owner do it. Needs clicks turned on if you want to cook"
+  },
+  "entry": "index.html",
+  "icon": "icon.png",
+  "layout": {
+    "default": "full",
+    "allowed": ["full", "region"],
+    "defaultRegion": { "from": 0.02, "to": 0.26 }
+  },
+  "interactive": true,
+  "signals": [],
+  "optionalSignals": ["cursor"],
+  "permissions": { "network": [] },
+  "settings": [
+    { "key": "pace", "type": "select", "label": { "vi": "Khách ghé", "en": "Guests" }, "default": "normal",
+      "options": [
+        { "value": "calm", "label": { "vi": "Thưa", "en": "Few" } },
+        { "value": "normal", "label": { "vi": "Vừa", "en": "Some" } },
+        { "value": "busy", "label": { "vi": "Đông", "en": "Many" } }
+      ] },
+    { "key": "name", "type": "text", "label": { "vi": "Tên quán trên rèm", "en": "Name on the curtain" }, "default": "RAMEN", "maxLength": 9, "placeholder": "RAMEN" },
+    { "key": "sfx", "type": "boolean", "label": { "vi": "Hiện chữ tượng thanh", "en": "Show sound-effect lettering" }, "default": true },
+    { "key": "place", "type": "select", "label": { "vi": "Chỗ đặt", "en": "Position" }, "default": "left",
+      "options": [
+        { "value": "left", "label": { "vi": "Bên trái", "en": "Left" } },
+        { "value": "center", "label": { "vi": "Ở giữa", "en": "Middle" } },
+        { "value": "right", "label": { "vi": "Bên phải (cạnh khay hệ thống)", "en": "Right (next to the tray)" } }
+      ] }
+  ]
+}
