@@ -42,3 +42,4 @@
 | 26.36 | Thả lẫn một file zip không phải plugin và một plugin đã cài đúng bản đó | Hai file này nằm đầu danh sách kèm lý do, các plugin còn lại vẫn cài được | ___ |
 | 26.37 | Chọn 2–3 plugin, bấm "Cài và thêm vào …" | Các plugin đó hiện trên taskbar | ___ |
 | 26.38 | Thả thẳng `24-plugin-giai-nen-truoc.zip` (không giải nén) vào cửa sổ | Danh sách có đủ 24 plugin, cài được hết | ___ |
+| 26.39 | Cài bản 0.1.1 trở lên, mở app từ Start, rồi khởi động lại máy (nếu bật chạy cùng Windows) | Chỉ có cửa sổ app và icon ở khay, không có cửa sổ cmd nào | ___ |

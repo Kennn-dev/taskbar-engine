@@ -1,6 +1,6 @@
 [package]
 name = "taskbar-decor"
-version = "0.1.0"
+version = "0.1.1"
 description = "Bình Dân Engine Taskbar — chạy plugin web trên overlay đè lên taskbar"
 edition = "2021"
 publish = false

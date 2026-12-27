@@ -62,6 +62,15 @@ jobs:
       - name: Đóng gói thử
         if: github.ref_type != 'tag'
         run: npx tauri build
+
+      # Subsystem 2 = GUI, 3 = console. Console thì mỗi lần mở app có kèm một cửa sổ cmd.
+      - name: File chạy không mở cửa sổ cmd
+        shell: pwsh
+        run: |
+          $b = [IO.File]::ReadAllBytes("$PWD/src-tauri/target/release/taskbar-decor.exe")
+          $s = [BitConverter]::ToUInt16($b, [BitConverter]::ToInt32($b, 60) + 92)
+          if ($s -ne 2) { throw "taskbar-decor.exe có subsystem $s, cần 2 (GUI)" }
+
       - if: github.ref_type != 'tag'
         uses: actions/upload-artifact@v7
         with:
