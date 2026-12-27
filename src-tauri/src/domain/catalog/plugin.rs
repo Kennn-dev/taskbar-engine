@@ -78,7 +78,7 @@ impl Plugin {
     }
 
     /// Quyền plugin xin, để hiện cho người dùng: tín hiệu (bắt buộc rồi tùy chọn),
-    /// domain mạng, và click/kéo.
+    /// domain mạng, click/kéo, và việc nhờ host làm.
     pub fn capabilities(&self) -> Vec<Capability> {
         let m = &self.manifest;
         let mut out: Vec<Capability> = m
@@ -98,6 +98,7 @@ impl Plugin {
         if m.interactive() {
             out.push(Capability::Interactive);
         }
+        out.extend(m.actions().iter().copied().map(Capability::Action));
         out
     }
 }
@@ -105,7 +106,7 @@ impl Plugin {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::catalog::capabilities::KnownCapabilities;
+    use crate::domain::catalog::capabilities::{HostAction, KnownCapabilities};
     use crate::domain::catalog::manifest::RawManifest;
     use crate::domain::catalog::permissions::Hostname;
     use crate::domain::catalog::validator::ManifestValidator;
@@ -173,7 +174,8 @@ mod tests {
                 "signals": ["time", "cursor"],
                 "optionalSignals": ["audio", "gps"],
                 "permissions": { "network": ["api.open-meteo.com"] },
-                "interactive": true
+                "interactive": true,
+                "capabilities": ["audio.play"]
             })),
             PluginSource::DevFolder,
         );
@@ -186,6 +188,7 @@ mod tests {
                 sig("audio"),
                 Capability::Network(Hostname::parse("api.open-meteo.com").unwrap()),
                 Capability::Interactive,
+                Capability::Action(HostAction::AudioPlay),
             ]
         );
 

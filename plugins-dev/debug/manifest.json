@@ -14,7 +14,8 @@
   },
   "interactive": true,
   "signals": ["cursor", "time", "audio", "brightness", "system"],
-  "optionalSignals": ["mic"],
+  "optionalSignals": ["mic", "media.nowPlaying", "sys.load"],
+  "optionalCapabilities": ["media.control", "audio.play"],
   "permissions": { "network": [] },
   "settings": [
     { "key": "label", "type": "text", "label": { "vi": "Nhãn", "en": "Label" }, "default": "debug", "maxLength": 40 },

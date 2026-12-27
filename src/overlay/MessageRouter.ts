@@ -2,6 +2,7 @@
 // Chỉ nhận tin từ đúng `contentWindow` của một instance đang có, và đúng định dạng.
 import { isTdMessage, type TdMessage } from "../shared/protocol";
 import type { StorageScope } from "../shared/bindings";
+import type { HostRequests } from "./domain/HostRequests";
 import type { InstanceRuntime } from "./domain/InstanceRuntime";
 import type { HostBridge } from "./domain/ports";
 import type { RuntimeManager } from "./domain/RuntimeManager";
@@ -14,6 +15,7 @@ export class MessageRouter {
   constructor(
     private readonly manager: RuntimeManager,
     private readonly bridge: HostBridge,
+    private readonly requests: HostRequests,
   ) {}
 
   /** Gắn vào `window.addEventListener("message", …)`. Không bao giờ ném lỗi. */
@@ -46,6 +48,9 @@ export class MessageRouter {
       case "hitRegions":
         this.manager.setHitRegions(rt, m.data);
         return;
+      case "request":
+        if (m.id !== undefined) void this.answer(rt, m.id, m.data);
+        return;
       case "storageGet":
       case "storageSet":
       case "storageRemove":
@@ -53,6 +58,16 @@ export class MessageRouter {
         return;
       default:
         return; // Kind lạ: bỏ qua.
+    }
+  }
+
+  private async answer(rt: InstanceRuntime, id: string, data: unknown): Promise<void> {
+    const result = await this.requests.handle(rt, data);
+    try {
+      rt.reply("result", result, id);
+    } catch (e) {
+      // `value` không gửi được qua postMessage: vẫn phải trả lời đúng một lần.
+      this.bridge.log(rt.id, "error", [`host: ${String(e)}`]);
     }
   }
 
