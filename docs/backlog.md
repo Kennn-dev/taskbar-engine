@@ -98,3 +98,8 @@ Từ giao diện mới (2026-12-26, chưa làm):
 - (2026-12-27, review engine) Hai mẫu lỗi đáng thêm vào skill: lệnh có hạn chờ mà bên kia vẫn chạy sau khi hết hạn thì phải có bước hoàn tác; trạng thái host do overlay điều khiển thì đặt lại khi trang overlay nạp lại.
 - (2026-12-27, mini golf) Đoạn viết lại lần nữa so với thú nuôi ảo, nên vào thư viện (ADR 0011): hàng đợi hỏi đáp `storageGet`/`storageSet` có `id`, vòng lặp có nhịp nhanh/chậm và dừng khi `pause`, báo `hitRegions` khi đổi, kéo thả ra ngoài iframe. Tạm biết: hai chỗ đặt cùng lập kỷ lục trong vài mili giây thì có thể mất một lần (đọc rồi ghi không liền một bước).
 - (2026-12-27, rối nước) Ứng viên cho thư viện (ADR 0011): lịch diễn theo giờ (bỏ suất đã trễ, không diễn bù sau khi máy ngủ), tờ canvas nhiều lớp vẽ sẵn, vẽ khúc có khớp. Mini golf và rối nước cùng viết lại phần đổi hình học sang canvas nét theo `dpr`.
+
+Từ plugin nến tập trung và gà đẻ trứng (2026-12-27, chưa làm):
+
+- API thiếu: plugin hẹn giờ không báo được cho người dùng khi hết giờ nếu taskbar đang bị che (toàn màn hình), vì plugin bị `pause`. Cân nhắc hành động chung "xin chú ý" (thông báo Windows, có quyền riêng).
+- Ứng viên cho thư viện (viết lại lần thứ hai, thứ ba): hàng đợi đọc → tính → ghi trên `storage.plugin` (`save.js` của thú nuôi, nến, gà); đặt canvas theo `left`/`center`/`right`; gửi vùng bấm có giới hạn nhịp; host giả bằng jsdom trong test.

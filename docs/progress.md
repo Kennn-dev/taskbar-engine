@@ -18,6 +18,11 @@
 ### 2026-12-27 · Plugin ngoài: mini golf và múa rối nước (Nhat giao làm đêm, ngoài plan) · ⏸ chờ QA tay
 - `plugins/external/mini-golf` và `plugins/external/water-puppets`, cài bằng zip, không đụng engine hay spec. Mới chạy trên taskbar giả lập.
 - Cần Nhat: docs/qa/mini-golf.md, docs/qa/water-puppets.md.
+### 2026-12-27 · Plugin nến tập trung và gà đẻ trứng (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
+- Đã làm: hai plugin bên thứ ba trong `plugins/external/`: `focus-candle` (tranh kính màu) và `clay-hens` (đất sét nặn). Không đụng engine hay spec, không thêm thư viện; hình vẽ hoàn toàn bằng code.
+- Đã chạy: Chromium với host giả, taskbar 32 và 48 px, nền sáng và tối. Chưa chạy trên taskbar thật.
+- Review: không cần — rủi ro thấp (chỉ thêm plugin).
+- Cần Nhat: docs/qa/focus-candle.md, docs/qa/clay-hens.md.
 
 ### 2026-12-26 · Thú nuôi ảo 1.1.1: bấm trứng đang ấp có phản hồi · ⏸ chờ QA tay
 - Nhat bấm vào trứng mà không thấy gì: trứng đang ấp (1 giờ) bỏ qua mọi cú bấm. Nay trứng lắc và hiện "Đang ấp…", cả ở cú chạm đầu tiên. Bản lưu không đổi. Test đỏ trước.
