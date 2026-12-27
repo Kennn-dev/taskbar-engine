@@ -7,10 +7,10 @@
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
 
-### 2026-12-27 · Plugin khảo cổ hang động (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
-- Đã làm: `plugins/external/cave-dig`, cài bằng zip. Không đụng engine hay spec. Toàn bộ hình vẽ bằng code trong plugin.
+### 2026-12-27 · Plugin khảo cổ hang động và khay mực loang (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
+- Đã làm: `plugins/external/cave-dig` và `plugins/external/ink-marbling`, cài bằng zip. Không đụng engine hay spec. Toàn bộ hình vẽ bằng code trong plugin.
 - Đã chạy: Chromium với host giả, taskbar 32 và 48 px. Chưa chạy trên Windows thật. Chưa có người review lại.
-- Cần Nhat: docs/qa/cave-dig.md.
+- Cần Nhat: docs/qa/cave-dig.md, docs/qa/ink-marbling.md.
 
 ### 2026-12-27 · Plugin nghe nhạc, xem mức bận, phát tiếng (Nhat yêu cầu, ngoài plan) · ⏸ chờ Nhat duyệt spec và QA tay
 - Đã làm: tín hiệu `media.nowPlaying` và `sys.load`; khuôn `request` → `result` với `media.control` và `audio.play`; quyền, công tắc tiếng ở Cài đặt, ở từng plugin và ở khay; host giả `npm run mock` để viết plugin không cần Windows.
