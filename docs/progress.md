@@ -7,11 +7,11 @@
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
 
-### 2026-12-27 · Plugin cỗ máy dây chuyền (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
-- Đã làm: `plugins/external/chain-machine` (đồng thau, hơi nước). Không đụng engine hay spec, không thêm thư viện; hình vẽ hoàn toàn bằng code.
-- Đã chạy: Chromium với host giả, taskbar 32 px, nền sáng và tối. Chưa chạy trên taskbar thật.
+### 2026-12-27 · Plugin cỗ máy dây chuyền và origami (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
+- Đã làm: `plugins/external/chain-machine` (đồng thau, hơi nước) và `plugins/external/origami` (giấy gấp). Không đụng engine hay spec, không thêm thư viện; hình vẽ hoàn toàn bằng code.
+- Đã chạy: Chromium với host giả, nền sáng và tối; cỗ máy ở 32 px, origami ở 32 và 48 px. Chưa chạy trên taskbar thật.
 - Review: không cần — rủi ro thấp (chỉ thêm plugin).
-- Cần Nhat: docs/qa/chain-machine.md. Plugin origami đi cùng yêu cầu này chưa bắt đầu.
+- Cần Nhat: docs/qa/chain-machine.md, docs/qa/origami.md.
 
 ### 2026-12-27 · Plugin nghe nhạc, xem mức bận, phát tiếng (Nhat yêu cầu, ngoài plan) · ⏸ chờ Nhat duyệt spec và QA tay
 - Đã làm: tín hiệu `media.nowPlaying` và `sys.load`; khuôn `request` → `result` với `media.control` và `audio.play`; quyền, công tắc tiếng ở Cài đặt, ở từng plugin và ở khay; host giả `npm run mock` để viết plugin không cần Windows.
