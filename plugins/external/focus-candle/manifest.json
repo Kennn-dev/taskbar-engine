@@ -1,0 +1,45 @@
+{
+  "id": "nhat.focus-candle",
+  "name": { "vi": "Nến tập trung", "en": "Focus candle" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Nhat",
+  "description": {
+    "vi": "Một ngọn nến trong ô cửa kính màu. Bấm để thắp, nến cháy hết là xong một phiên làm việc, và mỗi phiên làm nở một bông hoa kính. Cần bật cho phép click",
+    "en": "A candle in a stained-glass window. Click to light it; when it has burned down your focus session is over, and every session opens a glass flower. Needs clicks turned on"
+  },
+  "entry": "index.html",
+  "icon": "icon.png",
+  "layout": {
+    "default": "full",
+    "allowed": ["full", "region"],
+    "defaultRegion": { "from": 0.02, "to": 0.16 }
+  },
+  "interactive": true,
+  "signals": [],
+  "optionalSignals": ["cursor"],
+  "permissions": { "network": [] },
+  "settings": [
+    { "key": "minutes", "type": "range", "label": { "vi": "Một phiên (phút)", "en": "Session (minutes)" }, "default": 25, "min": 5, "max": 90, "step": 5,
+      "description": { "vi": "Áp dụng cho cây nến thắp lần sau", "en": "Applies to the next candle you light" } },
+    { "key": "rest", "type": "range", "label": { "vi": "Nghỉ sau mỗi phiên (phút)", "en": "Break after a session (minutes)" }, "default": 5, "min": 0, "max": 30, "step": 5,
+      "description": { "vi": "Lúc nghỉ, trăng đi ngang ô kính. Đặt 0 để bỏ phần nghỉ", "en": "During the break the moon crosses the window. 0 turns breaks off" } },
+    { "key": "glass", "type": "select", "label": { "vi": "Màu kính", "en": "Glass" }, "default": "dusk",
+      "options": [
+        { "value": "dusk", "label": { "vi": "Hoàng hôn", "en": "Dusk" } },
+        { "value": "forest", "label": { "vi": "Rừng", "en": "Forest" } },
+        { "value": "rose", "label": { "vi": "Hoa hồng", "en": "Rose" } }
+      ] },
+    { "key": "clock", "type": "select", "label": { "vi": "Hiện thời gian còn lại", "en": "Show time left" }, "default": "hover",
+      "options": [
+        { "value": "hover", "label": { "vi": "Khi rê chuột vào nến", "en": "When pointing at the candle" } },
+        { "value": "always", "label": { "vi": "Luôn hiện", "en": "Always" } }
+      ] },
+    { "key": "place", "type": "select", "label": { "vi": "Chỗ đặt", "en": "Position" }, "default": "left",
+      "options": [
+        { "value": "left", "label": { "vi": "Bên trái", "en": "Left" } },
+        { "value": "center", "label": { "vi": "Ở giữa", "en": "Middle" } },
+        { "value": "right", "label": { "vi": "Bên phải (cạnh khay hệ thống)", "en": "Right (next to the tray)" } }
+      ] }
+  ]
+}

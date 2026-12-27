@@ -94,5 +94,35 @@ Từ giao diện mới (2026-12-26, chưa làm):
 - Chưa hiện CPU và RAM của từng plugin (Nhat không chọn ở đợt này).
 - Cùng một plugin dùng nhiều lần thì đánh số theo thứ tự lớp, nên đổi thứ tự hai bản giống nhau thì số cũng đổi. Muốn số cố định thì phải lưu thêm tên cho từng bản.
 - Logo (`src/settings/logo.png`, hình cái ví pixel) do một người bạn của Nhat vẽ (Nhat cho biết 2026-12-26). Trước khi công khai repo cần người vẽ đồng ý cho phát hành theo giấy phép của dự án, và hỏi họ muốn ghi tên thế nào (ADR 0008).
+- **Ứng viên cho thư viện plugin (từ Đàn gảy, Đảo thời tiết, 2026-12-27):** đoạn đặt cỡ canvas theo `geometry` và `dpr`, vòng lặp vẽ dừng khi `pause` hay khi không có gì động, hỏi `storage` có hạn chờ, và gọi mạng có lưu lại, thử lại thưa dần. Hai plugin này viết lại gần như y các plugin trước.
+- (2026-12-27, đĩa than và đàn kiến) Ứng viên cho thư viện plugin, vì viết lại giống nhau ở nhiều plugin: nhận và lọc tin nhắn, vòng vẽ biết ngủ khi không có gì chuyển động, canvas khớp `dpr` chỉ gán khi đổi cỡ, gửi vùng click khi khác lần trước, gửi `request` có `id`.
+- (2026-12-27, bưu điện ống hơi) Lại viết lần nữa, nên vào thư viện (ADR 0011): hàng đợi hỏi đáp lưu trữ có `id`, đọc lại rồi cộng thêm vào sổ chung của plugin, đổi hình học sang canvas theo `dpr`, tay chân hai khúc có khớp.
+- (2026-12-27, ADR 0014) Plugin đang phát tiếng hợp lệ thì tiếng tự phát của mọi plugin (`AudioContext`) cũng lọt ra. Kín hẳn thì phải phát bằng Rust và tắt WebView2 luôn. Làm nếu thấy phiền thật.
+- (2026-12-27, review engine) Hai mẫu lỗi đáng thêm vào skill: lệnh có hạn chờ mà bên kia vẫn chạy sau khi hết hạn thì phải có bước hoàn tác; trạng thái host do overlay điều khiển thì đặt lại khi trang overlay nạp lại.
+- (2026-12-27, mini golf) Đoạn viết lại lần nữa so với thú nuôi ảo, nên vào thư viện (ADR 0011): hàng đợi hỏi đáp `storageGet`/`storageSet` có `id`, vòng lặp có nhịp nhanh/chậm và dừng khi `pause`, báo `hitRegions` khi đổi, kéo thả ra ngoài iframe. Tạm biết: hai chỗ đặt cùng lập kỷ lục trong vài mili giây thì có thể mất một lần (đọc rồi ghi không liền một bước).
+- (2026-12-27, rối nước) Ứng viên cho thư viện (ADR 0011): lịch diễn theo giờ (bỏ suất đã trễ, không diễn bù sau khi máy ngủ), tờ canvas nhiều lớp vẽ sẵn, vẽ khúc có khớp. Mini golf và rối nước cùng viết lại phần đổi hình học sang canvas nét theo `dpr`.
+
+Từ plugin nến tập trung và gà đẻ trứng (2026-12-27, chưa làm):
+
+- API thiếu: plugin hẹn giờ không báo được cho người dùng khi hết giờ nếu taskbar đang bị che (toàn màn hình), vì plugin bị `pause`. Cân nhắc hành động chung "xin chú ý" (thông báo Windows, có quyền riêng).
+- Ứng viên cho thư viện (viết lại lần thứ hai, thứ ba): hàng đợi đọc → tính → ghi trên `storage.plugin` (`save.js` của thú nuôi, nến, gà); đặt canvas theo `left`/`center`/`right`; gửi vùng bấm có giới hạn nhịp; host giả bằng jsdom trong test.
+
+Từ plugin phố neon và tàu đêm (2026-12-27, chưa làm):
+- Đoạn code lặp giữa `neon-street`, `night-train`, `weather-fall`, nên vào thư viện (ADR 0011): khung nhận tin từ host, canvas phủ đúng taskbar theo `dpr`, vòng lặp vẽ có hai tốc độ, dãy số ngẫu nhiên cố định theo hạt giống.
+- Dò nhịp trống từ `audio.bands` (`neon-street/pulse.js`) và đồng hồ chạy mượt từ tín hiệu `time` (`night-train/main.js`) là thứ plugin khác cũng cần.
+- Phố neon: nhạc có bass dày thì đôi khi nhịp bắt sớm khoảng 0,1 giây.
+
+Từ plugin bể cá giấy và bonsai (2026-12-27, chưa làm):
+
+- Đoạn code lặp thêm lần nữa, nên vào thư viện (ADR 0011): vòng nhịp có `pause`/`resume`, canvas theo `taskbarHeight` × `dpr`, báo vùng nhận click, bản lưu `đọc → tính bù → sửa → ghi` (bonsai và thú nuôi gần như giống hệt).
+- Plugin không biết chỗ nào trên taskbar đang có icon, nên bể cá rộng phải tự hạn chế vùng bấm theo bề rộng màn hình. Cân nhắc cho plugin biết khoảng trống của taskbar.
+
+Từ plugin khảo cổ (2026-12-27, chưa làm):
+
+- Đoạn code lặp thêm lần nữa, nên vào thư viện (ADR 0011): kéo thả mảnh ghép có hít vào chỗ, bản lưu đọc lại và gộp trước khi ghi, bảng chữ nhỏ đứng cạnh vật đang trỏ.
+
+Từ plugin cỗ máy dây chuyền (2026-12-27, chưa làm):
+- Ứng viên cho thư viện: chỉ vẽ lại đoạn taskbar có gì đổi (`chain-machine/main.js`), hợp với plugin phủ cả chiều ngang mà mỗi lúc chỉ một chỗ động; cơ học bi và ray (`physics.js`).
+- (2026-12-27, phóng tên lửa) Ứng viên cho thư viện (ADR 0011): sổ chung đọc lại rồi gộp, giữ phần chưa ghi được (giống bưu điện); "không ai đụng tới thì tự diễn"; chữ và nét có quầng sáng không cần `shadowBlur`.
 - (2026-12-27, ADR 0014) Plugin đang phát tiếng hợp lệ thì tiếng tự phát của mọi plugin (`AudioContext`) cũng lọt ra. Kín hẳn thì phải phát bằng Rust và tắt WebView2 luôn. Làm nếu thấy phiền thật.
 - (2026-12-27, review engine) Hai mẫu lỗi đáng thêm vào skill: lệnh có hạn chờ mà bên kia vẫn chạy sau khi hết hạn thì phải có bước hoàn tác; trạng thái host do overlay điều khiển thì đặt lại khi trang overlay nạp lại.

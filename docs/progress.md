@@ -7,6 +7,46 @@
 ## Nhật ký
 <!-- Mục mới nhất ở trên cùng. Mẫu nằm trong skill task-workflow. -->
 
+### 2026-12-27 · Gộp 24 plugin ngoài vào `plugins/external/` (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
+- Đã làm: gộp mọi plugin làm đêm 26/12 vào `main`; danh sách ở `plugins/README.md`. Vẫn cài bằng zip, không vào bộ cài, không đụng engine hay spec.
+- Đã chạy: toàn bộ vitest; code đọc zip và kiểm manifest thật của app nhận mọi zip; từng plugin trên host giả ở 32, 48, 72 px. Chưa chạy trên Windows thật.
+- Cần Nhat: trang QA của từng plugin trong `docs/qa/`. Đàn gảy, Đàn kiến: bố cục "cả taskbar" chặn chuột trên toàn taskbar, giữ mặc định một đoạn thì không.
+
+### 2026-12-27 · Plugin cộng đồng: Đàn gảy và Đảo thời tiết · ⏸ chờ QA tay
+- Đã làm: `plugins/external/bauhaus-strings` (dùng `audio.play`) và `plugins/external/weather-island` (gọi `api.open-meteo.com`, chọn thành phố trong cài đặt). Đã chạy trên host giả ở 32 px, chưa chạy trên Windows; đảo mới chạy với câu trả lời giả của máy chủ thời tiết.
+- Cần Nhat: docs/qa/dan-gay-va-dao-thoi-tiet.md.
+
+### 2026-12-27 · Plugin Đĩa than và Đàn kiến (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
+- Đã làm: `plugins/external/vinyl-player`, `plugins/external/ant-colony`, cài bằng zip, không vào bộ cài. Cần `media.nowPlaying`, `media.control`, `sys.load` từ nhánh engine cùng ngày; thiếu thì vẫn chạy.
+- Đã chạy: host giả ở taskbar 32 và 48 px. Chưa chạy trên Windows thật. Chưa có review độc lập.
+- Cần Nhat: docs/qa/vinyl-player.md, docs/qa/ant-colony.md.
+
+### 2026-12-27 · Plugin ngoài: bưu điện ống hơi và phóng tên lửa (Nhat giao làm đêm, ngoài plan) · ⏸ chờ QA tay
+- `plugins/external/tube-post` và `plugins/external/launch-control`, cài bằng zip, không đụng engine hay spec. Mới chạy trên taskbar giả lập.
+- Cần Nhat: docs/qa/tube-post.md, docs/qa/launch-control.md.
+
+### 2026-12-27 · Plugin cỗ máy dây chuyền và origami (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
+- Đã làm: `plugins/external/chain-machine` (đồng thau, hơi nước) và `plugins/external/origami` (giấy gấp). Không đụng engine hay spec, không thêm thư viện; hình vẽ hoàn toàn bằng code.
+- Đã chạy: Chromium với host giả, nền sáng và tối; cỗ máy ở 32 px, origami ở 32 và 48 px. Chưa chạy trên taskbar thật.
+- Review: không cần — rủi ro thấp (chỉ thêm plugin).
+- Cần Nhat: docs/qa/chain-machine.md, docs/qa/origami.md.
+
+### 2026-12-27 · Plugin đố chữ xưởng in và quán ramen đêm (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
+- Đã làm: hai plugin bên thứ ba trong `plugins/external/`: `letterpress-word` (in chữ rời) và `ramen-stall` (manga đen trắng). Không đụng engine hay spec, không thêm thư viện. Chữ dùng font OFL và Apache-2.0, giấy phép kèm trong gói; hình vẽ bằng code.
+- Đã chạy: Chromium với host giả, taskbar 32 và 48 px. Chưa chạy trên taskbar thật.
+- Review: không cần, rủi ro thấp (chỉ thêm plugin).
+- Cần Nhat: docs/qa/letterpress-word.md, docs/qa/ramen-stall.md.
+
+### 2026-12-27 · Plugin khảo cổ hang động và khay mực loang (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
+- Đã làm: `plugins/external/cave-dig` và `plugins/external/ink-marbling`, cài bằng zip. Không đụng engine hay spec. Toàn bộ hình vẽ bằng code trong plugin.
+- Đã chạy: Chromium với host giả, taskbar 32 và 48 px. Chưa chạy trên Windows thật. Chưa có người review lại.
+- Cần Nhat: docs/qa/cave-dig.md, docs/qa/ink-marbling.md.
+
+### 2026-12-27 · Plugin ô ăn quan và đồng hồ gạch (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
+- Đã làm: `plugins/external/o-an-quan` (đấu với máy ba mức, lưu ván) và `plugins/external/zellige-clock` (giờ ghép bằng gạch men, lật từng viên). Không đụng engine hay spec.
+- Đã chạy: host giả, taskbar 32 và 48 px. Chưa chạy trên Windows.
+- Cần Nhat: docs/qa/o-an-quan.md, docs/qa/zellige-clock.md.
+
 ### 2026-12-27 · Plugin nghe nhạc, xem mức bận, phát tiếng (Nhat yêu cầu, ngoài plan) · ⏸ chờ Nhat duyệt spec và QA tay
 - Đã làm: tín hiệu `media.nowPlaying` và `sys.load`; khuôn `request` → `result` với `media.control` và `audio.play`; quyền, công tắc tiếng ở Cài đặt, ở từng plugin và ở khay; host giả `npm run mock` để viết plugin không cần Windows.
 - Spec **chưa sửa**, vì Nhat phải đồng ý trước. Lời văn đề xuất: docs/spec-proposals/2026-12-27-hanh-dong-va-tin-hieu-moi.md. Quyết định: ADR 0014.
@@ -15,6 +55,33 @@
 - Review: PASS_WITH_NOTES (0 cao, 7 trung bình, 8 thấp), đã sửa hết, có test cho phần không thuộc Win32.
 - Cần Nhat: duyệt đề xuất spec, rồi docs/qa/host-actions.md.
 - Session sau bắt đầu từ: Nhat đồng ý thì chạy `/spec-change` với đúng lời văn trong đề xuất.
+
+### 2026-12-27 · Plugin ngoài: mini golf và múa rối nước (Nhat giao làm đêm, ngoài plan) · ⏸ chờ QA tay
+- `plugins/external/mini-golf` và `plugins/external/water-puppets`, cài bằng zip, không đụng engine hay spec. Mới chạy trên taskbar giả lập.
+- Cần Nhat: docs/qa/mini-golf.md, docs/qa/water-puppets.md.
+
+### 2026-12-27 · Plugin nến tập trung và gà đẻ trứng (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
+- Đã làm: hai plugin bên thứ ba trong `plugins/external/`: `focus-candle` (tranh kính màu) và `clay-hens` (đất sét nặn). Không đụng engine hay spec, không thêm thư viện; hình vẽ hoàn toàn bằng code.
+- Đã chạy: Chromium với host giả, taskbar 32 và 48 px, nền sáng và tối. Chưa chạy trên taskbar thật.
+- Review: không cần — rủi ro thấp (chỉ thêm plugin).
+- Cần Nhat: docs/qa/focus-candle.md, docs/qa/clay-hens.md.
+
+### 2026-12-27 · Plugin phố neon và tàu đêm (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
+- Đã làm: `plugins/external/neon-street` (nhún theo nhạc) và `plugins/external/night-train` (tàu theo giờ thật). Không đụng engine hay spec, không vào bộ cài.
+- Đã chạy: Chromium với host giả, taskbar 32 và 48 px. Chưa chạy trên taskbar thật.
+- Review: không cần — rủi ro thấp (chỉ hình trong hai plugin).
+- Cần Nhat: docs/qa/neon-street.md, docs/qa/night-train.md.
+
+### 2026-12-27 · Plugin bể cá giấy và bonsai thủy mặc (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
+- Đã làm: `plugins/external/paper-aquarium` và `plugins/external/ink-bonsai`, cài bằng zip. Không đụng engine hay spec. Toàn bộ hình vẽ bằng code trong plugin.
+- Đã chạy: Chromium với host giả (cùng sandbox và CSP), taskbar 32 px. Chưa chạy trên Windows thật. Chưa có người review lại.
+- Cần Nhat: docs/qa/paper-aquarium.md 41.1–41.10, docs/qa/ink-bonsai.md 42.1–42.12.
+
+### 2026-12-27 · Plugin bản đồ sao và khung thêu (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
+- Đã làm: hai plugin bên thứ ba trong `plugins/external/`: `star-chart` (khắc đồng) và `embroidery-hoop` (chỉ thêu). Không đụng engine hay spec, không thêm thư viện; hình vẽ hoàn toàn bằng code.
+- Đã chạy: Chromium với host giả, taskbar 32 và 48 px, nền sáng và tối. Chưa chạy trên taskbar thật.
+- Review: không cần, rủi ro thấp (chỉ thêm plugin).
+- Cần Nhat: docs/qa/star-chart.md, docs/qa/embroidery-hoop.md.
 
 ### 2026-12-26 · Thú nuôi ảo 1.1.1: bấm trứng đang ấp có phản hồi · ⏸ chờ QA tay
 - Nhat bấm vào trứng mà không thấy gì: trứng đang ấp (1 giờ) bỏ qua mọi cú bấm. Nay trứng lắc và hiện "Đang ấp…", cả ở cú chạm đầu tiên. Bản lưu không đổi. Test đỏ trước.

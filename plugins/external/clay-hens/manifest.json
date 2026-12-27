@@ -1,0 +1,40 @@
+{
+  "id": "nhat.clay-hens",
+  "name": { "vi": "Gà đẻ trứng", "en": "Clay hens" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Nhat",
+  "description": {
+    "vi": "Đàn gà nặn bằng đất sét đi bới đất và đẻ trứng trên taskbar. Bấm để nhặt, sưu tập đủ 24 loại trứng. Không phải chăm: gà không đói, trứng không hỏng. Cần bật cho phép click",
+    "en": "Clay hens scratch about on your taskbar and lay eggs. Click to pick them up and collect all 24 kinds. No chores: hens never go hungry, eggs never go bad. Needs clicks turned on"
+  },
+  "entry": "index.html",
+  "icon": "icon.png",
+  "layout": {
+    "default": "full",
+    "allowed": ["full", "region"],
+    "defaultRegion": { "from": 0.02, "to": 0.22 }
+  },
+  "interactive": true,
+  "signals": [],
+  "optionalSignals": ["cursor"],
+  "permissions": { "network": [] },
+  "settings": [
+    { "key": "hens", "type": "range", "label": { "vi": "Số gà", "en": "Hens" }, "default": 3, "min": 1, "max": 3, "step": 1 },
+    { "key": "pace", "type": "select", "label": { "vi": "Đẻ nhanh hay chậm", "en": "How often they lay" }, "default": "normal",
+      "description": { "vi": "Gà vẫn đẻ khi tắt máy, tới khi có 6 quả chờ nhặt", "en": "Hens keep laying while the PC is off, until 6 eggs are waiting" },
+      "options": [
+        { "value": "slow", "label": { "vi": "Thong thả (khoảng 20 phút một quả)", "en": "Easygoing (about 20 minutes an egg)" } },
+        { "value": "normal", "label": { "vi": "Vừa (khoảng 10 phút một quả)", "en": "Normal (about 10 minutes an egg)" } },
+        { "value": "quick", "label": { "vi": "Siêng (khoảng 4 phút một quả)", "en": "Busy (about 4 minutes an egg)" } }
+      ] },
+    { "key": "shy", "type": "boolean", "label": { "vi": "Gà giật mình khi chuột lướt nhanh", "en": "Hens startle at a fast cursor" }, "default": true },
+    { "key": "ground", "type": "boolean", "label": { "vi": "Hiện nền cỏ", "en": "Show the grass" }, "default": true },
+    { "key": "place", "type": "select", "label": { "vi": "Chỗ đặt", "en": "Position" }, "default": "left",
+      "options": [
+        { "value": "left", "label": { "vi": "Bên trái", "en": "Left" } },
+        { "value": "center", "label": { "vi": "Ở giữa", "en": "Middle" } },
+        { "value": "right", "label": { "vi": "Bên phải (cạnh khay hệ thống)", "en": "Right (next to the tray)" } }
+      ] }
+  ]
+}

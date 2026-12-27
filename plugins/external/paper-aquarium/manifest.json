@@ -1,0 +1,37 @@
+{
+  "id": "nhat.paper-aquarium",
+  "name": { "vi": "Bể cá giấy", "en": "Paper aquarium" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Nhat",
+  "description": {
+    "vi": "Bể cá cắt bằng giấy nhiều lớp. Mỗi loài một nết: cá vàng háu ăn, cá hề giữ nhà, cá nóc dễ giật mình. Bấm để thả mồi, đêm xuống cả bể đi ngủ. Cần bật cho phép click",
+    "en": "An aquarium of layered cut paper. Every species has its own ways: the greedy goldfish, the clownfish that guards its home, the jumpy puffer. Click to drop food; at night the tank goes to sleep. Needs clicks turned on"
+  },
+  "entry": "index.html",
+  "icon": "icon.png",
+  "layout": {
+    "default": "region",
+    "allowed": ["region", "full"],
+    "defaultRegion": { "from": 0.01, "to": 0.19 }
+  },
+  "interactive": true,
+  "signals": [],
+  "optionalSignals": ["cursor"],
+  "permissions": { "network": [] },
+  "settings": [
+    { "key": "fish", "type": "range", "label": { "vi": "Số cá lớn", "en": "Big fish" }, "default": 6, "min": 1, "max": 8, "step": 1,
+      "description": { "vi": "Bể hẹp thì có thể ít hơn số này", "en": "A narrow tank may hold fewer" } },
+    { "key": "school", "type": "boolean", "label": { "vi": "Đàn cá nhỏ", "en": "School of tiny fish" }, "default": true },
+    { "key": "paper", "type": "select", "label": { "vi": "Màu giấy", "en": "Paper colours" }, "default": "auto",
+      "options": [
+        { "value": "auto", "label": { "vi": "Theo giờ trong ngày", "en": "Follow the time of day" } },
+        { "value": "day", "label": { "vi": "Ban ngày", "en": "Day" } },
+        { "value": "dusk", "label": { "vi": "Hoàng hôn", "en": "Dusk" } },
+        { "value": "night", "label": { "vi": "Đêm", "en": "Night" } }
+      ] },
+    { "key": "sleep", "type": "boolean", "label": { "vi": "Cá ngủ ban đêm (23 giờ – 6 giờ)", "en": "Fish sleep at night (11 pm – 6 am)" }, "default": true },
+    { "key": "anywhere", "type": "boolean", "label": { "vi": "Bấm chỗ nào trong bể cũng thả mồi", "en": "Click anywhere in the tank to feed" }, "default": true,
+      "description": { "vi": "Tắt thì chỉ thuyền giấy nhận click. Bể rộng quá nửa màn hình luôn chỉ dùng thuyền, để không chặn các nút trên taskbar", "en": "When off, only the paper boat takes clicks. A tank wider than half the screen always uses the boat alone, so it never blocks your taskbar buttons" } }
+  ]
+}

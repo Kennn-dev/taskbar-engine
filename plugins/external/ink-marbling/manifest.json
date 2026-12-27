@@ -1,0 +1,40 @@
+{
+  "id": "nhat.ink-marbling",
+  "name": { "vi": "Khay mực loang", "en": "Ink marbling tray" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Nhat",
+  "description": {
+    "vi": "Khay nước để chơi mực loang kiểu suminagashi. Bấm để nhỏ mực, giữ để loang nhiều vòng, kéo để chải thành vân. Ưng thì nhấc bản in lên giấy và treo lại ngắm. Để yên thì khay tự nhỏ mực. Cần bật cho phép click",
+    "en": "A tray of water for suminagashi ink marbling. Click to drip ink, hold for more rings, drag to comb it into patterns. Lift the ones you like onto paper and hang them up. Left alone, it drips by itself. Needs clicks turned on"
+  },
+  "entry": "index.html",
+  "icon": "icon.png",
+  "layout": {
+    "default": "region",
+    "allowed": ["region", "full"],
+    "defaultRegion": { "from": 0.7, "to": 0.88 }
+  },
+  "interactive": true,
+  "signals": [],
+  "optionalSignals": ["cursor"],
+  "permissions": { "network": [] },
+  "settings": [
+    { "key": "palette", "type": "select", "label": { "vi": "Bộ mực", "en": "Inks" }, "default": "koi",
+      "options": [
+        { "value": "koi", "label": { "vi": "Cá koi: son, mực tàu, vàng nghệ", "en": "Koi: vermilion, sumi, gold" } },
+        { "value": "indigo", "label": { "vi": "Chàm: xanh chàm, xanh nước, hồng đất", "en": "Indigo: indigo, water blue, persimmon" } },
+        { "value": "matcha", "label": { "vi": "Trà xanh: lá trà, rêu, vàng nắng", "en": "Matcha: tea, moss, sunlight" } },
+        { "value": "sakura", "label": { "vi": "Anh đào: hồng sen, tím than, hồng phấn", "en": "Sakura: pink, plum, blush" } },
+        { "value": "peacock", "label": { "vi": "Công: xanh cổ vịt, tím, vàng", "en": "Peacock: teal, violet, amber" } }
+      ] },
+    { "key": "teeth", "type": "select", "label": { "vi": "Lược chải", "en": "Comb" }, "default": "3",
+      "options": [
+        { "value": "1", "label": { "vi": "Một que", "en": "One stylus" } },
+        { "value": "3", "label": { "vi": "Lược ba răng", "en": "Three teeth" } },
+        { "value": "5", "label": { "vi": "Lược năm răng", "en": "Five teeth" } }
+      ] },
+    { "key": "auto", "type": "boolean", "label": { "vi": "Tự nhỏ mực khi để yên", "en": "Drip by itself when idle" }, "default": true },
+    { "key": "drift", "type": "range", "label": { "vi": "Nước tự trôi", "en": "Drifting water" }, "default": 4, "min": 0, "max": 10, "step": 1 }
+  ]
+}

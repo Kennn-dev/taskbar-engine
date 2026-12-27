@@ -1,0 +1,38 @@
+{
+  "id": "nhat.ant-colony",
+  "name": { "vi": "Đàn kiến", "en": "Ant colony" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Nhat",
+  "description": {
+    "vi": "Đàn kiến vẽ bằng bút bi trên giấy vở, đào hang và tha mồi; máy càng bận, kiến càng tất bật",
+    "en": "Ballpoint ants on notebook paper dig and carry food; the busier your PC, the busier they get"
+  },
+  "entry": "index.html",
+  "icon": "icon.png",
+  "layout": {
+    "default": "region",
+    "allowed": ["region", "full"],
+    "defaultRegion": { "from": 0.58, "to": 0.84 },
+    "wantsOverflow": true
+  },
+  "interactive": true,
+  "signals": [],
+  "optionalSignals": ["sys.load", "system"],
+  "permissions": { "network": [] },
+  "settings": [
+    { "key": "ink", "type": "select", "label": { "vi": "Màu mực", "en": "Ink" }, "default": "cycle",
+      "options": [
+        { "value": "cycle", "label": { "vi": "Bút bốn màu, mỗi trang một màu", "en": "Four-colour pen, one per page" } },
+        { "value": "blue", "label": { "vi": "Xanh", "en": "Blue" } },
+        { "value": "black", "label": { "vi": "Đen", "en": "Black" } },
+        { "value": "red", "label": { "vi": "Đỏ", "en": "Red" } },
+        { "value": "green", "label": { "vi": "Lục", "en": "Green" } }
+      ] },
+    { "key": "paper", "type": "boolean", "label": { "vi": "Nền giấy vở", "en": "Notebook paper" }, "default": true,
+      "description": { "vi": "Tắt thì kiến vẽ thẳng lên taskbar", "en": "Turn off to draw straight on the taskbar" } },
+    { "key": "note", "type": "boolean", "label": { "vi": "Ghi mức bận của máy ở lề", "en": "Write the PC's load in the margin" }, "default": true },
+    { "key": "crumbs", "type": "boolean", "label": { "vi": "Bấm để thả bánh", "en": "Click to drop a crumb" }, "default": true,
+      "description": { "vi": "Tắt thì click đi xuyên qua tờ giấy", "en": "When off, clicks go through the paper" } }
+  ]
+}

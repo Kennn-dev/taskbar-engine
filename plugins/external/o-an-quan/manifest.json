@@ -1,0 +1,37 @@
+{
+  "id": "nhat.o-an-quan",
+  "name": { "vi": "Ô ăn quan", "en": "Ô ăn quan" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Nhat",
+  "description": {
+    "vi": "Ô ăn quan trên khay gốm Bát Tràng men trắng vẽ lam. Bấm nửa trái hay nửa phải một ô để rải, đấu với máy ba mức; ván dở để đó hôm sau chơi tiếp. Để yên thì hai bàn tay tự chơi. Cần bật cho phép click",
+    "en": "The Vietnamese sowing game on a blue-and-white Bát Tràng tray. Click the left or right half of a square to sow, against a computer with three levels; leave a game and pick it up another day. Left alone, two hands play each other. Needs clicks turned on"
+  },
+  "entry": "index.html",
+  "icon": "icon.png",
+  "layout": {
+    "default": "region",
+    "allowed": ["region"],
+    "defaultRegion": { "from": 0.01, "to": 0.31 },
+    "wantsOverflow": false
+  },
+  "interactive": true,
+  "signals": [],
+  "permissions": { "network": [] },
+  "settings": [
+    { "key": "level", "type": "select", "label": { "vi": "Đối thủ", "en": "Opponent" }, "default": "medium",
+      "options": [
+        { "value": "easy", "label": { "vi": "Dễ: hay đi bừa", "en": "Easy: often careless" } },
+        { "value": "medium", "label": { "vi": "Vừa: tham ăn", "en": "Medium: greedy" } },
+        { "value": "hard", "label": { "vi": "Khó: tính trước năm nước", "en": "Hard: thinks five moves ahead" } }
+      ] },
+    { "key": "pace", "type": "range", "label": { "vi": "Tốc độ rải", "en": "Sowing speed" }, "default": 3, "min": 1, "max": 5, "step": 1,
+      "description": { "vi": "Đang rải mà bấm vào khay thì tua nhanh", "en": "Click the tray while a hand is sowing to hurry it" } },
+    { "key": "hint", "type": "boolean", "label": { "vi": "Khoanh trước ô sẽ ăn được", "en": "Circle the squares a move would win" }, "default": false },
+    { "key": "young", "type": "boolean", "label": { "vi": "Không ăn quan non", "en": "Spare a young quan" }, "default": true,
+      "description": { "vi": "Ô quan còn dưới 5 dân thì chưa được ăn. Tắt đi thì có nước ăn được quan ngay từ đầu ván", "en": "A quan square with fewer than 5 small stones cannot be won. Turned off, a quan can be won on the very first move" } },
+    { "key": "autoplay", "type": "boolean", "label": { "vi": "Tự chơi khi để yên", "en": "Play by itself when left alone" }, "default": true,
+      "description": { "vi": "Sau 3 phút không đụng tới. Ván của bạn vẫn giữ nguyên, bấm vào là quay lại", "en": "After 3 minutes without input. Your own game is kept; click to return" } }
+  ]
+}
