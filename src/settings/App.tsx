@@ -1,16 +1,17 @@
 // Cửa sổ cài đặt: cột cảnh, cột plugin của cảnh, và phần chính (sửa plugin hoặc Thư viện).
 // Mọi lệnh đi từ đây; các phần bên trong chỉ hiện dữ liệu và báo người dùng vừa bấm gì.
 import { useCallback, useEffect, useState } from "react";
-import type { ImportDone, Plugin, SettingsApi } from "./api/client";
+import type { ImportDone, ImportPreview, Plugin, SettingsApi } from "./api/client";
 import { BackupPage } from "./features/backup/BackupPage";
 import { useBackup } from "./features/backup/useBackup";
 import { DevTab } from "./features/dev/DevTab";
 import { GeneralPage, TaskbarPage } from "./features/global/GlobalPages";
 import { SettingsScreen, type Page } from "./features/global/SettingsScreen";
+import { BatchDialog } from "./features/plugins/BatchDialog";
 import { Library, LibraryFilters, type Filter } from "./features/plugins/Library";
 import { InfoDialog, InstallDialog } from "./features/plugins/PluginDialog";
 import { UninstallDialog } from "./features/plugins/UninstallDialog";
-import { useInstall } from "./features/plugins/useInstall";
+import { useInstall, type BatchDone } from "./features/plugins/useInstall";
 import { EmptyScene } from "./features/scenes/EmptyScene";
 import { InstancePane } from "./features/scenes/InstancePane";
 import {
@@ -223,6 +224,41 @@ export function App({ api }: { api: SettingsApi }) {
     }
   };
 
+  /** Cảnh đang dùng đã có plugin này thì cài xong là hiện lại, không cần thêm bản nữa. */
+  const canAdd = (p: ImportPreview) =>
+    !p.currentVersion && (p.hasPreset || !isUsed(p.pluginId));
+
+  const confirmBatch = async (picked: Set<string>, addToScene: boolean) => {
+    const box: { done: BatchDone | null } = { done: null };
+    await run(async () => {
+      box.done = await install.confirmBatch(
+        picked,
+        (p) => addToScene && canAdd(p),
+      );
+    });
+    const { done } = box;
+    if (!done || done.installed + done.updated === 0) return;
+    if (done.instanceId) showInstance(done.instanceId);
+    else if (done.installed > 0) {
+      setPage(null);
+      setScreen("library");
+    }
+    if (done.addFailed > 0) {
+      fail(
+        t("install.manyAddFailed", undefined, { count: String(done.addFailed) }),
+      );
+      return;
+    }
+    const key =
+      done.updated === 0 ? "Done" : done.installed === 0 ? "Updated" : "Both";
+    say(
+      t(`install.many${key}`, undefined, {
+        count: String(done.installed || done.updated),
+        updated: String(done.updated),
+      }),
+    );
+  };
+
   const uninstall = async (p: Plugin, eraseData: boolean) => {
     setErasing(true);
     const ok = await run(() => api.plugins.removePlugin(p.id, eraseData));
@@ -258,7 +294,8 @@ export function App({ api }: { api: SettingsApi }) {
     about ||
     asksDelete ||
     install.preview ||
-    install.bad
+    install.bad ||
+    install.batch
   );
   const isUsed = (id: string) => instances.some((i) => i.pluginId === id);
 
@@ -394,7 +431,7 @@ export function App({ api }: { api: SettingsApi }) {
               setQuery("");
               setFilter("all");
             }}
-            onInstall={() => void install.pickPackage()}
+            onInstall={() => void install.pickPackages()}
             onAdd={(p) => void add(p)}
             onEdit={(p) => edit(p.id)}
             onInfo={(p) => setDialog({ kind: "info", pluginId: p.id })}
@@ -441,7 +478,7 @@ export function App({ api }: { api: SettingsApi }) {
                   },
                 );
               },
-              onInstall: () => void install.pickPackage(),
+              onInstall: () => void install.pickPackages(),
               onOpenClicks: () => setPage("taskbar"),
               onLayout: (i, l) =>
                 run(() => api.scenes.setInstanceLayout(i.id, l)),
@@ -563,10 +600,24 @@ export function App({ api }: { api: SettingsApi }) {
             yes={t("install.pickOther")}
             busy={install.busy}
             onNo={() => void install.cancel()}
-            onYes={() => void install.pickPackage()}
+            onYes={() => void install.pickPackages()}
           >
             <p>{install.bad.message}</p>
           </AskDialog>
+        )}
+
+        {install.batch && (
+          <BatchDialog
+            key="batch"
+            batch={install.batch}
+            signals={data.signals}
+            sceneName={sceneName}
+            canAdd={canAdd}
+            busy={install.busy}
+            onCancel={() => void install.cancel()}
+            onPickOther={() => void install.pickPackages()}
+            onConfirm={(picked, add) => void confirmBatch(picked, add)}
+          />
         )}
 
         <NoticeBar notices={notices} />

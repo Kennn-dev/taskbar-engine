@@ -170,7 +170,7 @@ export function fake(n = 0): Fake {
             maxRateHz: 60,
           },
         ]),
-        pickPackage: vi.fn(async () => "C:\\Tải về\\a.zip"),
+        pickPackages: vi.fn(async () => ["C:\\Tải về\\a.zip"]),
         previewImport: vi.fn(async () => preview),
         confirmImport: vi.fn(async () => ({
           pluginId: preview.pluginId,

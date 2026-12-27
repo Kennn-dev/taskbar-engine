@@ -264,8 +264,8 @@ export const tauriDevApi: DevApi = {
 /** Cài, gỡ, chia sẻ plugin; test thay bằng bản giả. */
 export interface PluginsApi {
   listSignals(): Promise<Signal[]>;
-  /** Mở hộp thoại chọn file zip; `null` khi người dùng hủy. */
-  pickPackage(): Promise<string | null>;
+  /** Mở hộp thoại chọn một hay nhiều file zip; rỗng khi người dùng hủy. */
+  pickPackages(): Promise<string[]>;
   previewImport(path: string): Promise<ImportPreview>;
   /** Cài gói đã xem trước; `addToScene` thì thêm luôn vào cảnh đang dùng. */
   confirmImport(previewId: string, addToScene: boolean): Promise<ImportDone>;
@@ -280,7 +280,9 @@ export interface PluginsApi {
 
 export const tauriPluginsApi: PluginsApi = {
   listSignals: () => call(commands.listSignalDescriptors()),
-  pickPackage: pickZip,
+  pickPackages: async () =>
+    (await open({ multiple: true, directory: false, filters: ZIP_FILTER })) ??
+    [],
   previewImport: (path) => call(commands.previewImport(path)),
   confirmImport: (id, addToScene) =>
     serial(() => call(commands.confirmImport(id, addToScene))),
