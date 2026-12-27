@@ -108,6 +108,8 @@ Từ plugin nến tập trung và gà đẻ trứng (2026-12-27, chưa làm):
 
 - API thiếu: plugin hẹn giờ không báo được cho người dùng khi hết giờ nếu taskbar đang bị che (toàn màn hình), vì plugin bị `pause`. Cân nhắc hành động chung "xin chú ý" (thông báo Windows, có quyền riêng).
 - Ứng viên cho thư viện (viết lại lần thứ hai, thứ ba): hàng đợi đọc → tính → ghi trên `storage.plugin` (`save.js` của thú nuôi, nến, gà); đặt canvas theo `left`/`center`/`right`; gửi vùng bấm có giới hạn nhịp; host giả bằng jsdom trong test.
+- (2026-12-27, ADR 0014) Plugin đang phát tiếng hợp lệ thì tiếng tự phát của mọi plugin (`AudioContext`) cũng lọt ra. Kín hẳn thì phải phát bằng Rust và tắt WebView2 luôn. Làm nếu thấy phiền thật.
+- (2026-12-27, review engine) Hai mẫu lỗi đáng thêm vào skill: lệnh có hạn chờ mà bên kia vẫn chạy sau khi hết hạn thì phải có bước hoàn tác; trạng thái host do overlay điều khiển thì đặt lại khi trang overlay nạp lại.
 
 Từ plugin phố neon và tàu đêm (2026-12-27, chưa làm):
 - Đoạn code lặp giữa `neon-street`, `night-train`, `weather-fall`, nên vào thư viện (ADR 0011): khung nhận tin từ host, canvas phủ đúng taskbar theo `dpr`, vòng lặp vẽ có hai tốc độ, dãy số ngẫu nhiên cố định theo hạt giống.
