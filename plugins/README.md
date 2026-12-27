@@ -43,6 +43,7 @@ git archive --format=zip -o thu-nuoi-ao-1.1.1.zip HEAD:plugins/external/virtual-
 | `neon-street` | Phố neon | `audio` |
 | `night-train` | Tàu đêm | `time` |
 | `o-an-quan` | Ô ăn quan | không |
+| `origami` | Origami | không |
 | `paper-aquarium` | Bể cá giấy | `cursor` |
 | `ramen-stall` | Quán ramen đêm | `cursor` |
 | `star-chart` | Bản đồ sao | không |
