@@ -47,17 +47,58 @@ impl KnownCapabilities {
     }
 }
 
+/// Việc plugin nhờ host làm (spec mục 7b). Tập đóng: app chỉ nhận đúng những việc nó biết.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum HostAction {
+    /// Dừng, chạy, chuyển bài của app nhạc đang phát.
+    MediaControl,
+    /// Phát tiếng.
+    AudioPlay,
+}
+
+impl HostAction {
+    pub const ALL: [Self; 2] = [Self::MediaControl, Self::AudioPlay];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::MediaControl => "media.control",
+            Self::AudioPlay => "audio.play",
+        }
+    }
+
+    /// `None`: bản app này chưa làm được việc đó.
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|a| a.as_str() == name)
+    }
+
+    /// Việc này chỉ làm được khi người dùng vừa đụng tới plugin, nên plugin phải nhận click.
+    pub fn needs_interaction(self) -> bool {
+        match self {
+            Self::MediaControl | Self::AudioPlay => true,
+        }
+    }
+}
+
 /// Một quyền plugin xin, để màn hình cài đặt hiện cho người dùng trước khi cài.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Capability {
     Signal(SignalName),
     Network(Hostname),
     Interactive,
+    Action(HostAction),
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn action_names_round_trip_and_unknown_is_none() {
+        for a in HostAction::ALL {
+            assert_eq!(HostAction::from_name(a.as_str()), Some(a));
+        }
+        assert_eq!(HostAction::from_name("audio.record"), None);
+    }
 
     #[test]
     fn v1_defaults_know_first_signal_set_and_types() {

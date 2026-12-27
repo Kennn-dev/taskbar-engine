@@ -1,4 +1,4 @@
-// Thẻ "Vị trí": cả thanh hay một đoạn, độ rõ, và có nhận click không.
+// Thẻ "Vị trí": cả thanh hay một đoạn, độ rõ, có nhận click và phát tiếng không.
 import type { Instance, Layout, Plugin } from "../../api/client";
 import { NumberBox } from "../../form/NumberBox";
 import { Slider } from "../../form/Slider";
@@ -9,15 +9,59 @@ import type { Region } from "./layout";
 const percent = (v: number) => `${Math.round(v * 100)}%`;
 const whole = (v: number) => Math.round(v * 100);
 
+/** Một điều người dùng cho plugin này làm. Đang tắt chung cho mọi plugin thì nói rõ. */
+function Permit({
+  name,
+  allowed,
+  onForAll,
+  onChange,
+  onOpenSettings,
+}: {
+  name: "interactive" | "sound";
+  allowed: boolean;
+  onForAll: boolean;
+  onChange(on: boolean): void;
+  onOpenSettings(): void;
+}) {
+  return (
+    <div>
+      <label className="between">
+        {t(`place.${name}`)}
+        <Switch
+          {...{ [`data-${name}`]: true }}
+          checked={allowed && onForAll}
+          disabled={!onForAll}
+          onChange={onChange}
+        />
+      </label>
+      {!onForAll && (
+        <p className="muted small">
+          {t(`place.${name}Off`)}{" "}
+          <button
+            type="button"
+            className="link"
+            data-open-global={name}
+            onClick={onOpenSettings}
+          >
+            {t("place.openSettings")}
+          </button>
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function PlacementCard({
   instance,
   plugin,
   layout,
   clicksOn,
+  soundOn,
   onKind,
   onRegion,
   onOpacity,
   onInteractive,
+  onSound,
   onOpenClicks,
 }: {
   instance: Instance;
@@ -25,11 +69,14 @@ export function PlacementCard({
   layout: Layout;
   /** Click đang được bật chung cho mọi plugin. */
   clicksOn: boolean;
+  /** Tiếng đang được bật chung cho mọi plugin. */
+  soundOn: boolean;
   onKind(kind: Layout["kind"]): void;
   onRegion(change: Partial<Pick<Region, "from" | "to">>): void;
   onOpacity(v: number): Promise<unknown>;
   onInteractive(on: boolean): void;
-  /** Mở chỗ bật click chung. */
+  onSound(on: boolean): void;
+  /** Mở chỗ bật click và tiếng chung. */
   onOpenClicks(): void;
 }) {
   const kinds = (["full", "region"] as const).filter((k) =>
@@ -95,30 +142,24 @@ export function PlacementCard({
         />
       </label>
       {plugin.interactive && (
-        <div>
-          <label className="between">
-            {t("place.interactive")}
-            <Switch
-              data-interactive
-              checked={instance.interactive && clicksOn}
-              disabled={!clicksOn}
-              onChange={onInteractive}
-            />
-          </label>
-          {!clicksOn && (
-            <p className="muted small">
-              {t("place.clicksOff")}{" "}
-              <button
-                type="button"
-                className="link"
-                data-open-clicks
-                onClick={onOpenClicks}
-              >
-                {t("place.openSettings")}
-              </button>
-            </p>
-          )}
-        </div>
+        <Permit
+          name="interactive"
+          allowed={instance.interactive}
+          onForAll={clicksOn}
+          onChange={onInteractive}
+          onOpenSettings={onOpenClicks}
+        />
+      )}
+      {plugin.capabilities.some(
+        (c) => c.kind === "action" && c.name === "audio.play",
+      ) && (
+        <Permit
+          name="sound"
+          allowed={instance.sound}
+          onForAll={soundOn}
+          onChange={onSound}
+          onOpenSettings={onOpenClicks}
+        />
       )}
     </section>
   );

@@ -5,7 +5,7 @@ AI chỉ ghi vào đây, **không tự làm**. Nhat chọn mục nào để đư
 | Ngày | Nguồn | Mục | Ghi chú |
 |---|---|---|---|
 | 2026-12-18 | thiết kế | Nơi chia sẻ plugin online | Ngoài phạm vi; hiện chia sẻ bằng file zip |
-| 2026-12-18 | thiết kế | Thêm tín hiệu: bài nhạc đang phát, CPU/RAM, cửa sổ focus, thông báo | Làm theo skill `signal-provider` khi được chọn |
+| 2026-12-18 | thiết kế | Thêm tín hiệu: bài nhạc đang phát, CPU/RAM, cửa sổ focus, thông báo | Làm theo skill `signal-provider` khi được chọn. Bài nhạc và CPU/RAM: làm 2026-12-27, chờ Nhat duyệt spec (ADR 0014) |
 | 2026-12-18 | thiết kế | Nhiều màn hình; taskbar ở cạnh trái, phải hoặc trên | |
 | 2026-12-18 | thiết kế | Tự động cập nhật app | |
 | 2026-12-19 | spike Task 0 | Tự nạp lại plugin treo (tối đa 3 lần) thay vì gỡ ngay | Spike cho thấy nạp lại vào renderer mới mất ~0.3 s. Spec hiện tại nói gỡ và đánh dấu lỗi, nên cần `/spec-change`. Xem ADR 0007 |
@@ -94,6 +94,8 @@ Từ giao diện mới (2026-12-26, chưa làm):
 - Chưa hiện CPU và RAM của từng plugin (Nhat không chọn ở đợt này).
 - Cùng một plugin dùng nhiều lần thì đánh số theo thứ tự lớp, nên đổi thứ tự hai bản giống nhau thì số cũng đổi. Muốn số cố định thì phải lưu thêm tên cho từng bản.
 - Logo (`src/settings/logo.png`, hình cái ví pixel) do một người bạn của Nhat vẽ (Nhat cho biết 2026-12-26). Trước khi công khai repo cần người vẽ đồng ý cho phát hành theo giấy phép của dự án, và hỏi họ muốn ghi tên thế nào (ADR 0008).
+- (2026-12-27, ADR 0014) Plugin đang phát tiếng hợp lệ thì tiếng tự phát của mọi plugin (`AudioContext`) cũng lọt ra. Kín hẳn thì phải phát bằng Rust và tắt WebView2 luôn. Làm nếu thấy phiền thật.
+- (2026-12-27, review engine) Hai mẫu lỗi đáng thêm vào skill: lệnh có hạn chờ mà bên kia vẫn chạy sau khi hết hạn thì phải có bước hoàn tác; trạng thái host do overlay điều khiển thì đặt lại khi trang overlay nạp lại.
 
 Từ plugin nến tập trung và gà đẻ trứng (2026-12-27, chưa làm):
 

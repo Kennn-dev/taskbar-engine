@@ -11,7 +11,9 @@ use crate::application::interaction_tracker::HitRegionQueue;
 use crate::application::overlay_coordinator::{OverlayCoordinator, RefreshQueue};
 use crate::application::overlay_state::OverlayState;
 use crate::application::plugin_transfer::PluginTransfer;
-use crate::application::ports::{FontCatalog, HighlightPublisher, LogFiles};
+use crate::application::ports::{
+    FontCatalog, HighlightPublisher, LogFiles, MediaController, OverlayAudio,
+};
 use crate::application::scene_resolver::ResolvedScene;
 use crate::application::scene_service::SceneService;
 use crate::application::signal_registry::{SignalRegistry, SubscriptionQueue};
@@ -45,6 +47,10 @@ pub struct AppState {
     /// Gửi tín hiệu làm mới overlay (chạy trên thread `overlay-coordinator`).
     pub overlay_queue: RefreshQueue,
     pub fonts: Arc<dyn FontCatalog>,
+    /// App nhạc đang phát (`media.control`).
+    pub media: Arc<dyn MediaController>,
+    /// Đường tiếng của trang overlay (`audio.play`).
+    pub overlay_audio: Arc<dyn OverlayAudio>,
     /// Danh sách tín hiệu app biết. Bật/tắt luôn qua `subscriptions`.
     pub signals: Arc<SignalRegistry>,
     /// Tập tín hiệu overlay đang cần (`report_subscriptions`), cho thread `signal-registry`.
@@ -73,6 +79,7 @@ impl AppState {
     pub fn overlay_page_started(&self) {
         self.hit_regions.replace(Vec::new());
         self.subscriptions.replace(SubscriptionSet::default());
+        self.overlay_audio.mute_soon();
     }
 }
 

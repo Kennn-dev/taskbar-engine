@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use std::fmt;
 use thiserror::Error;
 
+use super::capabilities::HostAction;
 use super::permissions::Permissions;
 use super::setting_schema::SettingSchema;
 use crate::domain::shared::ids::{AssetPath, PluginId};
@@ -163,6 +164,7 @@ pub struct Manifest {
     pub(super) signals: BTreeSet<SignalName>,
     pub(super) optional_signals: BTreeSet<SignalName>,
     pub(super) interactive: bool,
+    pub(super) actions: BTreeSet<HostAction>,
     pub(super) permissions: Permissions,
     pub(super) settings: SettingSchema,
 }
@@ -205,6 +207,10 @@ impl Manifest {
     }
     pub fn interactive(&self) -> bool {
         self.interactive
+    }
+    /// Việc plugin nhờ host làm: bắt buộc và tùy chọn gộp lại (tên app chưa biết đã bị bỏ).
+    pub fn actions(&self) -> &BTreeSet<HostAction> {
+        &self.actions
     }
     pub fn permissions(&self) -> &Permissions {
         &self.permissions

@@ -28,6 +28,8 @@ pub struct GlobalSettings {
     pub enabled: bool,
     /// Tắt thì mọi click đi xuyên overlay xuống taskbar.
     pub allow_clicks: bool,
+    /// Tắt thì không plugin nào phát được tiếng.
+    pub allow_sound: bool,
 }
 
 /// Các mục cần đổi; `None` là giữ nguyên. Đổi từng mục để hai thao tác liền nhau không
@@ -41,6 +43,7 @@ pub struct GlobalPatch {
     pub language: Option<Lang>,
     pub enabled: Option<bool>,
     pub allow_clicks: Option<bool>,
+    pub allow_sound: Option<bool>,
 }
 
 impl GlobalSettings {
@@ -53,6 +56,7 @@ impl GlobalSettings {
             language: p.language.unwrap_or(self.language),
             enabled: p.enabled.unwrap_or(self.enabled),
             allow_clicks: p.allow_clicks.unwrap_or(self.allow_clicks),
+            allow_sound: p.allow_sound.unwrap_or(self.allow_sound),
         }
     }
 }
@@ -67,6 +71,7 @@ impl Default for GlobalSettings {
             language: Lang::Vi,
             enabled: true,
             allow_clicks: true,
+            allow_sound: true,
         }
     }
 }

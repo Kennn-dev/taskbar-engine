@@ -61,6 +61,7 @@ const instance = (n: number): Instance => ({
   pluginId: debug.id,
   enabled: true,
   interactive: true,
+  sound: true,
   layout: { kind: "full", heightRatio: 1.5 },
   opacity: 1,
   status: "ok",
@@ -84,6 +85,7 @@ export function bookOf(n: number): SceneBook {
       language: "vi",
       enabled: true,
       allowClicks: true,
+      allowSound: true,
     },
     instances: Array.from({ length: n }, (_, i) => instance(i)),
   };
@@ -142,6 +144,7 @@ export function fake(n = 0): Fake {
         setInstanceLayout: nothing(),
         setInstanceOpacity: nothing(),
         setInstanceInteractive: nothing(),
+        setInstanceSound: nothing(),
         retryInstance: nothing(),
         highlightInstance: nothing(),
         createScene: vi.fn(async (name) => {
