@@ -120,3 +120,6 @@ Từ plugin bể cá giấy và bonsai (2026-12-27, chưa làm):
 Từ plugin khảo cổ (2026-12-27, chưa làm):
 
 - Đoạn code lặp thêm lần nữa, nên vào thư viện (ADR 0011): kéo thả mảnh ghép có hít vào chỗ, bản lưu đọc lại và gộp trước khi ghi, bảng chữ nhỏ đứng cạnh vật đang trỏ.
+
+Từ plugin cỗ máy dây chuyền (2026-12-27, chưa làm):
+- Ứng viên cho thư viện: chỉ vẽ lại đoạn taskbar có gì đổi (`chain-machine/main.js`), hợp với plugin phủ cả chiều ngang mà mỗi lúc chỉ một chỗ động; cơ học bi và ray (`physics.js`).

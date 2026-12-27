@@ -17,6 +17,11 @@
 ### 2026-12-27 · Plugin ngoài: bưu điện ống hơi (Nhat giao làm đêm, ngoài plan) · ⏸ chờ QA tay
 - `plugins/external/tube-post`, cài bằng zip, không đụng engine hay spec. Mới chạy trên taskbar giả lập.
 - Cần Nhat: docs/qa/tube-post.md.
+### 2026-12-27 · Plugin cỗ máy dây chuyền (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
+- Đã làm: `plugins/external/chain-machine` (đồng thau, hơi nước). Không đụng engine hay spec, không thêm thư viện; hình vẽ hoàn toàn bằng code.
+- Đã chạy: Chromium với host giả, taskbar 32 px, nền sáng và tối. Chưa chạy trên taskbar thật.
+- Review: không cần — rủi ro thấp (chỉ thêm plugin).
+- Cần Nhat: docs/qa/chain-machine.md. Plugin origami đi cùng yêu cầu này chưa bắt đầu.
 
 ### 2026-12-27 · Plugin nghe nhạc, xem mức bận, phát tiếng (Nhat yêu cầu, ngoài plan) · ⏸ chờ Nhat duyệt spec và QA tay
 - Đã làm: tín hiệu `media.nowPlaying` và `sys.load`; khuôn `request` → `result` với `media.control` và `audio.play`; quyền, công tắc tiếng ở Cài đặt, ở từng plugin và ở khay; host giả `npm run mock` để viết plugin không cần Windows.
