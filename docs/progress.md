@@ -23,6 +23,11 @@
 - Đã chạy: Chromium với host giả, taskbar 32 và 48 px, nền sáng và tối. Chưa chạy trên taskbar thật.
 - Review: không cần — rủi ro thấp (chỉ thêm plugin).
 - Cần Nhat: docs/qa/focus-candle.md, docs/qa/clay-hens.md.
+### 2026-12-27 · Plugin phố neon và tàu đêm (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
+- Đã làm: `plugins/external/neon-street` (nhún theo nhạc) và `plugins/external/night-train` (tàu theo giờ thật). Không đụng engine hay spec, không vào bộ cài.
+- Đã chạy: Chromium với host giả, taskbar 32 và 48 px. Chưa chạy trên taskbar thật.
+- Review: không cần — rủi ro thấp (chỉ hình trong hai plugin).
+- Cần Nhat: docs/qa/neon-street.md, docs/qa/night-train.md.
 
 ### 2026-12-26 · Thú nuôi ảo 1.1.1: bấm trứng đang ấp có phản hồi · ⏸ chờ QA tay
 - Nhat bấm vào trứng mà không thấy gì: trứng đang ấp (1 giờ) bỏ qua mọi cú bấm. Nay trứng lắc và hiện "Đang ấp…", cả ở cú chạm đầu tiên. Bản lưu không đổi. Test đỏ trước.

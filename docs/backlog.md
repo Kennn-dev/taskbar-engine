@@ -103,3 +103,8 @@ Từ plugin nến tập trung và gà đẻ trứng (2026-12-27, chưa làm):
 
 - API thiếu: plugin hẹn giờ không báo được cho người dùng khi hết giờ nếu taskbar đang bị che (toàn màn hình), vì plugin bị `pause`. Cân nhắc hành động chung "xin chú ý" (thông báo Windows, có quyền riêng).
 - Ứng viên cho thư viện (viết lại lần thứ hai, thứ ba): hàng đợi đọc → tính → ghi trên `storage.plugin` (`save.js` của thú nuôi, nến, gà); đặt canvas theo `left`/`center`/`right`; gửi vùng bấm có giới hạn nhịp; host giả bằng jsdom trong test.
+
+Từ plugin phố neon và tàu đêm (2026-12-27, chưa làm):
+- Đoạn code lặp giữa `neon-street`, `night-train`, `weather-fall`, nên vào thư viện (ADR 0011): khung nhận tin từ host, canvas phủ đúng taskbar theo `dpr`, vòng lặp vẽ có hai tốc độ, dãy số ngẫu nhiên cố định theo hạt giống.
+- Dò nhịp trống từ `audio.bands` (`neon-street/pulse.js`) và đồng hồ chạy mượt từ tín hiệu `time` (`night-train/main.js`) là thứ plugin khác cũng cần.
+- Phố neon: nhạc có bass dày thì đôi khi nhịp bắt sớm khoảng 0,1 giây.
