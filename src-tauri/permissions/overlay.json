@@ -12,6 +12,8 @@
           "storage_remove",
           "report_subscriptions",
           "report_hit_regions",
+          "media_control",
+          "set_overlay_audible",
           "instance_failed",
           "plugin_hung",
           "plugin_log"

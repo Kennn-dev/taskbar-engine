@@ -23,6 +23,7 @@ struct TrayModel {
     lang: Lang,
     enabled: bool,
     allow_clicks: bool,
+    allow_sound: bool,
     /// (id, tên, đang chạy)
     scenes: Vec<(String, String, bool)>,
 }
@@ -35,6 +36,7 @@ impl From<&SceneBook> for TrayModel {
             lang: g.language,
             enabled: g.enabled,
             allow_clicks: g.allow_clicks,
+            allow_sound: g.allow_sound,
             scenes: b
                 .scenes()
                 .iter()
@@ -55,6 +57,7 @@ impl From<&SceneBook> for TrayModel {
 enum TrayAction {
     ToggleEnabled,
     ToggleClicks,
+    ToggleSound,
     Scene(SceneId),
     Settings,
     Quit,
@@ -65,6 +68,7 @@ impl TrayAction {
         Some(match id {
             "enabled" => Self::ToggleEnabled,
             "clicks" => Self::ToggleClicks,
+            "sound" => Self::ToggleSound,
             "settings" => Self::Settings,
             "quit" => Self::Quit,
             _ => Self::Scene(SceneId::parse(id.strip_prefix(SCENE_PREFIX)?).ok()?),
@@ -83,6 +87,10 @@ impl TrayAction {
                 allow_clicks: Some(!g.allow_clicks),
                 ..GlobalPatch::default()
             }),
+            Self::ToggleSound => state.global.update(&GlobalPatch {
+                allow_sound: Some(!g.allow_sound),
+                ..GlobalPatch::default()
+            }),
             Self::Scene(id) => state.scenes.set_active(id),
             Self::Settings | Self::Quit => Ok(()),
         }
@@ -92,6 +100,7 @@ impl TrayAction {
 struct Labels {
     enabled: &'static str,
     clicks: &'static str,
+    sound: &'static str,
     scenes: &'static str,
     settings: &'static str,
     quit: &'static str,
@@ -102,6 +111,7 @@ fn labels(lang: Lang) -> Labels {
         Lang::Vi => Labels {
             enabled: "Bật trang trí",
             clicks: "Cho phép click",
+            sound: "Cho phép tiếng",
             scenes: "Cảnh",
             settings: "Mở cài đặt",
             quit: "Thoát",
@@ -109,6 +119,7 @@ fn labels(lang: Lang) -> Labels {
         Lang::En => Labels {
             enabled: "Show decorations",
             clicks: "Allow clicks",
+            sound: "Allow sound",
             scenes: "Scene",
             settings: "Open settings",
             quit: "Quit",
@@ -129,6 +140,7 @@ fn menu(app: &AppHandle, m: &TrayModel) -> tauri::Result<Menu<tauri::Wry>> {
         &[
             &CheckMenuItem::with_id(app, "enabled", l.enabled, true, m.enabled, none)?,
             &CheckMenuItem::with_id(app, "clicks", l.clicks, true, m.allow_clicks, none)?,
+            &CheckMenuItem::with_id(app, "sound", l.sound, true, m.allow_sound, none)?,
             &scenes,
             &PredefinedMenuItem::separator(app)?,
             &MenuItem::with_id(app, "settings", l.settings, true, none)?,
@@ -261,6 +273,7 @@ mod tests {
             TrayAction::parse(&format!("{SCENE_PREFIX}{id}")),
             Some(TrayAction::Scene(*id))
         );
+        assert_eq!(TrayAction::parse("sound"), Some(TrayAction::ToggleSound));
         assert_eq!(TrayAction::parse("quit"), Some(TrayAction::Quit));
         assert_eq!(TrayAction::parse("scene:lạ"), None);
         assert_eq!(TrayAction::parse("lạ"), None);

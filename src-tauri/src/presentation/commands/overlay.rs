@@ -8,6 +8,7 @@ use crate::application::errors::AppError;
 use crate::application::instance_storage::{JsonValue, StorageGetResult, StorageScope};
 use crate::application::interaction_tracker::InstanceRegionsDto;
 use crate::application::overlay_state::OverlayState;
+use crate::application::ports::MediaAction;
 use crate::application::scene_resolver::ResolvedScene;
 use crate::domain::shared::ids::{InstanceId, PluginId};
 use crate::domain::signal::subscription::SubscriptionSet;
@@ -89,6 +90,20 @@ pub fn report_hit_regions(
         .collect::<Result<Vec<_>, _>>()?;
     state.hit_regions.replace(regions);
     Ok(())
+}
+
+/// `media.control` của plugin. Overlay đã kiểm quyền và tương tác gần đây. `false`: không có
+/// app nhạc nào nhận lệnh. Async: chờ app nhạc trả lời.
+#[tauri::command(async)]
+pub fn media_control(state: State<'_, AppState>, action: MediaAction) -> Result<bool, AppError> {
+    state.media.control(action)
+}
+
+/// Overlay sắp phát tiếng giúp plugin (`true`) hoặc đã phát xong (`false`). Trả về khi đường
+/// tiếng đã đổi xong. Overlay chờ lệnh trước xong mới gửi lệnh sau.
+#[tauri::command(async)]
+pub fn set_overlay_audible(state: State<'_, AppState>, audible: bool) -> Result<(), AppError> {
+    state.overlay_audio.set_muted(!audible)
 }
 
 /// Watchdog của overlay gỡ một instance (lỗi quá nhiều, tự điều hướng…). Async: có

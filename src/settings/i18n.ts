@@ -202,7 +202,12 @@ const ui: Record<string, [string, string]> = {
   "place.to": ["% đến", "% to"],
   "place.opacity": ["Độ rõ", "Opacity"],
   "place.interactive": ["Cho phép click", "Allow clicks"],
-  "place.clicksOff": [
+  "place.sound": ["Cho phép tiếng", "Allow sound"],
+  "place.soundOff": [
+    "Tiếng đang tắt chung cho mọi plugin.",
+    "Sound is off for all plugins.",
+  ],
+  "place.interactiveOff": [
     "Click đang tắt chung cho mọi plugin.",
     "Clicks are off for all plugins.",
   ],
@@ -288,6 +293,14 @@ const ui: Record<string, [string, string]> = {
   "perm.new": ["Mới", "New"],
   "perm.network": ["Kết nối tới {host}", "Connect to {host}"],
   "perm.interactive": ["Nhận click và kéo chuột", "Receive clicks and drags"],
+  "perm.action.audio.play": [
+    "Phát tiếng khi bạn đang dùng nó",
+    "Play sounds while you are using it",
+  ],
+  "perm.action.media.control": [
+    "Dừng, chạy tiếp và chuyển bài nhạc khi bạn đang dùng nó",
+    "Pause, resume and skip your music while you are using it",
+  ],
   "perm.limits": [
     "Không kết nối mạng, không đọc được file khác trên máy.",
     "It has no network access and cannot read other files on this computer.",
@@ -431,6 +444,11 @@ const ui: Record<string, [string, string]> = {
   "global.allowClicks.hint": [
     "Tắt thì chuột luôn đi xuyên qua plugin.",
     "When off, the mouse always passes through plugins.",
+  ],
+  "global.allowSound": ["Cho phép plugin phát tiếng", "Allow plugin sounds"],
+  "global.allowSound.hint": [
+    "Tắt được riêng từng plugin ở thẻ Vị trí.",
+    "You can also turn it off for one plugin in its Position card.",
   ],
   "global.overflow": ["Vẽ tràn lên trên taskbar", "Draw above the taskbar"],
   "global.overflow.hint": [
