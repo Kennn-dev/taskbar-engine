@@ -1,0 +1,45 @@
+{
+  "id": "nhat.zellige-clock",
+  "name": { "vi": "Đồng hồ gạch", "en": "Tile clock" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Nhat",
+  "description": {
+    "vi": "Đồng hồ ghép từ hàng trăm viên gạch men nhỏ kiểu zellige Ma-rốc. Mỗi phút gạch lật từng viên thành số mới, hoa văn hai bên đổi dần, màu men theo giờ trong ngày; rê chuột qua thì gạch gợn sóng",
+    "en": "A clock set in hundreds of small glazed tiles, in the manner of Moroccan zellige. Each minute the tiles turn over one by one into the new time, the patterns beside it keep changing and the glaze follows the time of day; tiles ripple as the cursor passes"
+  },
+  "entry": "index.html",
+  "icon": "icon.png",
+  "layout": {
+    "default": "region",
+    "allowed": ["region", "full"],
+    "defaultRegion": { "from": 0.01, "to": 0.19 },
+    "wantsOverflow": false
+  },
+  "signals": ["time", "cursor"],
+  "permissions": { "network": [] },
+  "settings": [
+    { "key": "hours", "type": "select", "label": { "vi": "Kiểu giờ", "en": "Hours" }, "default": "24",
+      "options": [
+        { "value": "24", "label": { "vi": "24 giờ", "en": "24-hour" } },
+        { "value": "12", "label": { "vi": "12 giờ", "en": "12-hour" } }
+      ] },
+    { "key": "date", "type": "boolean", "label": { "vi": "Hiện thứ và ngày", "en": "Show weekday and date" }, "default": true },
+    { "key": "seconds", "type": "boolean", "label": { "vi": "Dải 60 viên đếm giây", "en": "Strip of 60 tiles counting seconds" }, "default": true },
+    { "key": "change", "type": "select", "label": { "vi": "Đổi hoa văn", "en": "Change the pattern" }, "default": "5",
+      "options": [
+        { "value": "1", "label": { "vi": "Mỗi phút", "en": "Every minute" } },
+        { "value": "5", "label": { "vi": "Mỗi 5 phút", "en": "Every 5 minutes" } },
+        { "value": "60", "label": { "vi": "Mỗi giờ", "en": "Every hour" } }
+      ] },
+    { "key": "glaze", "type": "select", "label": { "vi": "Màu men", "en": "Glaze" }, "default": "auto",
+      "options": [
+        { "value": "auto", "label": { "vi": "Theo giờ trong ngày", "en": "Follow the time of day" } },
+        { "value": "dawn", "label": { "vi": "Bình minh: hồng và ngọc lam", "en": "Dawn: rose and turquoise" } },
+        { "value": "day", "label": { "vi": "Ban ngày: trắng và lam", "en": "Day: white and cobalt" } },
+        { "value": "sunset", "label": { "vi": "Hoàng hôn: vàng nghệ và đỏ gạch", "en": "Sunset: saffron and brick red" } },
+        { "value": "night", "label": { "vi": "Ban đêm: chàm và vàng", "en": "Night: indigo and gold" } }
+      ] },
+    { "key": "ripple", "type": "boolean", "label": { "vi": "Gợn sóng theo chuột", "en": "Ripple with the cursor" }, "default": true }
+  ]
+}
