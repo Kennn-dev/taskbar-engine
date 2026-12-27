@@ -155,7 +155,7 @@ it("dropped_zip_opens_preview_from_any_screen", async () => {
   await show(f);
   await click("[data-settings]");
   await act(async () => f.drop(["C:/anh.png", "C:/x.ZIP"]));
-  expect(f.api.plugins.previewImport).toHaveBeenCalledWith("C:/x.ZIP");
+  expect(f.api.plugins.previewImport).toHaveBeenCalledWith("C:/x.ZIP", null);
   expect(dialog().textContent).toContain("Cài Tuyết?");
 });
 

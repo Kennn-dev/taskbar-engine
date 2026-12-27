@@ -41,3 +41,4 @@
 | 26.35 | Bấm "Cài từ file zip…", giữ Ctrl hoặc Ctrl + A chọn nhiều file; làm lại bằng cách thả nhiều file vào cửa sổ | Một hộp thoại liệt kê mọi plugin kèm quyền; bỏ tick được từng cái; bấm "Cài … plugin" thì Thư viện có đủ, cảnh không đổi | ___ |
 | 26.36 | Thả lẫn một file zip không phải plugin và một plugin đã cài đúng bản đó | Hai file này nằm đầu danh sách kèm lý do, các plugin còn lại vẫn cài được | ___ |
 | 26.37 | Chọn 2–3 plugin, bấm "Cài và thêm vào …" | Các plugin đó hiện trên taskbar | ___ |
+| 26.38 | Thả thẳng `24-plugin-giai-nen-truoc.zip` (không giải nén) vào cửa sổ | Danh sách có đủ 24 plugin, cài được hết | ___ |

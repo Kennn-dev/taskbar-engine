@@ -34,6 +34,7 @@
           "list_system_fonts",
           "image_extensions",
           "list_signal_descriptors",
+          "list_inner_packages",
           "preview_import",
           "confirm_import",
           "cancel_import",

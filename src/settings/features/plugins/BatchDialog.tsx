@@ -153,7 +153,7 @@ export function BatchDialog({
           ].map((i) =>
             i.preview ? (
               <Package
-                key={i.path}
+                key={i.id}
                 preview={i.preview}
                 file={i.file}
                 signals={signals}
@@ -162,7 +162,7 @@ export function BatchDialog({
                 onTick={() => tick(i.preview.previewId)}
               />
             ) : (
-              <li key={i.path} className="bad" data-package={i.file}>
+              <li key={i.id} className="bad" data-package={i.file}>
                 <WarnIcon />
                 <span className="grow">
                   <strong>{i.file}</strong>

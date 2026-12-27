@@ -60,6 +60,8 @@ pub enum PackageError {
     TooLarge { limit_bytes: u64 },
     #[error("gói có quá {limit_files} file")]
     TooManyFiles { limit_files: usize },
+    #[error("file chứa quá {limit} gói plugin")]
+    TooManyPackages { limit: usize },
     #[error("không phải file zip, hoặc file hỏng: {0}")]
     BadZip(String),
     #[error("không có manifest.json ở gốc gói")]
@@ -84,9 +86,22 @@ pub enum ImportError {
     Storage(#[from] StorageError),
 }
 
+/// Gói plugin nằm trong một file zip khác (cả bộ plugin gửi chung một file).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InnerPackage {
+    /// Vị trí trong file zip ngoài, dùng cho `PackageReader::stage_inner`.
+    pub index: u32,
+    /// Đường dẫn trong file zip ngoài. Chỉ để hiện, không dùng làm đường dẫn trên ổ đĩa.
+    pub name: String,
+}
+
 pub trait PackageReader: Send + Sync {
     /// Giải nén zip vào một thư mục staging mới. Lỗi thì không để lại gì.
     fn stage(&self, zip: &Path) -> Result<StagedPackage, PackageError>;
+    /// Các file zip nằm trong `zip`; rỗng khi `zip` chính là một gói plugin.
+    fn inner_packages(&self, zip: &Path) -> Result<Vec<InnerPackage>, PackageError>;
+    /// Như `stage`, với gói thứ `index` nằm trong `zip`.
+    fn stage_inner(&self, zip: &Path, index: u32) -> Result<StagedPackage, PackageError>;
     /// Xóa thư mục staging của gói không dùng nữa (bỏ qua nếu đã mất).
     fn discard(&self, staged: &StagedPackage);
 }

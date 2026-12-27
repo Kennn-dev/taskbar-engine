@@ -13,6 +13,7 @@ import {
   type GlobalPatchDto,
   type ImportDoneDto_Serialize,
   type ImportPreviewDto_Serialize,
+  type InnerPackageDto,
   type InstanceDto,
   type LayoutDto,
   type LogLine,
@@ -32,6 +33,7 @@ export type SettingDef = SettingDefDto_Serialize;
 export type SettingKind = SettingKindDto_Serialize;
 export type Capability = CapabilityDto;
 export type ImportPreview = ImportPreviewDto_Serialize;
+export type InnerPackage = InnerPackageDto;
 export type ImportDone = ImportDoneDto_Serialize;
 export type Signal = SignalDescriptorDto_Serialize;
 export type Layout = LayoutDto;
@@ -266,7 +268,10 @@ export interface PluginsApi {
   listSignals(): Promise<Signal[]>;
   /** Mở hộp thoại chọn một hay nhiều file zip; rỗng khi người dùng hủy. */
   pickPackages(): Promise<string[]>;
-  previewImport(path: string): Promise<ImportPreview>;
+  /** Các gói plugin nằm trong file zip này; rỗng khi nó chính là một gói plugin. */
+  listInnerPackages(path: string): Promise<InnerPackage[]>;
+  /** `inner`: gói nằm trong `path`, theo `listInnerPackages`. */
+  previewImport(path: string, inner: number | null): Promise<ImportPreview>;
   /** Cài gói đã xem trước; `addToScene` thì thêm luôn vào cảnh đang dùng. */
   confirmImport(previewId: string, addToScene: boolean): Promise<ImportDone>;
   cancelImport(previewId: string): Promise<void>;
@@ -283,7 +288,8 @@ export const tauriPluginsApi: PluginsApi = {
   pickPackages: async () =>
     (await open({ multiple: true, directory: false, filters: ZIP_FILTER })) ??
     [],
-  previewImport: (path) => call(commands.previewImport(path)),
+  listInnerPackages: (path) => call(commands.listInnerPackages(path)),
+  previewImport: (path, inner) => call(commands.previewImport(path, inner)),
   confirmImport: (id, addToScene) =>
     serial(() => call(commands.confirmImport(id, addToScene))),
   cancelImport: (id) => call(commands.cancelImport(id)),

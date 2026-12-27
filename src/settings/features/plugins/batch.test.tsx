@@ -65,6 +65,38 @@ describe("cài nhiều file zip", () => {
     expect(dialog().textContent).toContain("Cài a?");
   });
 
+  it("one_zip_holding_many_packages_opens_as_a_list", async () => {
+    const f = await dropped({ a: {}, b: {} });
+    vi.mocked(f.api.plugins.listInnerPackages).mockImplementation(async (path) =>
+      path === "C:/bo.zip"
+        ? [
+            { index: 2, name: "bo/x-1.zip" },
+            { index: 5, name: "bo/y-1.zip" },
+          ]
+        : [],
+    );
+    vi.mocked(f.api.plugins.previewImport).mockImplementation(async (_, inner) => ({
+      ...preview,
+      previewId: `p-${inner}`,
+      pluginId: `x.${inner}`,
+    }));
+    await act(async () => f.drop(["C:/bo.zip", "C:/a.zip"]));
+    expect(rows()).toEqual(["x-1.zip", "y-1.zip", "a.zip"]);
+    await click("[data-install-only]");
+    expect(confirmed(f).map(([id]) => id)).toEqual(["p-2", "p-5", "p-null"]);
+  });
+
+  it("a_file_that_cannot_be_opened_is_listed_without_a_preview", async () => {
+    const f = await dropped({ a: {}, b: {} });
+    vi.mocked(f.api.plugins.previewImport).mockClear();
+    vi.mocked(f.api.plugins.listInnerPackages).mockRejectedValueOnce(
+      new UiError("TooManyPackages", "Quá nhiều plugin."),
+    );
+    await act(async () => f.drop(["C:/bo.zip", "C:/a.zip"]));
+    expect(q(row("bo")).textContent).toContain("Quá nhiều plugin.");
+    expect(f.api.plugins.previewImport).toHaveBeenCalledTimes(1);
+  });
+
   it("unticked_packages_are_discarded", async () => {
     const f = await dropped({ a: {}, b: {} });
     await click(row("a", "input"));

@@ -97,6 +97,10 @@ const errors: Record<AppErrorCode | "Unknown", [string, string]> = {
     "Đã gỡ plugin nhưng chưa xóa hết dữ liệu của nó. Cài lại rồi gỡ lần nữa để xóa nốt.",
     "The plugin was uninstalled, but some of its data could not be deleted. Install it again and uninstall it once more to finish.",
   ],
+  TooManyPackages: [
+    "File này chứa quá nhiều plugin (tối đa 100). Hãy giải nén rồi cài từng phần.",
+    "This file holds too many plugins (100 max). Extract it and install them in parts.",
+  ],
   Unknown: ["Đã có lỗi không mong đợi.", "Something went wrong."],
 };
 
@@ -316,8 +320,8 @@ const ui: Record<string, [string, string]> = {
   "library.search": ["Tìm plugin", "Find a plugin"],
   "library.install": ["Cài từ file zip…", "Install from zip…"],
   "library.drop": [
-    "Thả file zip của plugin vào đây cũng được, nhiều file một lần cũng được.",
-    "You can also drop plugin zip files here, several at once if you like.",
+    "Thả file zip của plugin vào đây cũng được: nhiều file một lần, hoặc một file chứa cả bộ.",
+    "You can also drop plugin zip files here: several at once, or one file that holds a whole set.",
   ],
   "library.loading": ["Đang tải plugin…", "Loading plugins…"],
   "library.noMatch": ["Không có plugin nào tên “{query}”", "No plugin named “{query}”"],

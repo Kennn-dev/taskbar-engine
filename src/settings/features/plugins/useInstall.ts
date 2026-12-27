@@ -14,9 +14,10 @@ export interface BadPackage {
   message: string;
 }
 /** Một file trong danh sách: cài được (`preview`) hoặc không (`message`). */
-export type BatchItem =
-  | { path: string; file: string; preview: ImportPreview }
-  | { path: string; file: string; preview: null; message: string };
+export type BatchItem = { id: string; file: string } & (
+  | { preview: ImportPreview }
+  | { preview: null; message: string }
+);
 export interface Batch {
   items: BatchItem[];
   /** Đang đọc hoặc cài file thứ `n`; `null` khi chờ người dùng. */
@@ -48,6 +49,15 @@ export interface Install {
     picked: ReadonlySet<string>,
     addToScene: (p: ImportPreview) => boolean,
   ): Promise<BatchDone | null>;
+}
+
+/** Một gói để xem trước: cả file ở `path`, hoặc gói `inner` nằm trong nó. */
+interface Source {
+  path: string;
+  inner: number | null;
+  file: string;
+  /** Chưa mở được file: khỏi xem trước, báo luôn lý do. */
+  error?: string;
 }
 
 const fileName = (path: string) => path.split(/[\\/]/).pop() || path;
@@ -112,25 +122,49 @@ export function useInstall(
   }, [api, show]);
 
   const openOne = useCallback(
-    async (path: string) => {
+    async ({ path, inner, file, error }: Source) => {
+      if (error) return show({ bad: { file, message: error } });
       try {
-        show({ preview: await api.previewImport(path) });
+        show({ preview: await api.previewImport(path, inner) });
       } catch (e) {
-        show({ bad: { file: fileName(path), message: toUiError(e).message } });
+        show({ bad: { file, message: toUiError(e).message } });
       }
     },
     [api, show],
   );
 
+  /** File chứa nhiều gói thì tách ra từng gói. */
+  const sourcesOf = useCallback(
+    async (path: string): Promise<Source[]> => {
+      const whole = { path, inner: null, file: fileName(path) };
+      try {
+        const found = await api.listInnerPackages(path);
+        if (found.length === 0) return [whole];
+        return found.map((p) => ({
+          path,
+          inner: p.index,
+          file: fileName(p.name),
+        }));
+      } catch (e) {
+        return [{ ...whole, error: toUiError(e).message }];
+      }
+    },
+    [api],
+  );
+
   const openMany = useCallback(
-    async (paths: string[]) => {
+    async (sources: Source[]) => {
       let items: BatchItem[] = [];
-      const total = paths.length;
-      for (const [i, path] of paths.entries()) {
+      const total = sources.length;
+      for (const [i, { path, inner, file, error }] of sources.entries()) {
         show({ batch: { items, progress: { step: "reading", n: i + 1, total } } });
-        const file = fileName(path);
+        const id = `${path}|${inner}`;
+        if (error) {
+          items = [...items, { id, file, preview: null, message: error }];
+          continue;
+        }
         try {
-          const preview = await api.previewImport(path);
+          const preview = await api.previewImport(path, inner);
           // Nhiều file của cùng một plugin: chỉ giữ bản mới nhất.
           const same = items.find((x) => x.preview?.pluginId === preview.pluginId);
           const keepsNew =
@@ -138,18 +172,18 @@ export function useInstall(
           const older = { preview: null, message: t("install.older") } as const;
           if (same?.preview && keepsNew)
             items = items.map((x) =>
-              x === same ? { path: x.path, file: x.file, ...older } : x,
+              x === same ? { id: x.id, file: x.file, ...older } : x,
             );
           items = [
             ...items,
-            keepsNew ? { path, file, preview } : { path, file, ...older },
+            keepsNew ? { id, file, preview } : { id, file, ...older },
           ];
           const dropped = keepsNew ? same?.preview : preview;
           if (dropped) await api.cancelImport(dropped.previewId);
         } catch (e) {
           items = [
-            ...items.filter((x) => x.path !== path),
-            { path, file, preview: null, message: toUiError(e).message },
+            ...items.filter((x) => x.id !== id),
+            { id, file, preview: null, message: toUiError(e).message },
           ];
         }
       }
@@ -162,10 +196,12 @@ export function useInstall(
     async (paths: string[]) => {
       onOpen();
       await discard();
-      if (paths.length === 1) await openOne(paths[0]!);
-      else await openMany(paths);
+      const sources: Source[] = [];
+      for (const path of paths) sources.push(...(await sourcesOf(path)));
+      if (sources.length === 1) await openOne(sources[0]!);
+      else await openMany(sources);
     },
-    [discard, onOpen, openMany, openOne],
+    [discard, onOpen, openMany, openOne, sourcesOf],
   );
 
   useEffect(
@@ -219,7 +255,7 @@ export function useInstall(
           (i) => i.preview && picked.has(i.preview.previewId),
         );
         let n = 0;
-        for (const { path, file, preview } of items) {
+        for (const { id, file, preview } of items) {
           if (!preview) continue;
           if (!picked.has(preview.previewId)) {
             // Không dọn được thì Rust tự dọn khi bản xem trước hết hạn.
@@ -243,7 +279,7 @@ export function useInstall(
             done.instanceId = one.instanceId ?? done.instanceId;
           } catch (e) {
             failed.push({
-              path,
+              id,
               file,
               preview: null,
               message: toUiError(e).message,

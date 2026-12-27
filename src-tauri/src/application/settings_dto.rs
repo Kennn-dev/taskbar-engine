@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 use super::backup_service::{BackupPreview, BackupStatus};
 use super::catalog_service::{ImportPreview, PluginCard, PluginIcon};
 use super::plugin_transfer::ImportDone;
-use super::ports::RestoreOutcome;
+use super::ports::{InnerPackage, RestoreOutcome};
 use super::scene_resolver::LayoutDto;
 use crate::domain::catalog::capabilities::Capability;
 use crate::domain::catalog::manifest::LayoutKind;
@@ -340,6 +340,23 @@ impl From<&Capability> for CapabilityDto {
             Capability::Action(a) => Self::Action {
                 name: a.as_str().to_owned(),
             },
+        }
+    }
+}
+
+/// Gói plugin nằm trong một file zip khác (lệnh `list_inner_packages`).
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct InnerPackageDto {
+    pub index: u32,
+    pub name: String,
+}
+
+impl From<InnerPackage> for InnerPackageDto {
+    fn from(p: InnerPackage) -> Self {
+        Self {
+            index: p.index,
+            name: p.name,
         }
     }
 }

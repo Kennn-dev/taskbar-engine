@@ -17,14 +17,16 @@ use zip::write::SimpleFileOptions;
 use zip::CompressionMethod;
 
 use crate::application::ports::{
-    ExtraContent, ExtraFile, InstancePreset, PackageError, PackageReader, PackageWriter,
-    StagedPackage, PRESET_FILE, PRESET_IMAGES_DIR,
+    ExtraContent, ExtraFile, InnerPackage, InstancePreset, PackageError, PackageReader,
+    PackageWriter, StagedPackage, PRESET_FILE, PRESET_IMAGES_DIR,
 };
 use crate::domain::catalog::manifest::RawManifest;
 use crate::domain::shared::ids::AssetPath;
 
 pub const MAX_PACKAGE_BYTES: u64 = 50 * 1024 * 1024;
 pub const MAX_PACKAGE_FILES: usize = 5_000;
+/// Số gói plugin tối đa trong một file zip ngoài: mỗi gói xem trước chiếm một staging.
+pub const MAX_INNER_PACKAGES: usize = 100;
 /// `instance.json` lớn hơn mức này thì bỏ qua cấu hình, plugin vẫn cài được.
 const MAX_PRESET_BYTES: u64 = 1024 * 1024;
 const MANIFEST: &str = "manifest.json";
@@ -99,6 +101,37 @@ impl ZipPackageReader {
 }
 
 impl ZipPackageReader {
+    /// Mở zip. Thư mục cũng tốn tài nguyên khi tạo: tổng số entry (file + thư mục) tối đa
+    /// gấp đôi giới hạn file. Kiểm trước cả khi đọc header từng entry.
+    fn open(&self, zip: &Path) -> Result<ZipArchive<BufReader<File>>, PackageError> {
+        let file = File::open(zip).map_err(io_err)?;
+        let archive = ZipArchive::new(BufReader::new(file)).map_err(zip_err)?;
+        if archive.len() > self.limit_files.saturating_mul(2) {
+            return Err(PackageError::TooManyFiles {
+                limit_files: self.limit_files,
+            });
+        }
+        Ok(archive)
+    }
+
+    /// Chép gói thứ `index` ra `dest`, dừng khi vượt giới hạn (kích thước khai báo có thể sai).
+    fn copy_inner(
+        &self,
+        archive: &mut ZipArchive<BufReader<File>>,
+        index: u32,
+        dest: &Path,
+    ) -> Result<(), PackageError> {
+        let entry = archive.by_index(index as usize).map_err(zip_err)?;
+        let mut out = File::create(dest).map_err(io_err)?;
+        let n = io::copy(&mut entry.take(self.limit_bytes + 1), &mut out).map_err(read_err)?;
+        if n > self.limit_bytes {
+            return Err(PackageError::TooLarge {
+                limit_bytes: self.limit_bytes,
+            });
+        }
+        Ok(())
+    }
+
     /// Giải nén an toàn vào một thư mục staging mới, `then` đọc kết quả. Zip phải có file
     /// `must_have` ở gốc. Lỗi ở đâu cũng không để lại gì trên ổ đĩa.
     pub(crate) fn unpack<T>(
@@ -107,17 +140,7 @@ impl ZipPackageReader {
         must_have: &str,
         then: impl FnOnce(&Path, HashSet<AssetPath>) -> Result<T, PackageError>,
     ) -> Result<T, PackageError> {
-        let file = File::open(zip).map_err(io_err)?;
-        let mut archive = ZipArchive::new(BufReader::new(file)).map_err(zip_err)?;
-
-        // Thư mục cũng tốn tài nguyên khi tạo: tổng số entry (file + thư mục) tối đa
-        // gấp đôi giới hạn file. Kiểm trước cả khi đọc header từng entry.
-        let max_entries = self.limit_files.saturating_mul(2);
-        if archive.len() > max_entries {
-            return Err(PackageError::TooManyFiles {
-                limit_files: self.limit_files,
-            });
-        }
+        let mut archive = self.open(zip)?;
 
         // Lượt 1: chỉ đọc header. Kiểm tên, số file, tổng kích thước khai báo.
         let mut entries = Vec::new();
@@ -190,6 +213,47 @@ impl ZipPackageReader {
 impl PackageReader for ZipPackageReader {
     fn stage(&self, zip: &Path) -> Result<StagedPackage, PackageError> {
         self.unpack(zip, MANIFEST, finish)
+    }
+
+    fn inner_packages(&self, zip: &Path) -> Result<Vec<InnerPackage>, PackageError> {
+        let mut archive = self.open(zip)?;
+        let mut found = Vec::new();
+        for i in 0..archive.len() {
+            let entry = archive.by_index_raw(i).map_err(zip_err)?;
+            let name = entry.name().map_err(zip_err)?.replace('\\', "/");
+            if name == MANIFEST {
+                return Ok(Vec::new());
+            }
+            let base = name.rsplit('/').next().unwrap_or(&name);
+            let is_package = entry.is_file()
+                && base.to_ascii_lowercase().ends_with(".zip")
+                && !base.starts_with('.')
+                && !name.starts_with("__MACOSX/");
+            if let (true, Ok(index)) = (is_package, u32::try_from(i)) {
+                found.push(InnerPackage { index, name });
+            }
+        }
+        if found.len() > MAX_INNER_PACKAGES {
+            return Err(PackageError::TooManyPackages {
+                limit: MAX_INNER_PACKAGES,
+            });
+        }
+        Ok(found)
+    }
+
+    fn stage_inner(&self, zip: &Path, index: u32) -> Result<StagedPackage, PackageError> {
+        let mut archive = self.open(zip)?;
+        let dir = self.new_staging_dir().map_err(io_err)?;
+        // Tên trong zip không được dùng làm đường dẫn: file tạm luôn tên `inner.zip`.
+        let tmp = dir.join("inner.zip");
+        let result = self
+            .copy_inner(&mut archive, index, &tmp)
+            .and_then(|()| self.stage(&tmp));
+        let _ = fs::remove_dir_all(&dir);
+        if result.is_err() {
+            let _ = fs::remove_dir(&self.staging_root);
+        }
+        result
     }
 
     fn discard(&self, staged: &StagedPackage) {
@@ -414,6 +478,88 @@ mod tests {
         fn reader(&self, bytes: u64, files: usize) -> ZipPackageReader {
             ZipPackageReader::new(self.staging(), bytes, files)
         }
+    }
+
+    fn zip_bytes(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        let tmp = TempDir::new("inner");
+        let p = tmp.path().join("x.zip");
+        make_zip(&p, entries);
+        fs::read(p).unwrap()
+    }
+
+    #[test]
+    fn finds_and_stages_packages_inside_a_zip() {
+        let env = Env::new();
+        let plugin = zip_bytes(&[
+            ("manifest.json", MANIFEST.as_bytes()),
+            ("index.html", b"<p>hi</p>"),
+        ]);
+        let set = env.zip(&[
+            ("bo/", b""),
+            ("bo/doc-truoc.txt", b"x"),
+            ("bo/tuyet.ZIP", &plugin),
+            ("../thoat.zip", &plugin),
+            ("bo/.an.zip", &plugin),
+            ("__MACOSX/bo/tuyet.zip", b"junk"),
+        ]);
+        let reader = env.reader(1_000_000, 100);
+        let inner = reader.inner_packages(&set).unwrap();
+        let names: Vec<&str> = inner.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, vec!["bo/tuyet.ZIP", "../thoat.zip"]);
+        for p in &inner {
+            let staged = reader.stage_inner(&set, p.index).unwrap();
+            assert!(staged.staging_dir.starts_with(env.staging()));
+            assert!(staged.staging_dir.join("index.html").exists());
+            // Chỉ còn gói đã giải nén, file zip tạm đã mất.
+            assert_eq!(fs::read_dir(env.staging()).unwrap().count(), 1);
+            reader.discard(&staged);
+        }
+        assert!(!env.tmp.path().join("thoat.zip").exists());
+    }
+
+    #[test]
+    fn a_plugin_has_no_inner_packages() {
+        let env = Env::new();
+        let zip = env.zip(&[("data.zip", b"x"), ("manifest.json", MANIFEST.as_bytes())]);
+        assert_eq!(env.reader(1_000, 10).inner_packages(&zip), Ok(vec![]));
+    }
+
+    #[test]
+    fn bad_inner_packages_leave_nothing_behind() {
+        let env = Env::new();
+        let big = vec![0u8; 2_000];
+        let nested = zip_bytes(&[("again.zip", b"x")]);
+        let set = env.zip(&[("a.zip", &big), ("b.zip", b"junk"), ("c.zip", &nested)]);
+        let reader = env.reader(1_000, 10);
+        assert_eq!(
+            reader.stage_inner(&set, 0).unwrap_err(),
+            PackageError::TooLarge { limit_bytes: 1_000 }
+        );
+        assert!(matches!(
+            reader.stage_inner(&set, 1).unwrap_err(),
+            PackageError::BadZip(_)
+        ));
+        assert_eq!(
+            reader.stage_inner(&set, 2).unwrap_err(),
+            PackageError::ManifestNotAtRoot
+        );
+        assert!(reader.stage_inner(&set, 9).is_err());
+        assert!(!env.staging().exists());
+    }
+
+    #[test]
+    fn too_many_inner_packages_are_refused() {
+        let env = Env::new();
+        let names: Vec<String> = (0..=MAX_INNER_PACKAGES)
+            .map(|i| format!("{i}.zip"))
+            .collect();
+        let entries: Vec<(&str, &[u8])> = names.iter().map(|n| (n.as_str(), &b"x"[..])).collect();
+        assert_eq!(
+            env.reader(1_000, 1_000).inner_packages(&env.zip(&entries)),
+            Err(PackageError::TooManyPackages {
+                limit: MAX_INNER_PACKAGES
+            })
+        );
     }
 
     #[test]

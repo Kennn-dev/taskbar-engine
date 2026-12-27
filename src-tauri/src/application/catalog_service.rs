@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::errors::{AppError, AppErrorCode};
 use super::ports::{
-    Clock, EventPublisher, ExtraFile, InstancePreset, PackageReader, PackageWriter,
+    Clock, EventPublisher, ExtraFile, InnerPackage, InstancePreset, PackageReader, PackageWriter,
     PluginRepository, StagedPackage, StoredPackage,
 };
 use crate::domain::catalog::capabilities::{Capability, KnownCapabilities};
@@ -198,7 +198,20 @@ impl CatalogService {
     }
 
     pub fn preview_import(&self, zip: &Path) -> Result<ImportPreview, AppError> {
-        let staged = self.deps.reader.stage(zip)?;
+        self.preview(self.deps.reader.stage(zip)?)
+    }
+
+    /// Các gói plugin nằm trong `zip`; rỗng khi `zip` chính là một gói plugin.
+    pub fn inner_packages(&self, zip: &Path) -> Result<Vec<InnerPackage>, AppError> {
+        Ok(self.deps.reader.inner_packages(zip)?)
+    }
+
+    /// Như `preview_import`, với gói thứ `index` nằm trong `zip`.
+    pub fn preview_inner(&self, zip: &Path, index: u32) -> Result<ImportPreview, AppError> {
+        self.preview(self.deps.reader.stage_inner(zip, index)?)
+    }
+
+    fn preview(&self, staged: StagedPackage) -> Result<ImportPreview, AppError> {
         let manifest = match validate(&self.known, &staged.raw_manifest, &staged) {
             Ok(m) => m,
             Err(e) => {
@@ -619,6 +632,12 @@ mod tests {
                 .cloned()
                 .ok_or(PackageError::ManifestNotAtRoot)
         }
+        fn inner_packages(&self, _: &Path) -> Result<Vec<InnerPackage>, PackageError> {
+            Ok(vec![])
+        }
+        fn stage_inner(&self, zip: &Path, index: u32) -> Result<StagedPackage, PackageError> {
+            self.stage(&zip.join(index.to_string()))
+        }
         fn discard(&self, staged: &StagedPackage) {
             self.discarded
                 .lock()
@@ -772,6 +791,22 @@ mod tests {
         assert!(p.is_update);
         assert_eq!(p.current_version.as_deref(), Some("1.0.0"));
         assert_eq!(p.manifest_summary.version, "1.1.0");
+    }
+
+    #[test]
+    fn inner_package_is_previewed_and_installed_like_any_other() {
+        let f = fixture(vec![installed("nhat.snow", "1.0.0")]);
+        f.reader
+            .put("set.zip/3", staged("stg/in", "nhat.rain", "1.0.0"));
+        f.reader
+            .put("set.zip/4", staged("stg/old", "nhat.snow", "1.0.0"));
+        let set = Path::new("set.zip");
+        let p = f.svc.preview_inner(set, 3).unwrap();
+        f.svc.confirm_import(&p.preview_id).unwrap();
+        assert!(f.svc.get(&PluginId::parse("nhat.rain").unwrap()).is_some());
+        let err = f.svc.preview_inner(set, 4).unwrap_err();
+        assert_eq!(err.code, AppErrorCode::VersionNotHigher);
+        assert_eq!(f.reader.discarded(), vec![PathBuf::from("stg/old")]);
     }
 
     #[test]

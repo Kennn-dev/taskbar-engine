@@ -171,6 +171,7 @@ export function fake(n = 0): Fake {
           },
         ]),
         pickPackages: vi.fn(async () => ["C:\\Tải về\\a.zip"]),
+        listInnerPackages: vi.fn(async () => []),
         previewImport: vi.fn(async () => preview),
         confirmImport: vi.fn(async () => ({
           pluginId: preview.pluginId,
