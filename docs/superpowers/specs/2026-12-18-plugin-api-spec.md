@@ -70,8 +70,12 @@ Mỗi lần plugin được thêm vào một cảnh thì tạo ra một **instan
 | `interactive` | không | `true` nếu plugin muốn nhận click/kéo (mục 7a). Tính là một quyền |
 | `signals` | không | Những tín hiệu **bắt buộc** (mục 5). Mỗi tín hiệu cũng tính là một quyền. App chưa có tín hiệu bắt buộc nào thì chặn cài |
 | `optionalSignals` | không | Những tín hiệu "có thì dùng". App chưa có thì bỏ qua (mục 5.1) |
+| `capabilities` | không | Những hành động **bắt buộc** plugin nhờ host làm (mục 7b). Mỗi hành động là một quyền. App chưa có thì chặn cài và báo "cần cập nhật app" |
+| `optionalCapabilities` | không | Những hành động "có thì dùng". App chưa có thì bỏ qua |
 | `permissions.network` | không | Danh sách domain được gọi tới, ví dụ `["api.open-meteo.com"]` |
 | `settings` | không | Các tùy chỉnh (mục 4) |
+
+Hành động ở mục 7b đều cần `interactive: true`; khai báo mà thiếu nó thì manifest không hợp lệ (trường `interactive`).
 
 ## 4. Các tùy chỉnh (settings)
 
@@ -112,6 +116,8 @@ Plugin chỉ nhận những tín hiệu đã khai báo trong `signals` hoặc `o
 | `brightness` | `{ supported, value }` (`value` 0–100 hoặc `null`) | Khi bắt đầu và mỗi khi thay đổi |
 | `system` | `{ theme: "light"\|"dark", accent: "#rrggbb", onBattery }` | Khi bắt đầu và mỗi khi thay đổi |
 | `mic` | `{ supported, active, level }` (`active`: có app nào đang thu micro không; `level` 0–1: độ to, luôn 0 khi `active` là `false`) | Khi bắt đầu và mỗi khi thay đổi, tối đa ~25 Hz khi có người dùng micro |
+| `media.nowPlaying` | `{ supported, status, title, artist, album, cover, position, duration, updatedAt, canToggle, canNext, canPrevious }` | Khi bắt đầu, và khi đổi bài, dừng, chạy tiếp, tua, có ảnh bìa |
+| `sys.load` | `{ supported, cpu, memory }` (`cpu`, `memory`: 0–1) | Khi bắt đầu và mỗi khi thay đổi, tối đa 1 lần/giây |
 
 Lưu ý cho người viết plugin: `brightness.supported` thường là `false` với màn hình rời. Plugin phải có cách xử lý khi đó, ví dụ ẩn đi hoặc dùng giá trị mặc định.
 
@@ -120,6 +126,16 @@ Lưu ý về `mic` (thêm 2026-12-23):
 - `supported` là `false` khi máy không có micro hoặc host không đọc được; khi đó `active` là `false`, `level` là 0. Giá trị này đổi được lúc đang chạy (cắm, rút micro).
 - `level` theo thang dB như `audio.level` (0 là −70 dB trở xuống, 1 là mức tối đa) và gồm cả tiếng ồn nền. Muốn bắt tiếng nói thì so với mức nền, đừng so với 0. Một số app giữ micro mở cả khi không ai nói, nên `active` không có nghĩa là đang có người nói.
 - Bản app cũ chưa có tín hiệu này: khai báo trong `optionalSignals` nếu plugin vẫn chạy được khi thiếu nó.
+
+Lưu ý về `media.nowPlaying`:
+- `status` là `"playing"`, `"paused"` hoặc `"stopped"`. `"stopped"` gồm cả lúc không có app nào phát; khi đó mọi trường chữ, `cover`, `position`, `duration` là `null` và ba trường `can…` là `false`.
+- `title`, `artist`, `album`: chuỗi hoặc `null`. Trình duyệt thường chỉ có `title`.
+- `cover`: URL `data:` của ảnh bìa, dùng ngay trong `<img>` và canvas, hoặc `null`. Ảnh thường tới **sau** tên bài một chút, bằng một gói khác. Ảnh trên 1 MB bị bỏ.
+- `position`, `duration`: giây, hoặc `null` khi app nhạc không cho biết. Host không gửi lại mỗi giây. Plugin tự tính: `position + (status === "playing" ? (Date.now() - updatedAt) / 1000 : 0)`. `updatedAt` là mili giây Unix.
+- `canToggle`, `canNext`, `canPrevious`: app nhạc có nhận lệnh đó không.
+- Host chỉ đọc thứ Windows hiện ở bảng điều khiển nhạc, không đọc file hay tài khoản nhạc.
+
+Lưu ý về `sys.load`: `cpu` là phần trăm của **cả máy** (1 = mọi nhân đều bận), không phải của một nhân. Host không cho biết app nào đang chạy.
 
 ### 5.1 Quy tắc mở rộng tín hiệu
 
@@ -154,12 +170,16 @@ Lưu ý về `mic` (thêm 2026-12-23):
 | `resume` | Chạy tiếp |
 | `destroy` | Dọn dẹp. Sau sự kiện này iframe sẽ bị gỡ |
 
+- `init` có thêm `capabilities: string[]`: những hành động **đang dùng được ngay lúc này**.
+- Sự kiện mới `capabilitiesChanged` `{ capabilities }`: danh sách đó vừa đổi (người dùng tắt tiếng, tắt tương tác…). Plugin nên ẩn hoặc làm mờ phần không dùng được.
+
 ## 7. Cách ly và quyền (người viết plugin cần biết)
 
 - Plugin chạy trong `iframe sandbox="allow-scripts"`, có origin riêng và **không có** `allow-same-origin`. Vì vậy **không dùng được `localStorage`, `IndexedDB` hay cookie**. Muốn lưu dữ liệu thì dùng `decor.storage` hoặc `decor.storage.plugin` (mục 8).
 - Không có quyền truy cập file, không có Tauri IPC, không mở được cửa sổ hay popup.
 - **Mạng bị chặn**, trừ những domain khai báo trong `permissions.network`. Riêng file trong gói của chính plugin thì luôn đọc được bằng `fetch()` với đường dẫn tương đối (ví dụ `fetch("data.json")`, `WebAssembly.instantiateStreaming(fetch("x.wasm"))`). File của plugin khác thì không.
 - **Không nhận phím.** Click và kéo chỉ nhận được khi plugin có `interactive: true`, và chỉ trong vùng nhận click (mục 7a). Plugin không khai báo `interactive` thì không bao giờ nhận sự kiện chuột từ DOM; muốn phản ứng theo chuột thì dùng tín hiệu `cursor`.
+- **Không tự phát tiếng.** Muốn có tiếng thì dùng `audio.play` (mục 7b).
 - Host ping plugin định kỳ và SDK tự trả lời. Plugin không phản hồi trong khoảng 5 giây (ví dụ do vòng lặp chặn luồng chính), hoặc ném lỗi chưa bắt quá 20 lần mỗi phút, thì host sẽ gỡ instance và đánh dấu lỗi.
 
 ## 7a. Click/kéo (plugin `interactive`)
@@ -170,6 +190,33 @@ Lưu ý về `mic` (thêm 2026-12-23):
 - Đang giữ nút chuột thì host tiếp tục chuyển sự kiện cho plugin tới khi nhả, kể cả khi chuột ra khỏi vùng.
 - Khi người dùng tắt tương tác, plugin nhận `interactionChanged { enabled: false }`. Plugin nên ẩn những gợi ý kiểu "bấm vào tôi".
 - Chỉ khai báo vùng đúng bằng phần hình. Vùng quá rộng sẽ chặn click vào taskbar bên dưới.
+
+## 7b. Nhờ host làm việc
+
+- Plugin gửi `request`, host trả đúng một `result` cùng `id`. Mọi hành động đi theo khuôn này:
+  ```ts
+  { td: 1, kind: "request", id: "r1", data: { name: "media.control", args: { action: "toggle" } } }
+  { td: 1, kind: "result",  id: "r1", data: { ok: true, value?: any } }
+  { td: 1, kind: "result",  id: "r1", data: { ok: false, code: string, message?: string } }
+  ```
+- `code`: `unsupported` (host không biết hành động này) · `denied` (chưa khai báo, người dùng đã tắt, hoặc không có tương tác gần đây) · `invalid` (`args` sai) · `rateLimited` (gọi quá dày) · `unavailable` (hiểu nhưng lúc này không làm được, ví dụ không có app nhạc nào) · `internal`. Danh sách này còn thêm; gặp mã lạ thì coi như thất bại.
+- **Cần tương tác gần đây:** host chỉ nhận khi chuột đang ở trong vùng click của instance (mục 7a), hoặc vừa rời chưa quá 5 giây. Plugin tự khai vùng click, nên với plugin rộng cả thanh thì chuột đi ngang taskbar cũng tính là tương tác.
+- Đang `pause` thì mọi yêu cầu bị từ chối (`denied`).
+- Host cũ hơn bản này không trả lời `request`, và `init` không có `capabilities`. Plugin đọc `init.capabilities ?? []` trước khi gọi.
+
+| Hành động | `args` | Kết quả |
+|---|---|---|
+| `media.control` | `{ action: "toggle" \| "play" \| "pause" \| "next" \| "previous" }` | `ok` khi app nhạc nhận lệnh. Trạng thái mới tới qua `media.nowPlaying` |
+| `audio.play` | `{ samples, sampleRate, volume?, voice? }` | `ok` khi tiếng bắt đầu, `value: { duration }` (giây) |
+
+`audio.play`:
+- `samples`: `Float32Array` (một kênh) hoặc mảng 1–2 `Float32Array` cùng độ dài (trái, phải), giá trị −1…1. Tối đa **10 giây** mỗi tiếng.
+- `sampleRate`: 8000–96000. `volume`: 0–1, mặc định 1.
+- `voice`: chuỗi tối đa 64 ký tự. Tiếng mới cùng `voice` thay tiếng cũ (ví dụ gảy lại cùng một dây). Không có `voice` thì các tiếng chồng lên nhau, tối đa 16 tiếng mỗi instance; quá thì tiếng cũ nhất dừng.
+- Tối đa 30 yêu cầu mỗi giây (tính chung mọi hành động của một instance), và 5 triệu mẫu âm thanh mỗi giây. Quá thì `rateLimited`. Lệnh `media.control` gửi khi lệnh trước chưa xong cũng vậy.
+- Trình duyệt chỉ cho phát tiếng sau khi người dùng đã **bấm** vào một plugin ít nhất một lần từ lúc mở app. Trước đó (mới rê chuột) thì trả `unavailable`.
+- Host dừng mọi tiếng khi `pause`, khi người dùng tắt tiếng, và khi gỡ instance.
+- Tự dựng tiếng bằng JS, hoặc dùng `OfflineAudioContext` (tổng hợp, hay giải mã file mp3/ogg trong gói) rồi gửi kết quả. **Đừng phát thẳng** bằng `AudioContext` hay `<audio>`: host tắt tiếng những đường đó, trừ lúc đang có tiếng của `audio.play` thì có thể lọt ra; không trông vào đó được, và sau này host có thể chặn hẳn.
 
 ## 8. SDK
 
@@ -198,6 +245,9 @@ decor.log(...args);                    // hiện trong tab Dev của host
 
 decor.setHitRegions([{ x, y, w, h }]); // chỉ có tác dụng khi interactive: true
 decor.on("interactionChanged", ({ enabled }) => {});
+
+decor.on("capabilitiesChanged", ({ capabilities }) => {});
+await decor.request(name, args);   // → value; thất bại thì ném lỗi có `code`
 ```
 - SDK tự gửi `ready` sau khi handler `init` chạy xong (kể cả khi handler là async), và tự trả lời ping.
 - Lỗi chưa bắt được SDK tự báo về host.
@@ -225,6 +275,7 @@ Mọi tin nhắn đều là object có dạng:
 - **Host → plugin**: `init`, `settingsChanged`, `resize`, `pause`, `resume`, `destroy`, `signal` (`data: { name, payload }`), `ping`, `storageResult` (`id` khớp với yêu cầu).
 - **Plugin → host**: `ready`, `pong`, `storageGet` / `storageSet` / `storageRemove` (có `id`), `log`, `error`, `hitRegions` (`data: rect[]`).
 - **Host → plugin** có thêm `interactionChanged` (`data: { enabled }`). `init` cũng có thêm trường `interactive: boolean` (tương tác có đang bật không).
+- **Host → plugin**: `result`, `capabilitiesChanged`. **Plugin → host**: `request`.
 - `storageGet` / `storageSet` / `storageRemove` có `data: { key, value?, scope? }`. `scope` là `"instance"` (mặc định khi không gửi) hoặc `"plugin"`; giá trị khác thì host trả lỗi, không đọc hay ghi gì. Yêu cầu có gửi `scope` thì `storageResult` kèm lại đúng `scope` đó trong `data`. Trả lời `ok` mà **không có** `scope` nghĩa là host cũ hơn 2026-12-25: nó không hiểu `scope` và đã dùng chỗ lưu của instance.
 - Host chỉ nhận tin từ đúng `contentWindow` của iframe instance, và bỏ qua mọi tin sai định dạng.
 
@@ -281,3 +332,4 @@ Nếu viết plugin mà thấy bộ khung thiếu, thì **ghi lại và đề xu
 | 2026-12-23 | Mục 11: thêm plugin có sẵn Mèo trắng (`builtin.white-cat`); tiền tố id `builtin.` dành cho plugin đi kèm app | làm rõ |
 | 2026-12-24 | Mục 11: plugin Tuyết / mưa thành Tuyết rơi (cùng `id` `builtin.weather-fall`), viết trong repo app: đọng ở đáy taskbar thay vì mép trên, không vẽ phần tràn, tùy chỉnh mới; mưa làm sau. Giao thức, host và plugin debug không đổi | làm rõ |
 | 2026-12-25 | Chỗ lưu theo plugin `decor.storage.plugin`: trường `scope` (`"instance"` \| `"plugin"`) trong `storageGet` / `storageSet` / `storageRemove`, `storageResult` kèm lại `scope`. Ghi rõ dữ liệu bị xóa khi nào. Không gửi `scope` thì như cũ, nên Mèo trắng và Tuyết rơi không bị ảnh hưởng; plugin debug thử cả hai chỗ lưu; host giả cần thêm | thêm |
+| 2026-12-27 | Tín hiệu `media.nowPlaying`, `sys.load`. Hành động theo khuôn `request` / `result`: `media.control`, `audio.play`; manifest thêm `capabilities` / `optionalCapabilities`; `init.capabilities` và `capabilitiesChanged`. Plugin không tự phát tiếng nữa. Mèo trắng, Tuyết rơi không bị ảnh hưởng; plugin debug thử cả bốn | thêm |

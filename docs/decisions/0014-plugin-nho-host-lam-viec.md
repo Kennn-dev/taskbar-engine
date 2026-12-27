@@ -1,5 +1,5 @@
 # 0014 — Plugin nhờ host làm việc qua một khuôn chung; tiếng do host phát
-- **Ngày:** 2026-12-27 · **Trạng thái:** Đề xuất, chờ Nhat duyệt cùng PR (lời văn spec: `docs/spec-proposals/2026-12-27-hanh-dong-va-tin-hieu-moi.md`)
+- **Ngày:** 2026-12-27 · **Trạng thái:** Đã duyệt (Nhat, 2026-12-27; lời văn spec: `docs/spec-proposals/2026-12-27-hanh-dong-va-tin-hieu-moi.md`)
 - **Bối cảnh:** plugin cộng đồng cần điều khiển nhạc và phát tiếng. Trước đó plugin nhận click đã **tự** phát tiếng được bằng `AudioContext`: không xin quyền, người dùng không tắt được.
 - **Quyết định:**
   1. Một khuôn `request` → `result` có `id` và mã lỗi cho mọi hành động (ADR 0011). Manifest khai báo `capabilities` / `optionalCapabilities`; `init.capabilities` nói việc nào dùng được lúc này.
