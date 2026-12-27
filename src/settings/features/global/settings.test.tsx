@@ -53,6 +53,8 @@ describe("Chung và Trên taskbar", () => {
     await click('[data-page="taskbar"]');
     await click("[data-allow-clicks]");
     expect(last()).toEqual({ allowClicks: false });
+    await click("[data-allow-sound]");
+    expect(last()).toEqual({ allowSound: false });
     await type("[data-overflow]", "never");
     expect(last()).toEqual({ overflowMode: "never" });
     expect(input("[data-ratio]").disabled).toBe(true);

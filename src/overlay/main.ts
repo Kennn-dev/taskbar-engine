@@ -4,19 +4,27 @@
 import type { OverlayState, ResolvedScene } from "../shared/bindings";
 import { IframeChannel } from "./adapters/IframeChannel";
 import { TauriHostBridge } from "./adapters/TauriHostBridge";
+import { WebAudioPlayer } from "./adapters/WebAudioPlayer";
 import { OVERLAY_READY } from "./constants";
+import { HostRequests } from "./domain/HostRequests";
 import { RuntimeManager } from "./domain/RuntimeManager";
+import { SoundBoard } from "./domain/SoundBoard";
 import { MessageRouter } from "./MessageRouter";
 
 const stage = document.getElementById("stage");
 if (stage) {
   const bridge = new TauriHostBridge();
+  const sounds = new SoundBoard(new WebAudioPlayer(), (on) => bridge.setAudible(on));
   const manager = new RuntimeManager(
     stage,
     bridge,
     (f) => new IframeChannel(f),
+    undefined,
+    undefined,
+    () => sounds.keepOnly((id) => manager.get(id)?.can("audio.play") ?? false),
   );
-  const router = new MessageRouter(manager, bridge);
+  const requests = new HostRequests(bridge, sounds, (rt) => manager.recentlyTouched(rt));
+  const router = new MessageRouter(manager, bridge, requests);
   window.addEventListener("message", (ev) => router.handle(ev));
 
   let scene: ResolvedScene | null = null;
