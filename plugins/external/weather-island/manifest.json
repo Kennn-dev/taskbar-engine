@@ -1,0 +1,123 @@
+{
+  "id": "nhat.weather-island",
+  "name": { "vi": "Đảo thời tiết", "en": "Weather island" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Nhat",
+  "description": { "vi": "Một hòn đảo low-poly sống theo thời tiết và giờ thật của thành phố bạn chọn: cối xay quay theo gió, cây nghiêng, mưa thì người giữ đảo mở ô, tuyết phủ đỉnh núi. Dữ liệu thời tiết: Open-Meteo.com (CC BY 4.0)", "en": "A low-poly island living in the real weather and local time of the city you pick: the windmill turns with the wind, trees lean, the keeper opens an umbrella in the rain, snow caps the mountain. Weather data by Open-Meteo.com (CC BY 4.0)" },
+  "entry": "index.html",
+  "icon": "icon.png",
+  "layout": {
+    "default": "region",
+    "allowed": [
+      "region"
+    ],
+    "defaultRegion": {
+      "from": 0.66,
+      "to": 0.78
+    }
+  },
+  "signals": [],
+  "optionalSignals": [
+    "cursor"
+  ],
+  "permissions": {
+    "network": [
+      "api.open-meteo.com"
+    ]
+  },
+  "settings": [
+    {
+      "key": "city",
+      "type": "select",
+      "label": { "vi": "Thành phố", "en": "City" },
+      "default": "ha-noi",
+      "options": [
+        { "value": "ha-noi", "label": { "vi": "Hà Nội", "en": "Hanoi" } },
+        { "value": "ho-chi-minh", "label": { "vi": "TP.HCM", "en": "Ho Chi Minh City" } },
+        { "value": "da-nang", "label": { "vi": "Đà Nẵng", "en": "Da Nang" } },
+        { "value": "hai-phong", "label": { "vi": "Hải Phòng", "en": "Hai Phong" } },
+        { "value": "can-tho", "label": { "vi": "Cần Thơ", "en": "Can Tho" } },
+        { "value": "hue", "label": { "vi": "Huế", "en": "Hue" } },
+        { "value": "nha-trang", "label": { "vi": "Nha Trang", "en": "Nha Trang" } },
+        { "value": "da-lat", "label": { "vi": "Đà Lạt", "en": "Da Lat" } },
+        { "value": "sa-pa", "label": { "vi": "Sa Pa", "en": "Sa Pa" } },
+        { "value": "ha-long", "label": { "vi": "Hạ Long", "en": "Ha Long" } },
+        { "value": "vinh", "label": { "vi": "Vinh", "en": "Vinh" } },
+        { "value": "phu-quoc", "label": { "vi": "Phú Quốc", "en": "Phu Quoc" } },
+        { "value": "bangkok", "label": { "vi": "Bangkok", "en": "Bangkok" } },
+        { "value": "singapore", "label": { "vi": "Singapore", "en": "Singapore" } },
+        { "value": "tokyo", "label": { "vi": "Tokyo", "en": "Tokyo" } },
+        { "value": "sapporo", "label": { "vi": "Sapporo", "en": "Sapporo" } },
+        { "value": "seoul", "label": { "vi": "Seoul", "en": "Seoul" } },
+        { "value": "taipei", "label": { "vi": "Đài Bắc", "en": "Taipei" } },
+        { "value": "sydney", "label": { "vi": "Sydney", "en": "Sydney" } },
+        { "value": "dubai", "label": { "vi": "Dubai", "en": "Dubai" } },
+        { "value": "paris", "label": { "vi": "Paris", "en": "Paris" } },
+        { "value": "london", "label": { "vi": "London", "en": "London" } },
+        { "value": "berlin", "label": { "vi": "Berlin", "en": "Berlin" } },
+        { "value": "reykjavik", "label": { "vi": "Reykjavík", "en": "Reykjavík" } },
+        { "value": "new-york", "label": { "vi": "New York", "en": "New York" } },
+        { "value": "los-angeles", "label": { "vi": "Los Angeles", "en": "Los Angeles" } },
+        { "value": "sao-paulo", "label": { "vi": "São Paulo", "en": "São Paulo" } },
+        { "value": "cape-town", "label": { "vi": "Cape Town", "en": "Cape Town" } },
+        { "value": "custom", "label": { "vi": "Nơi khác (gõ tọa độ bên dưới)", "en": "Somewhere else (type coordinates below)" } }
+      ],
+      "description": { "vi": "Plugin không dò vị trí của bạn, chỉ dùng nơi chọn ở đây", "en": "The plugin never detects where you are; it only uses this choice" }
+    },
+    {
+      "key": "coords",
+      "type": "text",
+      "label": { "vi": "Tọa độ nơi khác", "en": "Coordinates" },
+      "default": "",
+      "maxLength": 40,
+      "placeholder": "21.03, 105.85",
+      "description": { "vi": "Vĩ độ, kinh độ. Chỉ dùng khi chọn “Nơi khác”", "en": "Latitude, longitude. Only used with “Somewhere else”" }
+    },
+    {
+      "key": "temperature",
+      "type": "boolean",
+      "label": { "vi": "Hiện nhiệt độ", "en": "Show the temperature" },
+      "default": true
+    },
+    {
+      "key": "unit",
+      "type": "select",
+      "label": { "vi": "Đơn vị", "en": "Unit" },
+      "default": "c",
+      "options": [
+        { "value": "c", "label": { "vi": "°C", "en": "°C" } },
+        { "value": "f", "label": { "vi": "°F", "en": "°F" } }
+      ]
+    },
+    {
+      "key": "sky",
+      "type": "select",
+      "label": { "vi": "Thời tiết", "en": "Weather" },
+      "default": "real",
+      "options": [
+        { "value": "real", "label": { "vi": "Theo thật", "en": "Real" } },
+        { "value": "clear", "label": { "vi": "Luôn nắng", "en": "Always clear" } },
+        { "value": "cloudy", "label": { "vi": "Luôn nhiều mây", "en": "Always cloudy" } },
+        { "value": "rain", "label": { "vi": "Luôn mưa", "en": "Always rain" } },
+        { "value": "storm", "label": { "vi": "Luôn giông", "en": "Always storm" } },
+        { "value": "snow", "label": { "vi": "Luôn có tuyết", "en": "Always snow" } },
+        { "value": "fog", "label": { "vi": "Luôn sương mù", "en": "Always fog" } }
+      ],
+      "description": { "vi": "Đổi cảnh cho vui, số nhiệt độ vẫn là số thật", "en": "Changes the scene for fun; the temperature stays real" }
+    },
+    {
+      "key": "hour",
+      "type": "select",
+      "label": { "vi": "Giờ trên đảo", "en": "Time of day" },
+      "default": "real",
+      "options": [
+        { "value": "real", "label": { "vi": "Theo giờ thành phố", "en": "The city's real time" } },
+        { "value": "dawn", "label": { "vi": "Luôn bình minh", "en": "Always dawn" } },
+        { "value": "noon", "label": { "vi": "Luôn giữa trưa", "en": "Always midday" } },
+        { "value": "dusk", "label": { "vi": "Luôn hoàng hôn", "en": "Always dusk" } },
+        { "value": "night", "label": { "vi": "Luôn ban đêm", "en": "Always night" } }
+      ]
+    }
+  ]
+}

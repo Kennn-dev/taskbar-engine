@@ -1,0 +1,40 @@
+{
+  "id": "nhat.chain-machine",
+  "name": { "vi": "Cỗ máy dây chuyền", "en": "Chain-reaction machine" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Nhat",
+  "description": {
+    "vi": "Cỗ máy đồng thau chạy bằng hơi nước. Gạt cần là bi lăn, domino đổ, máy ném đá vung, chuông reo. Kéo từng bộ phận để xếp lại thành một lượt chạy khác. Cần bật cho phép click",
+    "en": "A brass steam contraption. Pull the lever and marbles roll, dominoes fall, a trebuchet swings and a bell rings. Drag the parts around for a different run. Needs clicks turned on"
+  },
+  "entry": "index.html",
+  "icon": "icon.png",
+  "layout": {
+    "default": "full",
+    "allowed": ["full", "region"],
+    "defaultRegion": { "from": 0.02, "to": 0.5 }
+  },
+  "interactive": true,
+  "signals": [],
+  "permissions": { "network": [] },
+  "settings": [
+    { "key": "parts", "type": "range", "label": { "vi": "Số bộ phận", "en": "Number of parts" }, "default": 6, "min": 1, "max": 12, "step": 1,
+      "description": { "vi": "Taskbar không đủ chỗ thì máy tự bớt", "en": "The machine drops parts that do not fit" } },
+    { "key": "place", "type": "select", "label": { "vi": "Chỗ đặt", "en": "Position" }, "default": "around",
+      "options": [
+        { "value": "around", "label": { "vi": "Hai bên, chừa icon ở giữa", "en": "Both sides, icons free in the middle" } },
+        { "value": "left", "label": { "vi": "Bên trái", "en": "Left" } },
+        { "value": "center", "label": { "vi": "Ở giữa", "en": "Middle" } },
+        { "value": "right", "label": { "vi": "Bên phải (cạnh khay hệ thống)", "en": "Right (next to the tray)" } }
+      ] },
+    { "key": "auto", "type": "select", "label": { "vi": "Tự chạy", "en": "Run by itself" }, "default": "30",
+      "options": [
+        { "value": "off", "label": { "vi": "Không, chỉ khi gạt cần", "en": "No, only when the lever is pulled" } },
+        { "value": "10", "label": { "vi": "Mỗi 10 phút", "en": "Every 10 minutes" } },
+        { "value": "30", "label": { "vi": "Mỗi 30 phút", "en": "Every 30 minutes" } },
+        { "value": "60", "label": { "vi": "Mỗi giờ", "en": "Every hour" } }
+      ] },
+    { "key": "steam", "type": "range", "label": { "vi": "Lượng hơi nước", "en": "Amount of steam" }, "default": 6, "min": 0, "max": 10, "step": 1 }
+  ]
+}

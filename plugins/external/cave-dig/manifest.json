@@ -1,0 +1,33 @@
+{
+  "id": "nhat.cave-dig",
+  "name": { "vi": "Khảo cổ hang động", "en": "Cave dig" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Nhat",
+  "description": {
+    "vi": "Taskbar là lát cắt của lòng đất, dưới lớp đất là vách hang có tranh thời tiền sử. Kéo để quét đất, bấm để cuốc chỗ cứng, ghép các mảnh vỡ thành cổ vật. Ghép xong thì hình vẽ trên vách sống dậy và khiêng nó vào bảo tàng. Có 12 cổ vật. Cần bật cho phép click",
+    "en": "The taskbar is a slice of earth over a painted cave wall. Drag to brush soil away, click to pick at hard layers, and fit the fragments together. When a find is whole, the paintings wake up and carry it to the museum. 12 finds. Needs clicks turned on"
+  },
+  "entry": "index.html",
+  "icon": "icon.png",
+  "layout": {
+    "default": "region",
+    "allowed": ["region", "full"],
+    "defaultRegion": { "from": 0.02, "to": 0.27 }
+  },
+  "interactive": true,
+  "signals": [],
+  "optionalSignals": ["cursor"],
+  "permissions": { "network": [] },
+  "settings": [
+    { "key": "soil", "type": "select", "label": { "vi": "Độ cứng của đất", "en": "How hard the soil is" }, "default": "normal",
+      "options": [
+        { "value": "soft", "label": { "vi": "Tơi: đào nhanh", "en": "Loose: quick to dig" } },
+        { "value": "normal", "label": { "vi": "Vừa", "en": "Normal" } },
+        { "value": "hard", "label": { "vi": "Cứng: đào từ tốn", "en": "Hard: take your time" } }
+      ] },
+    { "key": "hints", "type": "boolean", "label": { "vi": "Gợi ý chỗ có mảnh vỡ", "en": "Hint where fragments are" }, "default": true,
+      "description": { "vi": "Thỉnh thoảng vài hạt đất lăn xuống ngay chỗ có mảnh đang vùi", "en": "Now and then a few grains trickle down where a fragment is buried" } },
+    { "key": "life", "type": "range", "label": { "vi": "Hình vẽ đi lại trên vách", "en": "How busy the paintings are" }, "default": 5, "min": 0, "max": 10, "step": 1 }
+  ]
+}

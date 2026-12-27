@@ -1,0 +1,32 @@
+{
+  "id": "nhat.tube-post",
+  "name": { "vi": "Bưu điện ống hơi", "en": "Tube Post" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Nhat",
+  "description": {
+    "vi": "Bưu điện chạy bằng ống khí nén, vẽ như áp phích thập niên 1920. Bấm vào chỗ rẽ để đưa từng viên ống về đúng bàn; càng đúng liên tiếp càng chạy nhanh. Để yên thì người bẻ ghi tự phân thư. Cần bật cho phép click",
+    "en": "A pneumatic-tube post office drawn like a 1920s poster. Click the switches to send each capsule to the right desk; the longer your streak, the faster it runs. Left alone, the switchman sorts the mail himself. Needs clicks turned on"
+  },
+  "entry": "index.html",
+  "icon": "icon.png",
+  "layout": {
+    "default": "region",
+    "allowed": ["region"],
+    "defaultRegion": { "from": 0.01, "to": 0.33 },
+    "wantsOverflow": false
+  },
+  "interactive": true,
+  "signals": [],
+  "permissions": { "network": [] },
+  "settings": [
+    { "key": "paper", "type": "select", "label": { "vi": "Màu giấy", "en": "Paper colour" }, "default": "cream",
+      "options": [
+        { "value": "cream", "label": { "vi": "Kem", "en": "Cream" } },
+        { "value": "black", "label": { "vi": "Đen", "en": "Black" } },
+        { "value": "red", "label": { "vi": "Đỏ", "en": "Red" } }
+      ] },
+    { "key": "pace", "type": "range", "label": { "vi": "Tốc độ (%)", "en": "Speed (%)" }, "default": 100, "min": 50, "max": 200, "step": 10,
+      "description": { "vi": "Tốc độ viên ống, cả lúc tự chạy lẫn lúc bạn chơi", "en": "How fast capsules travel, both by themselves and when you play" } }
+  ]
+}

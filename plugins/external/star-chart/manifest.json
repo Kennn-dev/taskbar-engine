@@ -1,0 +1,38 @@
+{
+  "id": "nhat.star-chart",
+  "name": { "vi": "Bản đồ sao", "en": "Star chart" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Nhat",
+  "description": {
+    "vi": "Bản đồ sao khắc đồng kiểu cổ, trôi theo giờ thật, có trăng đúng pha đêm nay. Bấm lần lượt các ngôi sao để nối, đủ nét thì hình chòm sao được khắc ra và ở lại. Có 20 chòm. Cần bật cho phép click",
+    "en": "An old copper-engraved star chart that drifts with the real hour and shows tonight's moon. Click star after star to link them: finish a constellation and its figure is engraved for good. 20 to find. Needs clicks turned on"
+  },
+  "entry": "index.html",
+  "icon": "icon.png",
+  "layout": {
+    "default": "full",
+    "allowed": ["full", "region"],
+    "defaultRegion": { "from": 0.02, "to": 0.26 }
+  },
+  "interactive": true,
+  "signals": [],
+  "permissions": { "network": [] },
+  "settings": [
+    { "key": "length", "type": "range", "label": { "vi": "Chiều dài bản đồ", "en": "Chart length" }, "default": 440, "min": 300, "max": 1000, "step": 20 },
+    { "key": "skin", "type": "select", "label": { "vi": "Chất liệu", "en": "Material" }, "default": "auto",
+      "options": [
+        { "value": "auto", "label": { "vi": "Ngày là giấy in, đêm là bản đồng", "en": "Paper by day, copper plate by night" } },
+        { "value": "paper", "label": { "vi": "Luôn là giấy in", "en": "Always the paper print" } },
+        { "value": "plate", "label": { "vi": "Luôn là bản đồng", "en": "Always the copper plate" } }
+      ] },
+    { "key": "hints", "type": "boolean", "label": { "vi": "Gợi ý sao nối tiếp", "en": "Hint at the next star" }, "default": true,
+      "description": { "vi": "Chọn một ngôi sao thì những sao nối được với nó nhấp nháy", "en": "Pick a star and the stars it links to will flicker" } },
+    { "key": "place", "type": "select", "label": { "vi": "Chỗ đặt", "en": "Position" }, "default": "left",
+      "options": [
+        { "value": "left", "label": { "vi": "Bên trái", "en": "Left" } },
+        { "value": "center", "label": { "vi": "Ở giữa", "en": "Middle" } },
+        { "value": "right", "label": { "vi": "Bên phải (cạnh khay hệ thống)", "en": "Right (next to the tray)" } }
+      ] }
+  ]
+}

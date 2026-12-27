@@ -1,0 +1,46 @@
+{
+  "id": "nhat.origami",
+  "name": { "vi": "Origami", "en": "Origami" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Nhat",
+  "description": {
+    "vi": "Một tờ giấy vuông tự gấp từng nếp thành hạc, thỏ, bướm, chim cánh cụt hay sâu đo, rồi con vật bay, nhảy hoặc bò đi. Bấm vào tờ giấy để đổi con hoặc gấp nhanh hơn. Cần bật cho phép click",
+    "en": "A square sheet folds itself, crease by crease, into a crane, rabbit, butterfly, penguin or inchworm, which then flies, hops or crawls away. Click the sheet to change the animal or fold faster. Needs clicks turned on"
+  },
+  "entry": "index.html",
+  "icon": "icon.png",
+  "layout": {
+    "default": "full",
+    "allowed": ["full", "region"],
+    "defaultRegion": { "from": 0.02, "to": 0.4 }
+  },
+  "interactive": true,
+  "signals": [],
+  "permissions": { "network": [] },
+  "settings": [
+    { "key": "animal", "type": "select", "label": { "vi": "Con vật", "en": "Animal" }, "default": "mix",
+      "options": [
+        { "value": "mix", "label": { "vi": "Lần lượt nhiều con", "en": "A mix" } },
+        { "value": "crane", "label": { "vi": "Hạc", "en": "Crane" } },
+        { "value": "rabbit", "label": { "vi": "Thỏ", "en": "Rabbit" } },
+        { "value": "butterfly", "label": { "vi": "Bướm", "en": "Butterfly" } },
+        { "value": "penguin", "label": { "vi": "Chim cánh cụt", "en": "Penguin" } },
+        { "value": "caterpillar", "label": { "vi": "Sâu đo", "en": "Inchworm" } }
+      ] },
+    { "key": "paper", "type": "select", "label": { "vi": "Màu giấy", "en": "Paper" }, "default": "bright",
+      "options": [
+        { "value": "bright", "label": { "vi": "Rực rỡ", "en": "Bright" } },
+        { "value": "soft", "label": { "vi": "Nhạt", "en": "Soft" } },
+        { "value": "kraft", "label": { "vi": "Giấy gói", "en": "Kraft" } }
+      ] },
+    { "key": "speed", "type": "range", "label": { "vi": "Tốc độ gấp", "en": "Folding speed" }, "default": 5, "min": 1, "max": 10, "step": 1 },
+    { "key": "rest", "type": "range", "label": { "vi": "Nghỉ giữa hai con (giây)", "en": "Pause between animals (seconds)" }, "default": 20, "min": 5, "max": 300, "step": 5 },
+    { "key": "place", "type": "select", "label": { "vi": "Chỗ gấp", "en": "Where it folds" }, "default": "left",
+      "options": [
+        { "value": "left", "label": { "vi": "Bên trái", "en": "Left" } },
+        { "value": "center", "label": { "vi": "Ở giữa", "en": "Middle" } },
+        { "value": "right", "label": { "vi": "Bên phải (cạnh khay hệ thống)", "en": "Right (next to the tray)" } }
+      ] }
+  ]
+}
