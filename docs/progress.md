@@ -40,6 +40,10 @@
 - Đã làm: `plugins/external/cave-dig` và `plugins/external/ink-marbling`, cài bằng zip. Không đụng engine hay spec. Toàn bộ hình vẽ bằng code trong plugin.
 - Đã chạy: Chromium với host giả, taskbar 32 và 48 px. Chưa chạy trên Windows thật. Chưa có người review lại.
 - Cần Nhat: docs/qa/cave-dig.md, docs/qa/ink-marbling.md.
+### 2026-12-27 · Plugin ô ăn quan và đồng hồ gạch (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
+- Đã làm: `plugins/external/o-an-quan` (đấu với máy ba mức, lưu ván) và `plugins/external/zellige-clock` (giờ ghép bằng gạch men, lật từng viên). Không đụng engine hay spec.
+- Đã chạy: host giả, taskbar 32 và 48 px. Chưa chạy trên Windows.
+- Cần Nhat: docs/qa/o-an-quan.md, docs/qa/zellige-clock.md.
 
 ### 2026-12-27 · Plugin nghe nhạc, xem mức bận, phát tiếng (Nhat yêu cầu, ngoài plan) · ⏸ chờ Nhat duyệt spec và QA tay
 - Đã làm: tín hiệu `media.nowPlaying` và `sys.load`; khuôn `request` → `result` với `media.control` và `audio.play`; quyền, công tắc tiếng ở Cài đặt, ở từng plugin và ở khay; host giả `npm run mock` để viết plugin không cần Windows.
