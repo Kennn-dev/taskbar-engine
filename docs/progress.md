@@ -35,6 +35,7 @@
 - Đã chạy: Chromium với host giả, taskbar 32 và 48 px. Chưa chạy trên taskbar thật.
 - Review: không cần, rủi ro thấp (chỉ thêm plugin).
 - Cần Nhat: docs/qa/letterpress-word.md, docs/qa/ramen-stall.md.
+
 ### 2026-12-27 · Plugin khảo cổ hang động và khay mực loang (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
 - Đã làm: `plugins/external/cave-dig` và `plugins/external/ink-marbling`, cài bằng zip. Không đụng engine hay spec. Toàn bộ hình vẽ bằng code trong plugin.
 - Đã chạy: Chromium với host giả, taskbar 32 và 48 px. Chưa chạy trên Windows thật. Chưa có người review lại.
