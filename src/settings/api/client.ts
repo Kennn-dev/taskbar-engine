@@ -152,6 +152,7 @@ export interface ScenesApi {
   setInstanceLayout(id: string, layout: Layout): Promise<void>;
   setInstanceOpacity(id: string, opacity: number): Promise<void>;
   setInstanceInteractive(id: string, interactive: boolean): Promise<void>;
+  setInstanceSound(id: string, sound: boolean): Promise<void>;
   retryInstance(id: string): Promise<void>;
   /** Overlay vẽ viền quanh instance này; `null` là bỏ viền. */
   highlightInstance(id: string | null): Promise<void>;
@@ -201,6 +202,7 @@ export const tauriScenesApi: ScenesApi = {
     write(() => commands.setInstanceOpacity(id, o)),
   setInstanceInteractive: (id, v) =>
     write(() => commands.setInstanceInteractive(id, v)),
+  setInstanceSound: (id, v) => write(() => commands.setInstanceSound(id, v)),
   retryInstance: (id) => write(() => commands.retryInstance(id)),
   highlightInstance: async (id) => {
     await call(commands.highlightInstance(id));

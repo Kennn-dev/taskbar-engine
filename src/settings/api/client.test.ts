@@ -18,6 +18,7 @@ vi.mock("../../shared/bindings", () => ({
     setInstanceLayout: vi.fn(async () => null),
     setInstanceOpacity: vi.fn(async () => null),
     setInstanceInteractive: vi.fn(async () => null),
+    setInstanceSound: vi.fn(async () => null),
     retryInstance: vi.fn(async () => null),
     highlightInstance: vi.fn(async () => null),
     createScene: vi.fn(async () => "s2"),
@@ -85,6 +86,8 @@ describe("client", () => {
     expect(commands.setInstanceOpacity).toHaveBeenCalledWith("a", 0.5);
     await s.setInstanceInteractive("a", true);
     expect(commands.setInstanceInteractive).toHaveBeenCalledWith("a", true);
+    await s.setInstanceSound("a", false);
+    expect(commands.setInstanceSound).toHaveBeenCalledWith("a", false);
     await s.retryInstance("a");
     expect(commands.retryInstance).toHaveBeenCalledWith("a");
     await s.highlightInstance(null);
