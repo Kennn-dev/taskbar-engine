@@ -27,8 +27,11 @@
 ### 2026-12-27 · Plugin cỗ máy dây chuyền (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
 - Đã làm: `plugins/external/chain-machine` (đồng thau, hơi nước). Không đụng engine hay spec, không thêm thư viện; hình vẽ hoàn toàn bằng code.
 - Đã chạy: Chromium với host giả, taskbar 32 px, nền sáng và tối. Chưa chạy trên taskbar thật.
+### 2026-12-27 · Plugin cỗ máy dây chuyền và origami (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
+- Đã làm: `plugins/external/chain-machine` (đồng thau, hơi nước) và `plugins/external/origami` (giấy gấp). Không đụng engine hay spec, không thêm thư viện; hình vẽ hoàn toàn bằng code.
+- Đã chạy: Chromium với host giả, nền sáng và tối; cỗ máy ở 32 px, origami ở 32 và 48 px. Chưa chạy trên taskbar thật.
 - Review: không cần — rủi ro thấp (chỉ thêm plugin).
-- Cần Nhat: docs/qa/chain-machine.md. Plugin origami đi cùng yêu cầu này chưa bắt đầu.
+- Cần Nhat: docs/qa/chain-machine.md, docs/qa/origami.md.
 
 ### 2026-12-27 · Plugin đố chữ xưởng in và quán ramen đêm (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
 - Đã làm: hai plugin bên thứ ba trong `plugins/external/`: `letterpress-word` (in chữ rời) và `ramen-stall` (manga đen trắng). Không đụng engine hay spec, không thêm thư viện. Chữ dùng font OFL và Apache-2.0, giấy phép kèm trong gói; hình vẽ bằng code.
