@@ -65,3 +65,12 @@ fn renamed_app_replaces_the_old_install_and_keeps_its_data() {
     assert!(hooks.contains(r"CurrentVersion\Uninstall\Taskbar Decor"));
     assert!(!hooks.contains("/DELETEAPPDATA"));
 }
+
+/// Thiếu dòng này thì Windows mở kèm một cửa sổ cmd, và tắt cửa sổ đó là tắt luôn app.
+#[test]
+fn release_build_opens_no_console_window() {
+    let main = read("src/main.rs");
+    assert!(main
+        .lines()
+        .any(|l| l == r#"#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]"#));
+}
