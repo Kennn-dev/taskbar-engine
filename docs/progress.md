@@ -28,6 +28,10 @@
 - Đã chạy: Chromium với host giả, taskbar 32 và 48 px. Chưa chạy trên taskbar thật.
 - Review: không cần — rủi ro thấp (chỉ hình trong hai plugin).
 - Cần Nhat: docs/qa/neon-street.md, docs/qa/night-train.md.
+### 2026-12-27 · Plugin bể cá giấy và bonsai thủy mặc (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
+- Đã làm: `plugins/external/paper-aquarium` và `plugins/external/ink-bonsai`, cài bằng zip. Không đụng engine hay spec. Toàn bộ hình vẽ bằng code trong plugin.
+- Đã chạy: Chromium với host giả (cùng sandbox và CSP), taskbar 32 px. Chưa chạy trên Windows thật. Chưa có người review lại.
+- Cần Nhat: docs/qa/paper-aquarium.md 27.1–27.10, docs/qa/ink-bonsai.md 28.1–28.12.
 
 ### 2026-12-26 · Thú nuôi ảo 1.1.1: bấm trứng đang ấp có phản hồi · ⏸ chờ QA tay
 - Nhat bấm vào trứng mà không thấy gì: trứng đang ấp (1 giờ) bỏ qua mọi cú bấm. Nay trứng lắc và hiện "Đang ấp…", cả ở cú chạm đầu tiên. Bản lưu không đổi. Test đỏ trước.

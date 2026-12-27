@@ -1,0 +1,41 @@
+{
+  "id": "nhat.ink-bonsai",
+  "name": { "vi": "Bonsai thủy mặc", "en": "Ink bonsai" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Nhat",
+  "description": {
+    "vi": "Cây bonsai vẽ bằng mực trên tranh cuộn. Cây mọc theo ngày thật, kể cả khi tắt máy, và cuộn tranh mở dài ra theo cây. Bấm vào cành để tỉa: chỗ cắt sẽ đâm chồi rậm hơn. Cần bật cho phép click",
+    "en": "An ink-wash bonsai on a hand scroll. It grows over real days, even while the PC is off, and the scroll unrolls as it does. Click a branch to prune it: the cut sprouts back bushier. Needs clicks turned on"
+  },
+  "entry": "index.html",
+  "icon": "icon.png",
+  "layout": {
+    "default": "region",
+    "allowed": ["region", "full"],
+    "defaultRegion": { "from": 0.2, "to": 0.35 }
+  },
+  "interactive": true,
+  "signals": [],
+  "optionalSignals": ["cursor"],
+  "permissions": { "network": [] },
+  "settings": [
+    { "key": "season", "type": "select", "label": { "vi": "Mùa", "en": "Season" }, "default": "auto",
+      "options": [
+        { "value": "auto", "label": { "vi": "Theo tháng thật", "en": "Follow the real month" } },
+        { "value": "spring", "label": { "vi": "Xuân: hoa đào", "en": "Spring: peach blossom" } },
+        { "value": "summer", "label": { "vi": "Hạ: tán lá", "en": "Summer: full leaf" } },
+        { "value": "autumn", "label": { "vi": "Thu: lá đỏ", "en": "Autumn: red leaves" } },
+        { "value": "winter", "label": { "vi": "Đông: cành trơ, mai đỏ", "en": "Winter: bare, red plum" } }
+      ] },
+    { "key": "pace", "type": "select", "label": { "vi": "Nhịp lớn", "en": "Growing pace" }, "default": "real",
+      "description": { "vi": "Phần đã mọc thì không thu lại được, chỉ tỉa bớt được", "en": "What has grown can't be undone, only pruned" },
+      "options": [
+        { "value": "real", "label": { "vi": "Theo ngày thật", "en": "Real days" } },
+        { "value": "fast", "label": { "vi": "Nhanh: mỗi giờ bằng một ngày", "en": "Fast: an hour is a day" } },
+        { "value": "demo", "label": { "vi": "Xem thử: mỗi phút bằng một ngày", "en": "Preview: a minute is a day" } }
+      ] },
+    { "key": "bird", "type": "boolean", "label": { "vi": "Chim ghé đậu", "en": "A visiting bird" }, "default": true },
+    { "key": "wind", "type": "range", "label": { "vi": "Gió", "en": "Wind" }, "default": 4, "min": 0, "max": 10, "step": 1 }
+  ]
+}
