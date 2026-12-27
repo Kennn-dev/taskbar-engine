@@ -40,6 +40,11 @@
 - Đã làm: `plugins/external/paper-aquarium` và `plugins/external/ink-bonsai`, cài bằng zip. Không đụng engine hay spec. Toàn bộ hình vẽ bằng code trong plugin.
 - Đã chạy: Chromium với host giả (cùng sandbox và CSP), taskbar 32 px. Chưa chạy trên Windows thật. Chưa có người review lại.
 - Cần Nhat: docs/qa/paper-aquarium.md 27.1–27.10, docs/qa/ink-bonsai.md 28.1–28.12.
+### 2026-12-27 · Plugin bản đồ sao và khung thêu (Nhat yêu cầu, ngoài plan) · ⏸ chờ QA tay
+- Đã làm: hai plugin bên thứ ba trong `plugins/external/`: `star-chart` (khắc đồng) và `embroidery-hoop` (chỉ thêu). Không đụng engine hay spec, không thêm thư viện; hình vẽ hoàn toàn bằng code.
+- Đã chạy: Chromium với host giả, taskbar 32 và 48 px, nền sáng và tối. Chưa chạy trên taskbar thật.
+- Review: không cần, rủi ro thấp (chỉ thêm plugin).
+- Cần Nhat: docs/qa/star-chart.md, docs/qa/embroidery-hoop.md.
 
 ### 2026-12-26 · Thú nuôi ảo 1.1.1: bấm trứng đang ấp có phản hồi · ⏸ chờ QA tay
 - Nhat bấm vào trứng mà không thấy gì: trứng đang ấp (1 giờ) bỏ qua mọi cú bấm. Nay trứng lắc và hiện "Đang ấp…", cả ở cú chạm đầu tiên. Bản lưu không đổi. Test đỏ trước.
